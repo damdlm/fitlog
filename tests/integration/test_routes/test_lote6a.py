@@ -77,6 +77,17 @@ class TestProgressoAtalhos:
             _sessao(u, v, ids['A'], ex, date.today() - timedelta(days=1))
             _com_trial('atalho_aluno')
         _login(client, 'atalho_aluno')
+        # versão simples (padrão): Resumo, Força, Mapa, Volume
+        html = client.get('/aluno/estatisticas').get_data(as_text=True)
+        alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
+        assert alvos == ['estResumo', 'recordesPessoais', 'mapaMuscular', 'evolucaoVolume']
+        for alvo in alvos:
+            assert f'id="{alvo}"' in html
+        # com as análises avançadas ligadas: todas as seções
+        with app.app_context():
+            aluno = User.query.filter_by(username='atalho_aluno').first()
+            aluno.estatisticas_avancadas = True
+            db.session.commit()
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
         assert alvos == ['recordesPessoais', 'progressaoForca', 'mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'atividade']
@@ -191,9 +202,9 @@ class TestAcessibilidade:
 
 
 class TestDataDoBrasilNoPainel:
-    def test_grafico_da_semana_usa_a_data_de_sao_paulo(self, app, client, monkeypatch):
+    def test_semana_usa_a_data_de_sao_paulo(self, app, client, monkeypatch):
         """00:30 UTC de quarta (18/11) ainda é terça (17/11) 21:30 em Brasília:
-        o último dia do gráfico "esta semana" tem de ser terça."""
+        no cartão "Esta semana" do Início, hoje tem de ser terça."""
         import routes.aluno.main as painel
         from datetime import timezone
 
@@ -208,6 +219,6 @@ class TestDataDoBrasilNoPainel:
         _login(client, 'painel_tz')
         monkeypatch.setattr(painel, 'datetime', Relogio)
         html = client.get('/aluno/dashboard').get_data(as_text=True)
-        m = re.search(r'labels: (\[[^\]]*\]),', html)
-        assert m, 'gráfico da semana não encontrado'
-        assert m.group(1).endswith('"Ter"]')
+        m = re.search(r'aria-label="(\d\d/\d\d)[^"]*\(hoje\)"', html)
+        assert m, 'dia de hoje não encontrado na semana'
+        assert m.group(1) == '17/11'

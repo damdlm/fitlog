@@ -389,6 +389,21 @@ def api_peso_corporal():
     return jsonify({'peso_kg': float(current_user.peso_kg) if current_user.peso_kg is not None else None})
 
 
+@api_bp.route("/preferencias/estatisticas", methods=["POST"])
+@login_required
+def api_preferencia_estatisticas():
+    """Liga/desliga as análises avançadas da tela Progresso do próprio
+    usuário (Ajustes e o fim da própria tela). Corpo: {"avancadas": bool}."""
+    from models import db
+    dados = request.get_json(silent=True) or {}
+    valor = dados.get('avancadas')
+    if not isinstance(valor, bool):
+        return jsonify({'erro': 'Informe "avancadas" como verdadeiro ou falso.'}), 400
+    current_user.estatisticas_avancadas = valor
+    db.session.commit()
+    return jsonify({'avancadas': current_user.estatisticas_avancadas})
+
+
 @api_bp.route("/progressao-forca")
 @login_required
 @estatisticas_do_alvo

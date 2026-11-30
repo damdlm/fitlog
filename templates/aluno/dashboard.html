@@ -1,263 +1,205 @@
 {% extends "base.html" %}
-
 {% block page_icon %}<i class="bi bi-person" style="color: #F28C33;"></i>{% endblock %}
-{% block page_title %}Dashboard{% endblock %}
-
+{% block page_title %}Início{% endblock %}
 {% block content %}
+{#- Início do aluno: responde "o que eu treino hoje?" e "estou evoluindo?".
+    Treino de hoje (próximo da ficha) com o botão de começar, a semana em
+    dias, uma frase de evolução (routes/aluno/main.py:_destaque_evolucao) e
+    a miniatura do mapa muscular (séries da semana, /api/mapa-muscular).
+    O detalhe fica no Progresso. -#}
 <style>
-    .dash-sugestao-ficha { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px; border-radius: 14px; text-decoration: none;
+    .ini { display: grid; gap: 14px; }
+    .ini-ola { font-size: 1.3rem; font-weight: 700; margin: 0; color: var(--fl-c-txt, #2D2D2D); }
+    .ini-card { background: var(--fl-c-sup, #fff); border: 1px solid rgba(20, 20, 20, .08); border-radius: 18px; padding: 16px; }
+    .ini-card-titulo { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; margin: 0 0 12px; color: var(--fl-c-txt, #2D2D2D); }
+    .ini-card-titulo > i { color: #F28C33; } /* tema: fixo */
+    .ini-card-titulo .ini-dir { margin-left: auto; font-size: .82rem; font-weight: 600; color: var(--fl-c-txt-laranja, #a8560c); text-decoration: none; }
+    .ini-card-titulo .ini-dir.is-verde { color: var(--fl-c-txt-verde, #1e7e45); }
+
+    /* Treino de hoje */
+    .ini-hoje { background: linear-gradient(135deg, var(--fl-c-tint-laranja, #fff1e3) 0%, var(--fl-c-sup, #fff) 75%); border-color: rgba(242, 140, 51, .45); }
+    .ini-hoje-sup { font-size: .76rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fl-c-txt-laranja, #a8560c); }
+    .ini-hoje-nome { font-size: 1.45rem; font-weight: 800; line-height: 1.2; margin: 4px 0 2px; color: var(--fl-c-txt, #2D2D2D); overflow-wrap: anywhere; }
+    .ini-hoje-meta { font-size: .86rem; color: var(--fl-c-txt2, #5f6368); }
+    .ini-hoje-ex { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .ini-hoje-ex li { font-size: .78rem; padding: 4px 10px; border-radius: 999px; background: var(--fl-c-sup2, #f3f1ee); color: var(--fl-c-txt2, #5f6368); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ini-comecar { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; margin-top: 16px; border-radius: 14px;
+        background: #F28C33; color: #fff; font-weight: 700; font-size: 1.05rem; text-decoration: none; border: 0; } /* tema: fixo */
+    .ini-comecar:hover, .ini-comecar:focus-visible { background: #e07a1f; color: #fff; } /* tema: fixo */
+    .ini-comecar.is-secundario { background: transparent; color: var(--fl-c-txt-laranja, #a8560c); border: 1.5px solid rgba(242, 140, 51, .5); }
+
+    /* Esta semana */
+    .ini-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; margin: 0; padding: 0; list-style: none; }
+    .ini-dias li { font-size: .74rem; color: var(--fl-c-txt2, #5f6368); }
+    .ini-dia { display: grid; place-items: center; height: 36px; margin-top: 4px; border-radius: 10px; background: var(--fl-c-sup2, #f3f1ee); font-size: .9rem; font-weight: 700; color: var(--fl-c-txt2, #5f6368); }
+    .ini-dia.is-feito { background: #F28C33; color: #fff; } /* tema: fixo */
+    .ini-dia.is-hoje { box-shadow: inset 0 0 0 2px #F28C33; color: var(--fl-c-txt-laranja, #a8560c); } /* tema: fixo */
+    .ini-dia.is-feito.is-hoje { color: #fff; } /* tema: fixo */
+
+    /* Evolução */
+    .ini-evolucao { display: flex; align-items: center; gap: 12px; }
+    .ini-evolucao p { flex: 1 1 auto; margin: 0; font-size: .98rem; line-height: 1.35; color: var(--fl-c-txt, #2D2D2D); }
+    .ini-evolucao svg { flex: 0 0 90px; }
+    .ini-evolucao polyline { fill: none; stroke: #2e9d5b; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } /* tema: fixo */
+    .ini-evolucao.is-mantido polyline { stroke: #F28C33; } /* tema: fixo */
+
+    /* Músculos da semana (miniatura do mapa) */
+    .ini-mapa { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; }
+    .ini-mapa-corpo { flex: 0 0 120px; display: flex; gap: 4px; justify-content: center; padding: 6px 4px; border-radius: 12px; background: var(--fl-c-sup2, #f3f1ee); }
+    .ini-mapa-corpo svg { width: 50%; height: auto; display: block; }
+    .ini-mapa-corpo path { stroke: var(--fl-c-sup2, #f3f1ee); stroke-width: 3; stroke-linejoin: round; }
+    .ini-mapa-corpo .mm-neutra { fill: var(--fl-c-corpo, #c9c4be); }
+    .ini-mapa-corpo .mm-c-vazio path { fill: var(--fl-c-corpo-vazio, #e4e0db); }
+    .ini-mapa-corpo .mm-s1 path { fill: #fbd3ad; } /* tema: fixo */
+    .ini-mapa-corpo .mm-s2 path { fill: #f6a053; } /* tema: fixo */
+    .ini-mapa-corpo .mm-s3 path { fill: #e2711b; } /* tema: fixo */
+    .ini-mapa-corpo .mm-s4 path { fill: #a84f0a; } /* tema: fixo */
+    .ini-mapa-texto { flex: 1 1 auto; min-width: 0; }
+    .ini-mapa-texto strong { display: block; font-size: .98rem; margin-bottom: 4px; color: var(--fl-c-txt, #2D2D2D); }
+    .ini-mapa-linhas { list-style: none; margin: 0; padding: 0; font-size: .84rem; line-height: 1.55; color: var(--fl-c-txt2, #5f6368); }
+    .ini-ok { color: var(--fl-c-txt-verde, #1e7e45); }
+    .ini-falta { color: var(--fl-c-txt-amarelo, #8a6200); }
+    .ini-mapa-abrir { display: inline-block; margin-top: 6px; font-size: .84rem; font-weight: 600; color: var(--fl-c-txt-laranja, #a8560c); }
+
+    /* Sugestão de ficha do professor */
+    .dash-sugestao-ficha { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; text-decoration: none;
         background: var(--fl-c-tint-laranja, #fff3e0); color: var(--fl-c-txt, #2D2D2D); border: 1px solid rgba(242, 140, 51, .45); font-size: .9rem; }
     .dash-sugestao-ficha > i { font-size: 1.2rem; color: var(--fl-c-txt-laranja, #9c4a06); }
     .dash-sugestao-ficha:hover { color: var(--fl-c-txt, #2D2D2D); border-color: #F28C33; } /* tema: fixo */
     .dash-sugestao-ver { margin-left: auto; font-weight: 700; color: var(--fl-c-txt-laranja, #9c4a06); white-space: nowrap; }
-    .dash-hero {
-        background: linear-gradient(135deg, #2D2D2D 0%, #1a1a1a 100%);
-        border-radius: 18px;
-        padding: 18px 24px;
-        color: white;
-        position: relative;
-        overflow: hidden;
-        margin-bottom: 24px;
-    }
-    .dash-hero::before {
-        content: '';
-        position: absolute;
-        top: -60px;
-        right: -60px;
-        width: 220px;
-        height: 220px;
-        border-radius: 50%;
-        background: radial-gradient(circle, rgba(242,140,51,0.35) 0%, rgba(242,140,51,0) 70%);
-    }
-    .dash-hero-greeting {
-        font-size: 0.95rem;
-        color: rgba(255,255,255,0.6);
-        margin-bottom: 10px;
-    }
-    .dash-hero-greeting .dash-hero-name {
-        font-size: 1.15rem;
-        font-weight: 700;
-        color: white;
-    }
-    .dash-streak-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(242, 140, 51, 0.15);
-        border: 1px solid rgba(242, 140, 51, 0.35);
-        color: #FFB366;
-        padding: 6px 14px;
-        border-radius: 999px;
-        font-weight: 600;
-        font-size: 0.9rem;
-    }
 
-    .dash-stat {
-        border-radius: 14px;
-        padding: 14px 16px;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        transition: transform 0.25s ease, box-shadow 0.25s ease;
-        position: relative;
-    }
-    .dash-stat:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 10px 24px rgba(0,0,0,0.12);
-    }
-    .dash-stat-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(255,255,255,0.18);
-        font-size: 1.05rem;
-        flex-shrink: 0;
-    }
-    .dash-stat-info {
-        min-width: 0;
-    }
-    .dash-stat-value {
-        font-size: 1.35rem;
-        font-weight: 700;
-        line-height: 1.1;
-    }
-    .dash-stat-label {
-        font-size: 0.76rem;
-        opacity: 0.85;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .dash-quick-tile {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        text-decoration: none;
-        color: var(--fl-c-txt, var(--secondary-color));
-        background: var(--fl-c-sup, #fff);
-        border: 1px solid rgba(0,0,0,0.06);
-        border-radius: 14px;
-        padding: 16px 10px;
-        text-align: center;
-        font-size: 0.85rem;
-        font-weight: 600;
-        transition: all 0.2s ease;
-        height: 100%;
-    }
-    .dash-quick-tile:hover {
-        color: white;
-        background: var(--gradient-primary);
-        border-color: transparent;
-        transform: translateY(-3px);
-        box-shadow: 0 8px 18px rgba(242, 140, 51, 0.3);
-    }
-    .dash-quick-tile i {
-        font-size: 1.4rem;
-    }
-
-    /* .dash-registro-*, .dash-badge e .dash-empty ficam no CSS
-       global (base.html), pois agora são usados em mais de uma
-       tela (dashboard do aluno e "visualizar aluno" do professor). */
-
-    /* ==========================================================
-       DESKTOP (>= 992px) -- hero em linha, gráfico mais largo e
-       "Último Treino" em grade de 2 colunas, com o nome completo
-       dos exercícios. Mesmo tema; celular e tablet inalterados.
-       ========================================================== */
-    @media (min-width: 992px) {
-        .dash-hero {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 24px;
-            padding: 26px 32px;
-            border-radius: 22px;
-            margin-bottom: 22px;
-            box-shadow: 0 14px 34px rgba(20, 20, 20, 0.16);
-        }
-        .dash-hero::before { top: -80px; right: -40px; width: 320px; height: 320px; }
-        .dash-hero-greeting { margin-bottom: 0; font-size: 1.05rem; position: relative; }
-        .dash-hero-greeting .dash-hero-name { font-size: 1.6rem; letter-spacing: -0.01em; }
-        .dash-streak-pill { position: relative; padding: 10px 18px; font-size: 0.98rem; }
-
-        /* Gráfico de constância */
-        .dash-chart-card { border-radius: 20px; border: 1px solid rgba(20, 20, 20, 0.05); box-shadow: 0 8px 26px rgba(20, 20, 20, 0.05); }
-        .dash-chart-card .card-body { padding: 22px 26px 20px; }
-        .dash-chart-box { height: 230px !important; }
-
-        /* Último treino em 2 colunas */
-        .dash-ultimo-card { border-radius: 20px; border: 1px solid rgba(20, 20, 20, 0.05); box-shadow: 0 8px 26px rgba(20, 20, 20, 0.05); overflow: hidden; }
-        .dash-ultimo-card .card-header { padding: 18px 26px; }
-        .dash-ultimo-body {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 14px;
-            padding: 22px 26px 26px;
-        }
-        .dash-ultimo-body > .dash-empty { grid-column: 1 / -1; }
-        .dash-ultimo-body .dash-registro-item,
-        .dash-ultimo-body .dash-registro-item-clicavel {
-            margin: 0;
-            padding: 14px 16px;
-            background: var(--fl-c-sup2, #fafafb);
-            border: 1px solid rgba(20, 20, 20, 0.05);
-            border-radius: 16px;
-            cursor: default;
-            transition: background-color .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
-        }
-        .dash-ultimo-body .dash-registro-item:last-child { border-bottom: 1px solid rgba(20, 20, 20, 0.05); }
-        .dash-ultimo-body .dash-registro-item:hover {
-            background: var(--fl-c-sup2, #fff6ee);
-            border-color: rgba(242, 140, 51, 0.35);
-            transform: translateY(-2px);
-            box-shadow: 0 10px 22px rgba(242, 140, 51, 0.12);
-        }
-        .dash-ultimo-body .dash-registro-icon { width: 44px; height: 44px; min-width: 44px; border-radius: 12px; }
-        .dash-ultimo-body .dash-registro-exercicio { font-size: 1rem; }
-        .dash-ultimo-body .dash-badge { background: var(--fl-c-sup, #fff); border: 1px solid rgba(20, 20, 20, 0.07); }
-    }
-    /* D1: últimos treinos por sessão */
-    .dash-sessoes { display: flex; flex-direction: column; gap: 10px; }
-    .dash-sessao { border: 1px solid rgba(20, 20, 20, .08); border-radius: 14px; background: var(--fl-c-sup, #fff); overflow: hidden; }
-    .dash-sessao-resumo { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; min-height: 56px; }
+    /* Últimos treinos (D1): um cartão por sessão, fechado; toque abre os exercícios */
+    .dash-sessoes { display: flex; flex-direction: column; gap: 8px; }
+    .dash-sessao { border: 1px solid rgba(20, 20, 20, .08); border-radius: 14px; background: var(--fl-c-sup2, #fafafb); overflow: hidden; }
+    .dash-sessao-resumo { list-style: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; min-height: 52px; }
     .dash-sessao-resumo::-webkit-details-marker { display: none; }
-    .dash-sessao-codigo { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(242, 140, 51, .14); color: var(--fl-c-txt-laranja, #a8560c); font-weight: 800; }
+    .dash-sessao-codigo { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(242, 140, 51, .15); color: var(--fl-c-txt-laranja, #a8560c); font-weight: 800; }
     .dash-sessao-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-    .dash-sessao-nome { font-weight: 700; color: var(--fl-c-txt, #2d2d2d); font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .dash-sessao-meta { font-size: .8rem; color: var(--fl-c-txt2, #5f6368); }
+    .dash-sessao-nome { font-weight: 700; color: var(--fl-c-txt, #2d2d2d); font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dash-sessao-meta { font-size: .78rem; color: var(--fl-c-txt2, #5f6368); }
     .dash-sessao-seta { color: var(--fl-c-txt2, #5f6670); transition: transform .2s ease; }
     .dash-sessao[open] .dash-sessao-seta { transform: rotate(180deg); }
-    .dash-sessao-lista { list-style: none; margin: 0; padding: 0 14px 10px; }
-    .dash-sessao-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(20, 20, 20, .06); font-size: .85rem; }
+    .dash-sessao-lista { list-style: none; margin: 0; padding: 0 12px 8px; }
+    .dash-sessao-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(20, 20, 20, .06); font-size: .84rem; }
     .dash-sessao-ex { color: var(--fl-c-txt, #2d2d2d); min-width: 0; overflow-wrap: anywhere; }
     .dash-sessao-ex-resumo { flex: 0 0 auto; color: var(--fl-c-txt2, #5f6368); white-space: nowrap; }
-    .dash-proximo-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 14px; border-radius: 12px; background: #F28C33; color: #fff; font-weight: 700; border: 0; }
-    .dash-proximo-btn:hover, .dash-proximo-btn:focus-visible { background: #e07a1f; color: #fff; }
-    .dash-proximo-btn.is-secundario { background: transparent; color: var(--fl-c-txt-laranja, #a8560c); border: 1.5px solid rgba(242, 140, 51, .5); }
+
+    /* Desktop: duas colunas (treino e semana | evolução, mapa e histórico) */
+    @media (min-width: 992px) {
+        .ini { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+        .ini > .ini-largo { grid-column: 1 / -1; }
+        .ini-col { display: grid; gap: 18px; }
+        .ini-card { padding: 20px 22px; }
+        .ini-mapa-corpo { flex-basis: 150px; }
+    }
+    @media (max-width: 991.98px) { .ini-col { display: contents; } }
 </style>
 
-<!-- Cabeçalho com saudação -->
-<div class="dash-hero">
-    <div class="dash-hero-greeting">{{ saudacao }}, <span class="dash-hero-name">{{ current_user.nome_completo or current_user.username }}</span> 👋</div>
-    <span class="dash-streak-pill">
-        <i class="bi bi-fire"></i>
-        {{ dias_treinados_semana }} de 7 dias treinados nesta semana
-    </span>
-</div>
+<div class="ini">
+    <p class="ini-ola ini-largo">{{ saudacao }}, {{ (current_user.nome_completo or current_user.username).split()[0] }} 👋</p>
 
-{% for sug in sugestoes_ficha %}
-<a class="dash-sugestao-ficha" href="{{ url_for('aluno.ficha_sugerida', envio_id=sug.id) }}">
-    <i class="bi bi-send-check"></i>
-    <span><strong>{{ (sug.professor.nome_completo or sug.professor.username).split()[0] }} sugeriu uma nova ficha:</strong> {{ sug.descricao }}</span>
-    <span class="dash-sugestao-ver">Ver <i class="bi bi-chevron-right"></i></span>
-</a>
-{% endfor %}
+    {% for sug in sugestoes_ficha %}
+    <a class="dash-sugestao-ficha ini-largo" href="{{ url_for('aluno.ficha_sugerida', envio_id=sug.id) }}">
+        <i class="bi bi-send-check"></i>
+        <span><strong>{{ (sug.professor.nome_completo or sug.professor.username).split()[0] }} sugeriu uma nova ficha:</strong> {{ sug.descricao }}</span>
+        <span class="dash-sugestao-ver">Ver <i class="bi bi-chevron-right"></i></span>
+    </a>
+    {% endfor %}
+    {% if comece %}<div class="ini-largo">{% include "_comece_por_aqui.html" %}</div>{% endif %}
 
-{% include "_comece_por_aqui.html" %}
-
-<div class="row mb-4 g-3">
-    <!-- Gráfico de constância semanal -->
-    <div class="col-12">
-        <div class="card h-100 dash-chart-card">
-            <div class="card-body">
-                <h6 class="fw-bold mb-3">
-                    <i class="bi bi-bar-chart-line me-1" style="color: #F28C33;"></i>
-                    Constância da semana
-                </h6>
-                <div class="dash-chart-box" style="position: relative; height: 150px;">
-                    <canvas id="graficoSemana"></canvas>
-                </div>
+    <div class="ini-col">
+        <!-- Treino de hoje -->
+        <section class="ini-card ini-hoje" id="iniHoje" aria-labelledby="iniHojeNome">
+            {% if proximo_treino %}
+            <div class="ini-hoje-sup">{{ 'Próximo treino' if treinou_hoje else 'Treino de hoje' }}</div>
+            <h2 class="ini-hoje-nome" id="iniHojeNome">{{ proximo_treino.codigo }}{% if proximo_treino.nome_curto %} · {{ proximo_treino.nome_curto }}{% endif %}</h2>
+            <div class="ini-hoje-meta">
+                {{ proximo_treino.exercicios|length }} exercício{{ 's' if proximo_treino.exercicios|length != 1 }}{% if proximo_treino.ficha %} · ficha {{ proximo_treino.ficha }}{% endif %}
             </div>
-        </div>
-    </div>
-</div>
+            {% if proximo_treino.exercicios %}
+            <ul class="ini-hoje-ex">
+                {% for nome in proximo_treino.exercicios[:4] %}<li>{{ nome }}</li>{% endfor %}
+                {% if proximo_treino.exercicios|length > 4 %}<li>+{{ proximo_treino.exercicios|length - 4 }}</li>{% endif %}
+            </ul>
+            {% endif %}
+            <a class="ini-comecar" href="{{ url_for('register.registrar_treino', treino=proximo_treino.id) }}">
+                <i class="bi bi-play-fill"></i> {{ 'Começar treino' if ultimas_sessoes else 'Começar meu primeiro treino' }}
+            </a>
+            {% else %}
+            <div class="ini-hoje-sup">Treino de hoje</div>
+            <h2 class="ini-hoje-nome" id="iniHojeNome">{{ 'Sem ficha ativa' if ultimas_sessoes else 'Vamos começar?' }}</h2>
+            <div class="ini-hoje-meta">{{ 'Registre o treino livre ou monte uma ficha nova.' if ultimas_sessoes else 'Monte sua ficha para o app sugerir o treino de cada dia.' }}</div>
+            <a class="ini-comecar is-secundario" href="{{ url_for('register.registrar_treino') if ultimas_sessoes else url_for('aluno.cadastrar_treinos') }}">
+                <i class="bi bi-plus-circle"></i> {{ 'Registrar treino' if ultimas_sessoes else 'Montar minha ficha' }}
+            </a>
+            {% endif %}
+        </section>
 
-<!-- Últimos treinos (D1): um cartão por sessão (dia + treino); toque abre os exercícios -->
-<div class="card dash-ultimo-card">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">
-            <i class="bi bi-clock-history me-2" style="color: #F28C33;"></i>
-            Últimos treinos
-        </h5>
+        <!-- Esta semana -->
+        <section class="ini-card" id="iniSemana">
+            <h2 class="ini-card-titulo">
+                <i class="bi bi-calendar-check"></i> Esta semana
+                <span class="ini-dir is-verde">{{ dias_treinados_semana }}{% if meta_semana %} de {{ meta_semana }}{% else %} dia{{ 's' if dias_treinados_semana != 1 }}{% endif %}</span>
+            </h2>
+            <ol class="ini-dias">
+                {% for d in semana %}
+                <li>{{ d.letra }}
+                    <span class="ini-dia{{ ' is-feito' if d.feito }}{{ ' is-hoje' if d.hoje }}"
+                          aria-label="{{ d.data.strftime('%d/%m') }}{{ ': treinou' if d.feito }}{{ ' (hoje)' if d.hoje }}">
+                        {%- if d.feito %}<i class="bi bi-check-lg"></i>{% elif d.hoje and proximo_treino %}{{ proximo_treino.codigo }}{% else %}·{% endif -%}
+                    </span>
+                </li>
+                {% endfor %}
+            </ol>
+        </section>
     </div>
-    <div class="card-body dash-ultimo-body">
+
+    <div class="ini-col">
+        {% if evolucao %}
+        <!-- Evolução (uma frase) -->
+        <section class="ini-card" id="iniEvolucao">
+            <h2 class="ini-card-titulo">
+                <i class="bi bi-graph-up-arrow"></i> {{ 'Você está evoluindo' if evolucao.subiu else 'Sua evolução' }}
+                <a class="ini-dir" href="{{ url_for('aluno.estatisticas') }}#recordesPessoais">ver mais <i class="bi bi-chevron-right"></i></a>
+            </h2>
+            <div class="ini-evolucao{{ '' if evolucao.subiu else ' is-mantido' }}">
+                {% if evolucao.subiu %}
+                <p>{{ evolucao.nome }}: <strong>{{ evolucao.de }} → {{ evolucao.para }} kg</strong> em {{ evolucao.semanas }} semana{{ 's' if evolucao.semanas != 1 }}</p>
+                {% else %}
+                <p>{{ evolucao.nome }}: <strong>{{ evolucao.para }} kg</strong> mantidos nas últimas {{ evolucao.sessoes }} sessões</p>
+                {% endif %}
+                <svg width="90" height="36" viewBox="0 0 90 36" aria-hidden="true"><polyline points="{{ evolucao.svg }}"/></svg>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- Músculos da semana: preenchido pelo script abaixo; some se o mapa não carregar -->
+        <section class="ini-card" id="iniMapa" hidden>
+            <a class="ini-mapa" href="{{ url_for('aluno.estatisticas') }}#mapaMuscular">
+                <span class="ini-mapa-corpo" aria-hidden="true"></span>
+                <span class="ini-mapa-texto">
+                    <strong>Músculos da semana</strong>
+                    <ul class="ini-mapa-linhas"></ul>
+                    <span class="ini-mapa-abrir">abrir mapa <i class="bi bi-chevron-right"></i></span>
+                </span>
+            </a>
+        </section>
+
+        <!-- Últimos treinos (D1) -->
         {% if ultimas_sessoes %}
+        <section class="ini-card" id="iniUltimos">
+            <h2 class="ini-card-titulo"><i class="bi bi-clock-history"></i> Últimos treinos
+                <a class="ini-dir" href="{{ url_for('calendar.calendario') }}">calendário <i class="bi bi-chevron-right"></i></a>
+            </h2>
             <div class="dash-sessoes">
             {% for s in ultimas_sessoes %}
-            <details class="dash-sessao"{% if loop.first %} open{% endif %}>
+            <details class="dash-sessao">
                 <summary class="dash-sessao-resumo">
                     <span class="dash-sessao-codigo">{{ s.codigo or '•' }}</span>
                     <span class="dash-sessao-info">
                         <span class="dash-sessao-nome">{{ ('Treino ' ~ s.codigo) if s.codigo else 'Treino' }}{% if s.nome %} · {{ s.nome }}{% endif %}</span>
                         <span class="dash-sessao-meta">
-                            {{ s.data.strftime('%d/%m') }} · {{ s.exercicios|length }} exercício{{ 's' if s.exercicios|length != 1 }}{% if s.volume %} · {{ s.volume|kg(0) }}{% endif %}{% if s.tempo %} · <i class="bi bi-stopwatch"></i> {{ s.tempo }}{% endif %}
+                            {{ s.data.strftime('%d/%m') }} · {{ s.exercicios|length }} exercício{{ 's' if s.exercicios|length != 1 }}{% if s.volume %} · {{ s.volume|kg }}{% endif %}{% if s.tempo %} · {{ s.tempo }}h{% endif %}
                         </span>
                     </span>
                     <i class="bi bi-chevron-down dash-sessao-seta" aria-hidden="true"></i>
@@ -270,119 +212,79 @@
             </details>
             {% endfor %}
             </div>
-        {% else %}
-            <div class="dash-empty">
-                <i class="bi bi-clipboard-x"></i>
-                Nenhum registro ainda. Que tal registrar seu primeiro treino?
-            </div>
-        {% endif %}
-        {% if proximo_treino %}
-        <a class="btn dash-proximo-btn" href="{{ url_for('register.registrar_treino', treino=proximo_treino.id) }}">
-            <i class="bi bi-play-circle"></i>
-            Registrar {{ 'próximo treino' if ultimas_sessoes else 'primeiro treino' }}: {{ proximo_treino.codigo }}{% if proximo_treino.nome_curto %} · {{ proximo_treino.nome_curto }}{% endif %}
-        </a>
-        {% else %}
-        <a class="btn dash-proximo-btn is-secundario" href="{{ url_for('register.registrar_treino') if ultimas_sessoes else url_for('aluno.cadastrar_treinos') }}">
-            <i class="bi bi-plus-circle"></i> {{ 'Registrar treino' if ultimas_sessoes else 'Montar minha ficha' }}
-        </a>
+        </section>
         {% endif %}
     </div>
 </div>
 
-<!-- Cards de Resumo 
-<div class="row mt-4 g-3">
-    <div class="col-6 col-md-3">
-        <div class="dash-stat" style="background: linear-gradient(135deg, #F28C33 0%, #FFB366 100%); color: white;">
-            <div class="dash-stat-icon"><i class="bi bi-trophy"></i></div>
-            <div class="dash-stat-info">
-                <div class="dash-stat-value">{{ total_treinos }}</div>
-                <div class="dash-stat-label">Meus Treinos</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="dash-stat" style="background: #2D2D2D; color: white;">
-            <div class="dash-stat-icon"><i class="bi bi-list-check"></i></div>
-            <div class="dash-stat-info">
-                <div class="dash-stat-value">{{ total_exercicios }}</div>
-                <div class="dash-stat-label">Meus Exercícios</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="dash-stat" style="background: linear-gradient(135deg, #FFB366 0%, #F28C33 100%); color: white;">
-            <div class="dash-stat-icon"><i class="bi bi-clock-history"></i></div>
-            <div class="dash-stat-info">
-                <div class="dash-stat-value">{{ total_versoes }}</div>
-                <div class="dash-stat-label">Minhas Versões</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="dash-stat" style="background: #2D2D2D; color: white;">
-            <div class="dash-stat-icon"><i class="bi bi-calendar-check"></i></div>
-            <div class="dash-stat-info">
-                <div class="dash-stat-value">{{ total_registros }}</div>
-                <div class="dash-stat-label">Total de Registros</div>
-            </div>
-        </div>
-    </div>
-</div> -->
-
-<script src="{{ static_v('vendor/chartjs/chart.umd.min.js') }}"></script>
-<script src="{{ static_v('js/chart-ptbr.js') }}"></script>
+<script src="{{ static_v('vendor/musclemap/corpo-fitlog.js') }}"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Popovers de clique -- mostram o nome completo dos exercícios
-    // abreviados na lista de "Último Treino".
-    // (No desktop o nome completo já aparece na tela -- sem popover.)
-    if (!window.matchMedia('(min-width: 992px)').matches) {
-        document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function(el) {
-            new bootstrap.Popover(el);
-        });
-    }
+// Músculos da semana: o mesmo corpo e as mesmas cores da aba Séries do
+// mapa muscular (static/js/modules/mapa-muscular.js), em miniatura, e até
+// três linhas: o que está na meta e o que a ficha prevê e ainda falta.
+(function () {
+    var card = document.getElementById('iniMapa');
+    if (!card || !window.FitLogCorpo || !window.fetch) return;
+    var NS = 'http://www.w3.org/2000/svg';
 
-    const ctx = document.getElementById('graficoSemana');
-    if (!ctx) return;
-
-    const diasSemanaDetalhes = {{ dias_semana_detalhes|tojson }};
-
-    const graficoSemana = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: {{ dias_semana_labels|tojson }},
-            datasets: [{
-                data: {{ dias_semana_valores|tojson }},
-                backgroundColor: {{ dias_semana_valores|tojson }}.map(v => v > 0 ? '#F28C33' : '#eee'),
-                borderRadius: 6,
-                maxBarThickness: window.matchMedia('(min-width: 992px)').matches ? 56 : 36
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            onClick: function(event, elements) {
-                if (!elements.length) return;
-                const dia = diasSemanaDetalhes[elements[0].index];
-                if (!dia || dia.exercicios === 0) return;
-
-                const partes = [`${dia.exercicios} exercício${dia.exercicios === 1 ? '' : 's'} treinado${dia.exercicios === 1 ? '' : 's'}`];
-                partes.push(dia.tempo_treino ? `${dia.tempo_treino}h de treino` : 'tempo não registrado');
-
-                if (typeof FitLogUtils !== 'undefined') {
-                    FitLogUtils.showToast(`${dia.data} — ${partes.join(' · ')}`, 'info', 4000);
-                }
-            },
-            onHover: function(event, elements) {
-                event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
-            },
-            scales: {
-                y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 }, grid: { display: false } },
-                x: { grid: { display: false } }
-            }
+    function classe(r) {
+        var v = Math.round(r.series || 0);
+        if (!v) return 'mm-c-vazio';
+        if (r.faixa) {
+            if (v < r.faixa[0] / 2) return 'mm-s1';
+            if (v < r.faixa[0]) return 'mm-s2';
+            return v <= r.faixa[1] ? 'mm-s3' : 'mm-s4';
         }
-    });
-});
+        return v < 2 ? 'mm-s1' : 'mm-s2';
+    }
+    function texto(t) { var s = document.createElement('span'); s.textContent = t; return s.innerHTML; }
+
+    fetch('/api/mapa-muscular?semana=0', { credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (dados) {
+            var corpo = window.FitLogCorpo[dados.genero] || window.FitLogCorpo.M;
+            var caixa = card.querySelector('.ini-mapa-corpo');
+            ['frente', 'costas'].forEach(function (lado) {
+                var v = corpo[lado], vb = v.viewBox;
+                var svg = document.createElementNS(NS, 'svg');
+                svg.setAttribute('viewBox', (vb[0] - 10) + ' ' + (vb[1] - 10) + ' ' + (vb[2] + 20) + ' ' + (vb[3] + 20));
+                var grupos = {};
+                v.partes.forEach(function (p) {
+                    var alvo = svg;
+                    if (p.r) {
+                        alvo = grupos[p.r];
+                        if (!alvo) {
+                            alvo = grupos[p.r] = document.createElementNS(NS, 'g');
+                            alvo.setAttribute('class', classe(dados.regioes[p.r] || {}));
+                            svg.appendChild(alvo);
+                        }
+                    }
+                    p.d.forEach(function (d) {
+                        var path = document.createElementNS(NS, 'path');
+                        path.setAttribute('d', d);
+                        if (!p.r) path.setAttribute('class', 'mm-neutra');
+                        alvo.appendChild(path);
+                    });
+                });
+                caixa.appendChild(svg);
+            });
+
+            var regioes = Object.keys(dados.regioes).map(function (k) { return dados.regioes[k]; });
+            var naMeta = regioes.filter(function (r) { return r.faixa && Math.round(r.series) >= r.faixa[0]; })
+                .sort(function (a, b) { return b.series - a.series; });
+            var faltam = regioes.filter(function (r) { return r.faixa && r.planejado_ciclo > 0 && Math.round(r.series) < r.faixa[0]; })
+                .sort(function (a, b) { return (b.faixa[0] - b.series) - (a.faixa[0] - a.series); });
+            var linhas = naMeta.slice(0, faltam.length ? 1 : 3).map(function (r) {
+                return '<li>' + texto(r.nome) + ' <span class="ini-ok">✓ na meta</span></li>';
+            }).concat(faltam.slice(0, 3 - Math.min(naMeta.length, faltam.length ? 1 : 3)).map(function (r) {
+                var n = r.faixa[0] - Math.round(r.series);
+                return '<li>' + texto(r.nome) + ' <span class="ini-falta">faltam ' + n + ' série' + (n === 1 ? '' : 's') + '</span></li>';
+            }));
+            card.querySelector('.ini-mapa-linhas').innerHTML = linhas.length ? linhas.join('')
+                : '<li>Nenhuma série nesta semana ainda.</li>';
+            card.hidden = false;
+        })
+        .catch(function () { /* sem acesso ao mapa (plano) ou sem rede: o cartão fica escondido */ });
+})();
 </script>
 {% endblock %}

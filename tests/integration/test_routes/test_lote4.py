@@ -180,14 +180,18 @@ class TestUltimosTreinosPorSessao:
         primeira = html.split('<details class="dash-sessao"', 2)[1]
         assert ontem in primeira and '1.200 kg' in primeira  # 50 × 8 × 3
         assert '50 kg × 8 · 3 séries' in primeira
-        assert f'treino={id_b}' in html and 'Registrar próximo treino: B' in html
+        # cartão "Treino de hoje": o próximo da ficha (B) e o botão de começar
+        hoje_card = html.split('id="iniHoje"', 1)[1].split('</section>', 1)[0]
+        assert f'treino={id_b}' in hoje_card and '>B</h2>' in hoje_card and 'Começar treino' in hoje_card
 
     def test_sem_registros(self, client, app):
         with app.app_context():
             _ficha_abc('d1_vazio')
         _login(client, 'd1_vazio')
         html = client.get('/aluno/dashboard').get_data(as_text=True)
-        assert 'dash-sessao"' not in html and 'Registrar primeiro treino: A' in html
+        assert '<details class="dash-sessao"' not in html and 'id="iniUltimos"' not in html
+        hoje_card = html.split('id="iniHoje"', 1)[1].split('</section>', 1)[0]
+        assert '>A</h2>' in hoje_card and 'Começar meu primeiro treino' in hoje_card
 
 
 class TestProgressoVazio:
@@ -241,4 +245,4 @@ class TestNomeDoTreinoSemRepetirCodigo:
         _login(client, 'd1_nome')
         html = client.get('/aluno/dashboard').get_data(as_text=True)
         assert 'Treino A · Costas' in html and 'Treino A · Treino A' not in html
-        assert 'Registrar próximo treino: B · Peito' in html
+        assert '>B · Peito</h2>' in html

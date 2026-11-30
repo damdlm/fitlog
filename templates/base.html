@@ -1227,6 +1227,32 @@
             color: var(--primary-color);
         }
 
+        .mais-switch {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.6rem 0.5rem;
+            border-radius: 10px;
+            cursor: pointer;
+            color: var(--fl-c-txt, var(--secondary-color));
+            font-weight: 500;
+            font-size: 0.92rem;
+        }
+
+        .mais-switch-texto small {
+            display: block;
+            font-size: 0.76rem;
+            font-weight: 400;
+            color: var(--fl-c-txt2, #5f6368);
+        }
+
+        .mais-switch .form-check-input {
+            width: 2.6em;
+            height: 1.4em;
+            cursor: pointer;
+        }
+
         .mais-link i {
             width: 20px;
             text-align: center;
@@ -2468,6 +2494,23 @@
                 <a class="mais-link" href="{{ url_for('aluno.ranking') }}"><i class="bi bi-trophy-fill"></i> Melhores Alunos</a>
             </div>
             {% endif %}
+            {% if current_user.pode_gerenciar_treino_proprio() and not current_user.is_admin %}
+            {#- Tela Progresso simples (padrão) ou com as análises avançadas --
+                ver User.estatisticas_avancadas e /api/preferencias/estatisticas. -#}
+            <div class="mais-section">
+                <span class="mais-section-label">Estatísticas</span>
+                <label class="mais-switch" for="prefEstatisticasAvancadas">
+                    <span class="mais-switch-texto">
+                        Mostrar análises avançadas
+                        <small>Volume por músculo, atividade, 1RM e níveis de força</small>
+                    </span>
+                    <span class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="prefEstatisticasAvancadas"
+                               data-fl-pref-estatisticas {% if current_user.estatisticas_avancadas %}checked{% endif %}>
+                    </span>
+                </label>
+            </div>
+            {% endif %}
         </div>
     </div>
     {% endif %}
@@ -2716,6 +2759,29 @@
     <script src="{{ static_v('js/modules/notificacoes.js') }}"></script>
     {% endif %}
     
+    {% if current_user.is_authenticated %}
+    <script>
+    // Ajustes > "Mostrar análises avançadas" (tela Progresso). Na própria
+    // tela Progresso o botão do fim faz o mesmo (data-fl-pref-estatisticas).
+    document.addEventListener('change', function (ev) {
+        var campo = ev.target;
+        if (!campo.matches || !campo.matches('[data-fl-pref-estatisticas]')) return;
+        campo.disabled = true;
+        fetch('/api/preferencias/estatisticas', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ avancadas: campo.checked })
+        }).then(function (r) {
+            if (!r.ok) throw new Error('falhou');
+            if (window.location.pathname === '/aluno/estatisticas') window.location.reload();
+        }).catch(function () {
+            campo.checked = !campo.checked;
+            if (window.FitLogUtils) FitLogUtils.showToast('Não foi possível salvar. Tente de novo.', 'danger', 3000);
+        }).finally(function () { campo.disabled = false; });
+    });
+    </script>
+    {% endif %}
+
     <!-- Bloco para scripts específicos de cada página -->
     {% block scripts %}{% endblock %}
     <script>

@@ -2,7 +2,7 @@ from flask import render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_required, current_user
 from services.ficha_lote_service import FichaLoteService
 from . import aluno_bp
-from models import db, User, AlunoProfessor, SolicitacaoVinculo, TreinoVersao, VersaoGlobal, ExercicioCustomizado, RegistroTreino
+from models import db, User, AlunoProfessor, SolicitacaoVinculo, RegistroTreino
 from utils.decorators import acesso_premium_required
 from services.avaliacao_professor_service import AvaliacaoProfessorService
 from datetime import date, datetime, timezone, timedelta
@@ -67,9 +67,6 @@ def _ultimas_sessoes(user_id, limite=3):
     if not chaves:
         return []
 
-    def _como_data(valor):
-        return valor if isinstance(valor, date) else date.fromisoformat(str(valor)[:10])
-
     ordem = [(_como_data(d), tv) for d, tv, _ in chaves]
     inicio = min(d for d, _ in ordem)
     fim = max(d for d, _ in ordem) + timedelta(days=1)
@@ -119,10 +116,13 @@ def _ultimas_sessoes(user_id, limite=3):
 
 
 def _proximo_treino(user_id):
-    """Treino sugerido para hoje (R1) na ficha ativa, para o botão
-    "Registrar próximo treino"; None sem ficha ativa com treinos."""
+    """Treino sugerido para hoje (R1) na ficha ativa, para o cartão
+    "Treino de hoje" do Início: código, nome, exercícios (na ordem da ficha),
+    quantos treinos a ficha tem e a descrição dela. None sem ficha ativa
+    com treinos."""
     from routes.register_routes import _anotar_sugestao_treino
     from services.versao_service import VersaoService
+    from models import VersaoExercicio
     hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
     versao = VersaoService.get_ativa(user_id=user_id)
     if not versao or versao.data_fim:
@@ -130,8 +130,98 @@ def _proximo_treino(user_id):
     treinos = _anotar_sugestao_treino(VersaoService.get_treinos_para_registro(versao.id), user_id, hoje)
     escolhido = next((t for t in treinos if t.get('sugerido')), treinos[0] if treinos else None)
     if escolhido:
-        escolhido = dict(escolhido, nome_curto=_nome_sem_codigo(escolhido.get('nome'), escolhido.get('codigo')))
+        itens = VersaoExercicio.query.options(
+            selectinload(VersaoExercicio.exercicio_base), selectinload(VersaoExercicio.exercicio_usuario)
+        ).filter(VersaoExercicio.treino_versao_id == escolhido['id']).order_by(
+            VersaoExercicio.ordem, VersaoExercicio.id).all()
+        nomes = [(i.exercicio_base or i.exercicio_usuario).nome for i in itens
+                 if (i.exercicio_base or i.exercicio_usuario) is not None]
+        escolhido = dict(escolhido, nome_curto=_nome_sem_codigo(escolhido.get('nome'), escolhido.get('codigo')),
+                         exercicios=nomes, total_treinos=len(treinos), ficha=versao.descricao)
     return escolhido
+
+
+LETRAS_SEMANA = ('S', 'T', 'Q', 'Q', 'S', 'S', 'D')
+
+
+def _semana_em_dias(user_id, hoje):
+    """Semana atual (segunda a domingo, Brasília) para o cartão "Esta
+    semana" do Início: letra, dia, se treinou e se é hoje."""
+    segunda = hoje - timedelta(days=hoje.weekday())
+    dia = func.date(RegistroTreino.data_registro)
+    feitos = {_como_data(d) for (d,) in db.session.query(dia).filter(
+        RegistroTreino.user_id == user_id,
+        RegistroTreino.data_registro >= datetime.combine(segunda, datetime.min.time()),
+        RegistroTreino.data_registro < datetime.combine(segunda + timedelta(days=7), datetime.min.time()),
+    ).distinct()}
+    return [{'letra': LETRAS_SEMANA[i], 'data': segunda + timedelta(days=i),
+             'feito': (segunda + timedelta(days=i)) in feitos, 'hoje': segunda + timedelta(days=i) == hoje}
+            for i in range(7)]
+
+
+def _como_data(valor):
+    """func.date() volta date no Postgres e texto no SQLite."""
+    return valor if isinstance(valor, date) else date.fromisoformat(str(valor)[:10])
+
+
+def _numero_kg(valor):
+    """67.5 -> '67,5'; 60.0 -> '60' (sem o ' kg')."""
+    return formatar_kg(valor).replace(' kg', '')
+
+
+def _destaque_evolucao(user_id, hoje, semanas=8):
+    """Uma frase de evolução para o Início: o exercício (com 3+ sessões nas
+    últimas `semanas`) que mais subiu a carga máxima, da primeira para a
+    última sessão. Ninguém subiu: o mais frequente, como "mantido". None
+    sem exercício com 3 sessões. Cardio e séries sem carga não contam."""
+    from models import HistoricoTreino, ExercicioSistema, ExercicioUsuario
+    desde = datetime.combine(hoje - timedelta(weeks=semanas), datetime.min.time())
+    dia = func.date(RegistroTreino.data_registro)
+    linhas = db.session.query(
+        RegistroTreino.exercicio_base_id, RegistroTreino.exercicio_usuario_id, dia, func.max(HistoricoTreino.carga)
+    ).join(HistoricoTreino, HistoricoTreino.registro_id == RegistroTreino.id).filter(
+        RegistroTreino.user_id == user_id,
+        RegistroTreino.data_registro >= desde,
+        HistoricoTreino.carga > 0,
+        HistoricoTreino.duracao_segundos.is_(None),
+    ).group_by(RegistroTreino.exercicio_base_id, RegistroTreino.exercicio_usuario_id, dia).all()
+
+    por_ex = {}
+    for base_id, usuario_id, d, carga in linhas:
+        por_ex.setdefault((base_id, usuario_id), []).append((_como_data(d), float(carga)))
+    subiu, mantido = None, None
+    for chave, pontos in por_ex.items():
+        if len(pontos) < 3:
+            continue
+        pontos.sort()
+        inicio, fim = pontos[0][1], pontos[-1][1]
+        if fim > inicio:
+            ordem = ((fim - inicio) / inicio, fim - inicio)
+            if subiu is None or ordem > subiu[0]:
+                subiu = (ordem, chave, pontos)
+        elif mantido is None or len(pontos) > len(mantido[2]):
+            mantido = (None, chave, pontos)
+    escolhido = subiu or mantido
+    if not escolhido:
+        return None
+    _, (base_id, usuario_id), pontos = escolhido
+    ex = db.session.get(ExercicioSistema, base_id) if base_id else db.session.get(ExercicioUsuario, usuario_id)
+    if ex is None:
+        return None
+    valores = [c for _, c in pontos][-8:]
+    menor, maior = min(valores), max(valores)
+    passo = 86 / max(1, len(valores) - 1)
+    svg = ' '.join(f'{2 + i * passo:.1f},{(32 - (v - menor) / (maior - menor) * 28) if maior > menor else 18:.1f}'
+                   for i, v in enumerate(valores))
+    return {
+        'nome': ex.nome,
+        'subiu': subiu is not None,
+        'de': _numero_kg(pontos[0][1]),
+        'para': _numero_kg(pontos[-1][1]),
+        'semanas': max(1, round((pontos[-1][0] - pontos[0][0]).days / 7)),
+        'sessoes': len(pontos),
+        'svg': svg,
+    }
 
 
 @aluno_bp.route('/dashboard')
@@ -143,59 +233,19 @@ def dashboard():
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
     
-    # Estatísticas básicas
-    total_treinos = TreinoVersao.query.join(
-        VersaoGlobal, TreinoVersao.versao_id == VersaoGlobal.id
-    ).filter(VersaoGlobal.user_id == current_user.id).count()
-    total_exercicios = ExercicioCustomizado.query.filter_by(usuario_id=current_user.id).count()
-    total_versoes = VersaoGlobal.query.filter_by(user_id=current_user.id).count()
-    total_registros = RegistroTreino.query.filter_by(user_id=current_user.id).count()
-    
+    # Início do aluno: treino de hoje, a semana em dias, uma frase de
+    # evolução e (no navegador) a miniatura do mapa muscular. Datas de São
+    # Paulo, como o registro (em UTC, das 21h à meia-noite já seria amanhã).
+    hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
     # Últimos treinos (D1): uma sessão = dia + treino (mesma regra da
-    # contagem de "Treinos realizados", ver estatistica_service). Antes a
-    # sessão era treino + período + semana, e dois dias do mesmo treino na
-    # mesma semana viravam uma lista só de exercícios misturados.
+    # contagem de "Treinos realizados", ver estatistica_service).
     ultimas_sessoes = _ultimas_sessoes(current_user.id, limite=3)
     proximo_treino = _proximo_treino(current_user.id)
-
-    # Atividade dos últimos 7 dias (para o gráfico de constância). Data de
-    # São Paulo, como o registro: em UTC, das 21h à meia-noite o gráfico
-    # já mostrava o dia seguinte como "hoje".
-    hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
-    inicio_semana = hoje - timedelta(days=6)
-    registros_semana = RegistroTreino.query.filter(
-        RegistroTreino.user_id == current_user.id,
-        RegistroTreino.data_registro >= inicio_semana
-    ).all()
-    contagem_por_dia = {}
-    # tempo_treino é o cronômetro do topo (duração total da sessão),
-    # guardado em cada série (HistoricoTreino) — como pode haver mais
-    # de uma sessão no mesmo dia, ficamos com o maior valor do dia.
-    tempo_treino_por_dia = {}
-    for registro in registros_semana:
-        dia = registro.data_registro.date()
-        contagem_por_dia[dia] = contagem_por_dia.get(dia, 0) + 1
-        if registro.series:
-            tempo = registro.series[0].tempo_treino
-            if tempo and tempo > tempo_treino_por_dia.get(dia, 0):
-                tempo_treino_por_dia[dia] = tempo
-
-    dias_semana_labels = []
-    dias_semana_valores = []
-    dias_semana_detalhes = []
-    nomes_dias = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-    for i in range(7):
-        dia = inicio_semana + timedelta(days=i)
-        dias_semana_labels.append(nomes_dias[dia.weekday()])
-        dias_semana_valores.append(contagem_por_dia.get(dia, 0))
-        tempo_segundos = tempo_treino_por_dia.get(dia, 0)
-        dias_semana_detalhes.append({
-            'data': dia.strftime('%d/%m'),
-            'exercicios': contagem_por_dia.get(dia, 0),
-            'tempo_treino': f"{tempo_segundos // 3600:02d}:{(tempo_segundos % 3600) // 60:02d}" if tempo_segundos else None
-        })
-
-    dias_treinados_semana = sum(1 for v in dias_semana_valores if v > 0)
+    semana = _semana_em_dias(current_user.id, hoje)
+    dias_treinados_semana = sum(1 for d in semana if d['feito'])
+    treinou_hoje = any(d['feito'] and d['hoje'] for d in semana)
+    # meta da semana: quantos treinos a ficha tem (A, B, C = 3), até 7
+    meta_semana = min(7, proximo_treino['total_treinos']) if proximo_treino else None
 
     hora_atual = datetime.now(ZoneInfo('America/Sao_Paulo')).hour
     if hora_atual < 12:
@@ -206,17 +256,14 @@ def dashboard():
         saudacao = 'Boa noite'
     
     return render_template('aluno/dashboard.html',
-                         total_treinos=total_treinos,
-                         total_exercicios=total_exercicios,
-                         total_versoes=total_versoes,
-                         total_registros=total_registros,
                          ultimas_sessoes=ultimas_sessoes,
                          proximo_treino=proximo_treino,
                          comece=passos_comece_por_aqui(current_user),
-                         dias_semana_labels=dias_semana_labels,
-                         dias_semana_valores=dias_semana_valores,
-                         dias_semana_detalhes=dias_semana_detalhes,
+                         semana=semana,
                          dias_treinados_semana=dias_treinados_semana,
+                         treinou_hoje=treinou_hoje,
+                         meta_semana=meta_semana,
+                         evolucao=_destaque_evolucao(current_user.id, hoje),
                          sugestoes_ficha=FichaLoteService.sugestoes_pendentes_do_aluno(current_user.id),
                          saudacao=saudacao)
 
