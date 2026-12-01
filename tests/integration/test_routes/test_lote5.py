@@ -40,8 +40,8 @@ class TestBarraDoProfessor:
         html = client.get('/professor/dashboard').get_data(as_text=True)
         nav = html.split('<nav class="bottom-nav d-lg-none"', 1)[1].split('</nav>', 1)[0]
         assert '<span>Painel</span>' in nav and '<span>Alunos</span>' in nav and '<span>Meu treino</span>' in nav
-        assert '<span>Calendário</span>' not in nav and '<span>Progresso</span>' not in nav
-        assert 'Meu calendário' in html and 'Meu progresso' in html  # em Ajustes
+        assert '<span>Calendário</span>' not in nav and '<span>Estatísticas</span>' not in nav
+        assert 'Meu calendário' in html and 'Minhas estatísticas' in html  # em Ajustes
 
     def test_aluno_continua_com_a_barra_de_sempre(self, client, app):
         with app.app_context():
@@ -49,7 +49,7 @@ class TestBarraDoProfessor:
         _login(client, 'pr1_aluno')
         html = client.get('/aluno/dashboard').get_data(as_text=True)
         nav = html.split('<nav class="bottom-nav d-lg-none"', 1)[1].split('</nav>', 1)[0]
-        assert '<span>Início</span>' in nav and '<span>Progresso</span>' in nav and '<span>Painel</span>' not in nav
+        assert '<span>Início</span>' in nav and '<span>Estatísticas</span>' in nav and '<span>Painel</span>' not in nav
         assert 'Meu calendário' not in html
 
 
