@@ -83,10 +83,9 @@ class User(UserMixin, db.Model):
     # do levantamento ÷ peso corporal). Preenchido no perfil; nunca exibido
     # para outros usuários além do professor do aluno (no próprio cálculo).
     peso_kg = db.Column(db.Numeric(5, 1), nullable=True)
-    # Tela Progresso: False = versão simples (Resumo, Força, Mapa, Volume);
-    # True = todas as seções e análises (volume por músculo, atividade,
-    # aba Força do mapa com 1RM e níveis). Ligado em Ajustes ou no fim da
-    # própria tela (POST /api/preferencias/estatisticas).
+    # Reservado: interruptor "estatísticas detalhadas" da tela Estatísticas.
+    # A opção saiu da tela e do menu (dez/2026); a coluna fica para quando
+    # ela voltar, sem precisar de migração nova.
     estatisticas_avancadas = db.Column(db.Boolean, nullable=False, default=False,
                                        server_default=db.false())
     telefone = db.Column(db.String(20))

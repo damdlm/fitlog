@@ -103,8 +103,7 @@ class TestFormatoBrasileiro:
             tpl = app.jinja_env.from_string('{{ 104025|kg(0) }} | {{ 32.5|kg }} | {{ 1500.75|num_br(2) }}')
             assert tpl.render() == '104.025 kg | 32,5 kg | 1.500,75'
 
-    def test_eixo_do_1rm_nao_usa_tres_casas(self, app):
+    def test_graficos_nao_usam_tres_casas(self, app):
         with open('templates/aluno/estatisticas.html', encoding='utf-8') as f:
             html = f.read()
         assert 'toFixed(3)' not in html
-        assert 'FitLogUtils.formatarKg(ctx.parsed.y)' in html

@@ -4,7 +4,6 @@ from . import aluno_bp
 from models import User
 from services.estatistica_service import EstatisticaService
 from services.treino_service import TreinoService
-from services.exercicio_service import ExercicioService
 from services.cardio import resumo_cardio_semana
 from utils.decorators import acesso_premium_required
 import logging
@@ -37,30 +36,12 @@ def estatisticas():
     # nasce restrito à versão vigente.
     treinos_versao_ativa = TreinoService.get_da_versao_ativa(user_id=current_user.id)
 
-    # Músculo com maior volume total -- usado no destaque do cabeçalho
-    musculo_destaque = None
-    if musculo_stats:
-        musculos_com_volume = {k: v for k, v in musculo_stats.items() if v['volume_total'] > 0}
-        if musculos_com_volume:
-            musculo_destaque = max(musculos_com_volume, key=lambda k: musculos_com_volume[k]['volume_total'])
-
     volume_maximo_musculo = max((v['volume_total'] for v in musculo_stats.values()), default=0)
-
-    # Lista de exercícios pra alimentar o seletor do gráfico "Progressão
-    # de Força (1RM estimado)". get_exercicios_dos_treinos já retorna só
-    # os exercícios da grade atual (com .tipo/.id/.nome), evitando trazer
-    # exercícios de treinos antigos que o aluno não usa mais.
-    exercicios_selecionaveis = sorted(
-        ExercicioService.get_exercicios_dos_treinos(user_id=current_user.id),
-        key=lambda ex: ex.nome
-    )
 
     return render_template('aluno/estatisticas.html',
                          musculo_stats=musculo_stats,
                          treinos_versao_ativa=treinos_versao_ativa,
-                         musculo_destaque=musculo_destaque,
                          volume_maximo_musculo=volume_maximo_musculo,
-                         exercicios_selecionaveis=exercicios_selecionaveis,
                          cardio_semana=resumo_cardio_semana(current_user.id),
                          tem_registros=_tem_registros(current_user.id))
 

@@ -83,23 +83,9 @@ class TestProgressoAtalhos:
         assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
         for alvo in alvos:
             assert f'id="{alvo}"' in html
-        # com as análises avançadas ligadas: todas as seções
-        with app.app_context():
-            aluno = User.query.filter_by(username='atalho_aluno').first()
-            aluno.estatisticas_avancadas = True
-            db.session.commit()
-        html = client.get('/aluno/estatisticas').get_data(as_text=True)
-        alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
-        assert alvos == ['recordesPessoais', 'progressaoForca', 'mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'atividade']
-        for alvo in alvos:
-            assert f'id="{alvo}"' in html
         # Sem cardio registrado, sem atalho de Cardio.
         assert 'href="#cardioSemana"' not in html
 
-    def test_variacao_percentual_com_virgula(self):
-        with open('templates/aluno/estatisticas.html', encoding='utf-8') as f:
-            src = f.read()
-        assert 'FitLogUtils.formatarNumero(Math.abs(valor), 1)}%' in src
 
 
 class TestCalendarioIndicadores:

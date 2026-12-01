@@ -116,17 +116,12 @@
     }
     .est-atalho i { color: var(--primary-color); }
     .est-atalho.is-cardio i { color: var(--fl-c-txt-azul, #1F7A8C); }
-    /* Versão simples (padrão): poucos atalhos, divididos na largura toda */
+    /* Poucos atalhos: divididos na largura toda */
     .est-atalhos.is-simples .est-atalho { flex: 1 1 0; justify-content: center; padding: 0 8px; }
     .est-atalhos.is-simples .est-atalho i { display: none; }
     .mm-simples .mm-abas { grid-template-columns: 1fr 1fr; }
-    /* Fim da tela: liga/desliga as análises avançadas */
-    .est-detalhes { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 14px 16px;
-        border-radius: 14px; background: var(--fl-c-sup, #fff); border: 1px solid rgba(0, 0, 0, .08); cursor: pointer; }
-    .est-detalhes > i { font-size: 1.3rem; color: var(--primary-color); }
-    .est-detalhes-texto { flex: 1 1 auto; font-weight: 600; font-size: .92rem; color: var(--fl-c-txt, #2D2D2D); }
-    .est-detalhes-texto small { display: block; font-weight: 400; font-size: .78rem; color: var(--fl-c-txt2, #5f6368); }
-    .est-detalhes .form-check-input { width: 2.6em; height: 1.4em; cursor: pointer; }
+    .est-compartilhar { border: 1px solid rgba(242, 140, 51, .5); color: var(--fl-c-txt-laranja, #a8560c); white-space: nowrap; font-weight: 600; }
+    .est-compartilhar:hover, .est-compartilhar:focus-visible { background: rgba(242, 140, 51, .12); color: var(--fl-c-txt-laranja, #a8560c); }
     .est-atalho:active { background: rgba(242, 140, 51, 0.08); }
 
     .est-ranking-item {
@@ -667,51 +662,27 @@
 </style>
 
 {% set nome_alvo = (aluno_alvo.nome_completo or aluno_alvo.username) if aluno_alvo else '' %}
-{#- Versão simples (padrão do aluno): Cardio, Mapa muscular (Séries e
-    Recuperação), Volume por músculo e Evolução do Volume. O resto (números
-    do resumo, recordes, progressão de força, atividade e a aba Força do
-    mapa com 1RM e níveis) volta com User.estatisticas_avancadas -- Ajustes
-    ou o botão do fim da tela. O professor vendo o aluno sempre vê tudo. -#}
-{% set simples = not aluno_alvo and not current_user.estatisticas_avancadas %}
+{#- Seções da tela (pedido do dono): Cardio, Mapa muscular (Séries e
+    Recuperação), Volume por músculo e Evolução do Volume. O resumo do topo,
+    os números do resumo, recordes, progressão de força (1RM), níveis e
+    atividade saíram. O Compartilhar (imagem do volume por músculo) fica
+    no cartão do Volume por músculo. -#}
 {% if aluno_alvo %}
 <!-- Pr4: professor vendo o Progresso do aluno (só leitura) -->
 <a href="{{ url_for('professor.visualizar_aluno', aluno_id=aluno_alvo.id) }}" class="btn btn-sm btn-outline-secondary mb-3 est-voltar-aluno">
     <i class="bi bi-arrow-left"></i> Voltar para {{ nome_alvo }}
 </a>
 {% endif %}
-<!-- Cabeçalho com destaque -->
-<div class="est-hero" id="estResumo">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-        <div>
-            <div class="est-hero-title">{% if aluno_alvo %}Evolução de {{ nome_alvo }}{% else %}Resumo da sua evolução{% endif %}</div>
-            {% if musculo_destaque %}
-            <p class="est-hero-destaque">
-                {% if aluno_alvo %}O grupo muscular mais treinado é{% else %}Seu grupo muscular mais treinado é{% endif %}
-                <span class="highlight">{{ musculo_destaque }}</span> 💪
-            </p>
-            {% else %}
-            <p class="est-hero-destaque">{% if aluno_alvo %}Os gráficos aparecem quando {{ nome_alvo }} registrar treinos.{% else %}Registre seus treinos para ver suas estatísticas aqui 📊{% endif %}</p>
-            {% endif %}
-        </div>
-        {% if tem_registros and not aluno_alvo %}
-        <button type="button" class="btn btn-sm" id="btnCompartilharEstatisticas"
-                style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); color: white; white-space: nowrap; position: relative;">
-            <i class="bi bi-share-fill"></i> Compartilhar
-        </button>
-        {% endif %}
-    </div>
-</div>
-
 {% if not tem_registros %}
 <!-- E4: antes do primeiro treino, um aviso só (em vez de seis cartões vazios) -->
 <div class="est-inicio-vazio">
     <i class="bi bi-graph-up-arrow"></i>
     {% if aluno_alvo %}
     <h2>{{ nome_alvo }} ainda não registrou treinos</h2>
-    <p>Recordes, força, volume por músculo e cardio aparecem aqui a partir do primeiro treino.</p>
+    <p>Mapa muscular, volume por músculo e cardio aparecem aqui a partir do primeiro treino.</p>
     {% else %}
     <h2>Seu progresso aparece aqui</h2>
-    <p>Depois do primeiro treino registrado você vê recordes, força, volume por músculo e cardio.</p>
+    <p>Depois do primeiro treino registrado você vê o mapa muscular, o volume por músculo e o cardio.</p>
     <a class="btn est-inicio-btn" href="{{ url_for('register.registrar_treino') }}">
         <i class="bi bi-plus-circle"></i> Registrar meu primeiro treino
     </a>
@@ -739,53 +710,13 @@
     </div>
 </div>
 
-<!-- Cards de Resumo (período escolhido x período anterior de mesmo tamanho) -->
-<div class="row mb-4 g-2 g-md-3 est-stats-row" id="kpiRow"{% if simples %} hidden{% endif %}>
-    <div class="col-4">
-        <div class="est-stat" style="background: linear-gradient(135deg, #F28C33 0%, #FFB366 100%); color: white;">
-            <span class="est-kpi-trend flat" id="kpiVolumeTrend"></span>
-            <div class="est-stat-icon"><i class="bi bi-bar-chart"></i></div>
-            <div class="est-stat-value" id="kpiVolume">—</div>
-            <div class="est-stat-label" id="kpiVolumeLabel">Volume (30 dias)</div>
-        </div>
-    </div>
-    <div class="col-4">
-        <div class="est-stat" style="background: #2D2D2D; color: white;">
-            <span class="est-kpi-trend flat" id="kpiTreinosTrend"></span>
-            <div class="est-stat-icon"><i class="bi bi-calendar-check"></i></div>
-            <div class="est-stat-value" id="kpiTreinos">—</div>
-            <div class="est-stat-label">Treinos realizados</div>
-        </div>
-    </div>
-    <div class="col-4">
-        <div class="est-stat" style="background: linear-gradient(135deg, #FFB366 0%, #F28C33 100%); color: white;">
-            <span class="est-kpi-trend flat" id="kpiSeriesTrend"></span>
-            <div class="est-stat-icon"><i class="bi bi-activity"></i></div>
-            <div class="est-stat-value" id="kpiSeries">—</div>
-            <div class="est-stat-label">Séries totais</div>
-        </div>
-    </div>
-</div>
-
 <!-- P5: atalhos para as seções, na ordem em que aparecem -->
-{% if simples %}
 <nav class="est-atalhos is-simples" aria-label="Ir para a seção">
     {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
     <a class="est-atalho" href="#mapaMuscular"><i class="bi bi-person-arms-up"></i>Mapa</a>
     <a class="est-atalho" href="#volumeMusculo"><i class="bi bi-bar-chart-steps"></i>Músculos</a>
     <a class="est-atalho" href="#evolucaoVolume"><i class="bi bi-graph-up"></i>Volume</a>
 </nav>
-{% else %}
-<nav class="est-atalhos" aria-label="Ir para a seção">
-    {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
-    <a class="est-atalho" href="#recordesPessoais"><i class="bi bi-trophy-fill"></i>Recordes</a>
-    <a class="est-atalho" href="#progressaoForca"><i class="bi bi-graph-up-arrow"></i>Força</a>
-    <a class="est-atalho" href="#mapaMuscular"><i class="bi bi-person-arms-up"></i>Mapa</a>
-    <a class="est-atalho" href="#volumeMusculo"><i class="bi bi-bar-chart-steps"></i>Músculos</a>
-    <a class="est-atalho" href="#evolucaoVolume"><i class="bi bi-graph-up"></i>Volume</a>
-    <a class="est-atalho" href="#atividade"><i class="bi bi-lightning-charge-fill"></i>Atividade</a>
-</nav>
-{% endif %}
 
 <!-- Cardio (semana corrente; services/cardio.resumo_cardio_semana).
      Só aparece pra quem já registrou cardio. Não segue o filtro de
@@ -864,51 +795,10 @@
 </script>
 {% endif %}
 
-<!-- Recordes Pessoais -->
-<div class="card est-card mb-3" id="recordesPessoais"{% if simples %} hidden{% endif %}>
-    <div class="card-header bg-white border-0 pb-0">
-        <h6 class="fw-bold mb-0">
-            <i class="bi bi-trophy-fill me-1" style="color: #F28C33;"></i>Recordes Pessoais
-            <span class="fw-normal text-muted" style="font-size: 0.8rem;" id="recordesPeriodo">(últimos 30 dias)</span>
-        </h6>
-    </div>
-    <div class="card-body">
-        <div class="est-pr-scroll" id="prScroll"></div>
-        <div class="est-empty" id="prVazio" style="display: none;">
-            <i class="bi bi-trophy"></i>
-            Nenhum recorde novo nesse período. Bora bater um PR?
-        </div>
-    </div>
-</div>
-
-<!-- Progressão de Força (1RM estimado) -->
-<div class="card est-card mb-3" id="progressaoForca"{% if simples %} hidden{% endif %}>
-    <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 pb-0">
-        <h6 class="fw-bold mb-0">
-            <i class="bi bi-graph-up-arrow me-1" style="color: #F28C33;"></i>Progressão de Força
-            <span class="fw-normal text-muted" style="font-size: 0.8rem;">(1RM estimado)</span>
-        </h6>
-        {% if exercicios_selecionaveis %}
-        <select aria-label="Exercício do gráfico de força" class="est-1rm-select" id="seletor1RM">
-            {% for ex in exercicios_selecionaveis %}
-            <option value="{{ ex.tipo }}_{{ ex.id }}">{{ ex.nome }}</option>
-            {% endfor %}
-        </select>
-        {% endif %}
-    </div>
-    <div class="card-body">
-        <canvas id="rmChart" height="260" style="display: none;"></canvas>
-        <div class="est-empty" id="rmVazio">
-            <i class="bi bi-graph-up-arrow"></i>
-            Registre pelo menos duas sessões desse exercício nesse período pra ver a evolução.
-        </div>
-    </div>
-</div>
-
-<!-- Mapa muscular: abas Séries / Fadiga / Força (modelo do openGym, código
+<!-- Mapa muscular: abas Séries / Recuperação (modelo do openGym, código
      próprio: static/js/modules/mapa-muscular.js; regras em
      services/mapa_muscular_service.py). Corpo: MuscleMap (MIT), sem alterações. -->
-<div class="card est-card mb-3{% if simples %} mm-simples{% endif %}" id="mapaMuscular">
+<div class="card est-card mb-3 mm-simples" id="mapaMuscular">
     <div class="card-header bg-white border-0 pb-0">
         <h6 class="fw-bold mb-2">
             <i class="bi bi-person-arms-up me-1" style="color: #F28C33;"></i>Mapa muscular
@@ -916,7 +806,6 @@
         <div class="mm-abas" role="group" aria-label="O que o mapa mostra">
             <button type="button" class="mm-aba is-ativo" data-aba="series" aria-pressed="true">Séries</button>
             <button type="button" class="mm-aba" data-aba="fadiga" aria-pressed="false">Recuperação</button>
-            <button type="button" class="mm-aba" data-aba="forca" aria-pressed="false"{% if simples %} hidden{% endif %}>Força</button>
         </div>
     </div>
     <div class="card-body">
@@ -944,10 +833,15 @@
 
 <!-- Volume/Ranking por Músculo -->
 <div class="card est-card mb-3" id="volumeMusculo">
-    <div class="card-header bg-white border-0 pb-0">
+    <div class="card-header bg-white border-0 pb-0 d-flex justify-content-between align-items-center gap-2">
         <h6 class="fw-bold mb-0">
             <i class="bi bi-bar-chart-steps me-1" style="color: #F28C33;"></i>Volume por Músculo
         </h6>
+        {% if not aluno_alvo %}
+        <button type="button" class="btn btn-sm est-compartilhar" id="btnCompartilharEstatisticas">
+            <i class="bi bi-share-fill"></i> Compartilhar
+        </button>
+        {% endif %}
     </div>
     <div class="card-body">
         <div class="row g-3">
@@ -1015,73 +909,6 @@
     </div>
 </div>
 
-<!-- Atividade -->
-<div class="card est-card mt-3" id="atividade"{% if simples %} hidden{% endif %}>
-    <div class="card-header bg-white border-0 pb-0">
-        <h6 class="fw-bold mb-0">
-            <i class="bi bi-lightning-charge-fill me-1" style="color: #F28C33;"></i>Atividade <span class="fw-normal text-muted" style="font-size: 0.8rem;" id="atividadePeriodo">(últimos 30 dias)</span>
-        </h6>
-    </div>
-    <div class="card-body">
-        <div id="tempoTreinoConteudo">
-            <div class="est-tempo-stats est-tempo-stats-grid">
-                <div>
-                    <div class="est-tempo-stat-num"><span id="atvTreinos">—</span></div>
-                    <div class="est-tempo-stat-label">Treinos realizados</div>
-                </div>
-                <div>
-                    <div class="est-tempo-stat-num"><span id="atvSeries">—</span></div>
-                    <div class="est-tempo-stat-label">Séries totais</div>
-                </div>
-                <div>
-                    <div class="est-tempo-stat-num"><span id="atvRepeticoes">—</span></div>
-                    <div class="est-tempo-stat-label">Repetições totais</div>
-                </div>
-                <div>
-                    <div class="est-tempo-stat-num"><span id="tempoDuracaoMedia">—</span><span class="unidade">min</span></div>
-                    <div class="est-tempo-stat-label">Duração média/sessão</div>
-                </div>
-            </div>
-
-            <hr class="my-3">
-
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                <span class="fw-bold" style="font-size: 0.85rem;">
-                    <i class="bi bi-clock-history me-1" style="color: #F28C33;"></i>Horário mais comum:
-                    <span id="tempoHorarioComum" class="text-muted fw-normal">—</span>
-                </span>
-                <span class="text-muted" style="font-size: 0.78rem;" id="atvTempoTotal"></span>
-            </div>
-            <div class="est-tempo-distribuicao">
-                <div class="est-tempo-seg est-tempo-seg-manha" id="segManha"></div>
-                <div class="est-tempo-seg est-tempo-seg-tarde" id="segTarde"></div>
-                <div class="est-tempo-seg est-tempo-seg-noite" id="segNoite"></div>
-            </div>
-            <div class="est-tempo-legenda">
-                <span><span class="dot" style="background:#FFB366;"></span>Manhã (5h–12h)</span>
-                <span><span class="dot" style="background:#F28C33;"></span>Tarde (12h–18h)</span>
-                <span><span class="dot" style="background:#2D2D2D;"></span>Noite (18h–5h)</span>
-            </div>
-        </div>
-        <div class="est-empty" id="tempoTreinoVazio" style="display: none;">
-            <i class="bi bi-stopwatch"></i>
-            Ainda não há treinos registrados nesse período.
-        </div>
-    </div>
-</div>
-{% if not aluno_alvo %}
-<label class="est-detalhes" for="estDetalhesSwitch">
-    <i class="bi bi-sliders"></i>
-    <span class="est-detalhes-texto">
-        {% if simples %}Ver estatísticas detalhadas{% else %}Estatísticas detalhadas ligadas{% endif %}
-        <small>{% if simples %}Resumo, recordes, progressão de força, atividade, 1RM e níveis{% else %}Desligue para voltar à versão simples{% endif %}</small>
-    </span>
-    <span class="form-check form-switch m-0">
-        <input class="form-check-input" type="checkbox" role="switch" id="estDetalhesSwitch"
-               data-fl-pref-estatisticas {% if not simples %}checked{% endif %}>
-    </span>
-</label>
-{% endif %}
 {% if aluno_alvo %}
 <!-- Pr4: Desempenho por Treino (da antiga tela do professor), acompanha o
      período da página e a ficha escolhida -- ?parcial=1 na rota do professor -->
@@ -1232,25 +1059,14 @@
         campoFim.value = mes.fim;
     }
 
-    function atualizarRotulosPeriodo() {
-        document.getElementById('kpiVolumeLabel').textContent = `Volume (${periodoAtual.rotuloKpi})`;
-        document.getElementById('recordesPeriodo').textContent = periodoAtual.parenteses;
-        document.getElementById('atividadePeriodo').textContent = periodoAtual.parenteses;
-    }
-
     function aplicarPeriodo(novo) {
         periodoAtual = novo;
         reqPeriodo++;
-        atualizarRotulosPeriodo();
-        carregarKpis();
         carregarMusculoStats(periodoAtual.query);
         carregarMapaMuscular();
-        carregarRecordes();
-        if (document.getElementById('seletor1RM')) carregarExerciciosDaForca();
         periodoEvolucao = novo;
         sincronizarFiltroEvolucao();
         carregarEvolucao(treinoEvolucao, codigoTreinoEvolucao, null);
-        carregarAtividade();
         carregarDesempenho();
     }
 
@@ -1291,52 +1107,6 @@
             document.getElementById('periodoEvolucaoFim').value = periodoEvolucao.fim;
         }
     }
-
-    // ===== KPIs com comparação ao período anterior =====
-    function formatarTrend(el, valor) {
-        if (valor === null || valor === undefined) { el.style.display = 'none'; return; }
-        el.style.display = '';
-        const seta = valor > 0 ? '▲' : (valor < 0 ? '▼' : '—');
-        el.classList.remove('down', 'flat');
-        if (valor < 0) el.classList.add('down');
-        else if (valor === 0) el.classList.add('flat');
-        el.textContent = `${seta} ${FitLogUtils.formatarNumero(Math.abs(valor), 1)}%`;
-    }
-
-    function carregarKpis() {
-      const meu = reqPeriodo;
-      fetch(comAluno(`/api/kpis?${periodoAtual.query}`))
-        .then(r => r.json())
-        .then(k => {
-            if (meu !== reqPeriodo) return;
-            document.getElementById('kpiVolume').textContent = FitLogUtils.formatarKg(k.volume_total, { casas: 0 });
-            formatarTrend(document.getElementById('kpiVolumeTrend'), k.volume_variacao);
-            document.getElementById('kpiTreinos').textContent = k.treinos_realizados;
-            formatarTrend(document.getElementById('kpiTreinosTrend'), k.treinos_variacao);
-            document.getElementById('kpiSeries').textContent = k.total_series;
-            formatarTrend(document.getElementById('kpiSeriesTrend'), k.series_variacao);
-            ajustarValoresKpi();
-        })
-        .catch(() => {});
-    }
-    carregarKpis();
-
-    // Mesmo ajuste do professor: se o número não couber no card (mobile),
-    // reduz a fonte até caber, sem quebrar linha.
-    function ajustarValoresKpi() {
-        document.querySelectorAll('.est-stats-row .est-stat-value').forEach(function (el) {
-            el.style.fontSize = '';
-            const card = el.closest('.est-stat');
-            const cs = getComputedStyle(card);
-            const disponivel = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-            let tam = parseFloat(getComputedStyle(el).fontSize);
-            while (el.scrollWidth > disponivel && tam > 10) {
-                tam -= 0.5;
-                el.style.fontSize = tam + 'px';
-            }
-        });
-    }
-    window.addEventListener('resize', ajustarValoresKpi);
 
     // ===== Volume/Ranking por Músculo (com filtro de período) =====
     let calMuscleChart = null;
@@ -1481,160 +1251,6 @@
 
     carregarMusculoStats('dias=30');
     carregarMapaMuscular();
-
-    // ===== Recordes Pessoais =====
-    function carregarRecordes() {
-      const meu = reqPeriodo;
-      fetch(comAluno(`/api/recordes-pessoais?${periodoAtual.query}`))
-        .then(r => r.json())
-        .then(recordes => {
-            if (meu !== reqPeriodo) return;
-            const scroll = document.getElementById('prScroll');
-            const vazio = document.getElementById('prVazio');
-            if (!recordes.length) {
-                scroll.style.display = 'none';
-                vazio.style.display = 'block';
-                return;
-            }
-            scroll.style.display = '';
-            vazio.style.display = 'none';
-            scroll.innerHTML = recordes.map(pr => `
-                <div class="est-pr-card">
-                    <div class="est-pr-badge"><i class="bi bi-trophy-fill"></i> PR</div>
-                    <div class="est-pr-nome">${escapeHtml(pr.nome)}</div>
-                    <div class="est-pr-valor">${FitLogUtils.formatarKg(pr.carga)} <span class="unidade">× ${pr.reps}</span></div>
-                    <div class="est-pr-data">~${FitLogUtils.formatarKg(pr.rm_estimado)} de 1RM estimado · ${pr.data}</div>
-                </div>
-            `).join('');
-        })
-        .catch(() => {
-            document.getElementById('prScroll').style.display = 'none';
-            document.getElementById('prVazio').style.display = 'block';
-        });
-    }
-    carregarRecordes();
-
-    // ===== Progressão de Força (1RM estimado) =====
-    let rmChart;
-
-    function carregarProgressaoForca(chaveExercicio) {
-        if (!chaveExercicio) return;
-        const meu = reqPeriodo;
-        fetch(comAluno(`/api/progressao-forca?exercicio=${encodeURIComponent(chaveExercicio)}&${periodoAtual.query}`))
-            .then(r => r.json())
-            .then(data => {
-                if (meu !== reqPeriodo) return;
-                if (rmChart) rmChart.destroy();
-
-                const canvas = document.getElementById('rmChart');
-                const semDados = !data.valores || data.valores.length < 2;
-                canvas.style.display = semDados ? 'none' : 'block';
-                document.getElementById('rmVazio').style.display = semDados ? 'block' : 'none';
-                if (semDados) return;
-
-                rmChart = new Chart(canvas, {
-                    type: 'line',
-                    data: {
-                        labels: data.labels,
-                        datasets: [{
-                            label: '1RM estimado (kg)',
-                            data: data.valores,
-                            borderColor: '#F28C33',
-                            backgroundColor: 'rgba(242, 140, 51, 0.12)',
-                            borderWidth: 2.5,
-                            pointRadius: 3,
-                            pointBackgroundColor: '#F28C33',
-                            pointHoverRadius: 5,
-                            tension: 0.3,
-                            fill: true
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                backgroundColor: '#1a1a1a',
-                                padding: 10,
-                                cornerRadius: 8,
-                                displayColors: false,
-                                callbacks: {
-                                    label: ctx => `${FitLogUtils.formatarKg(ctx.parsed.y)} (1RM est.)`
-                                }
-                            }
-                        },
-                        scales: {
-                            x: { grid: { display: false }, ticks: { color: '#6b6b6b', font: { size: 11 } } },
-                            y: {
-                                grid: { color: 'rgba(0,0,0,0.05)' },
-                                ticks: { color: '#6b6b6b', font: { size: 11 }, callback: v => FitLogUtils.formatarKg(v) }
-                            }
-                        }
-                    }
-                });
-            });
-    }
-
-    const seletor1RM = document.getElementById('seletor1RM');
-
-    // O seletor só oferece exercícios com treino apontado no período
-    // escolhido. A lista completa (grade do aluno) vem renderizada no HTML;
-    // a cada mudança de período a API diz quais têm dados e o seletor é
-    // reconstruído só com eles (mantendo o exercício atual se ele ainda
-    // estiver na lista).
-    const EXERCICIOS_FORCA = seletor1RM
-        ? Array.from(seletor1RM.options).map(o => ({ chave: o.value, nome: o.textContent }))
-        : [];
-    const rmVazioPadrao = document.getElementById('rmVazio').textContent;
-
-    function mostrarSemExerciciosNaForca() {
-        if (rmChart) { rmChart.destroy(); rmChart = null; }
-        seletor1RM.style.display = 'none';
-        document.getElementById('rmChart').style.display = 'none';
-        const vazio = document.getElementById('rmVazio');
-        vazio.textContent = 'Nenhum exercício com treino registrado nesse período.';
-        vazio.style.display = 'block';
-    }
-
-    function carregarExerciciosDaForca() {
-        const meu = reqPeriodo;
-        fetch(comAluno(`/api/progressao-forca/exercicios?${periodoAtual.query}`))
-            .then(r => r.json())
-            .then(data => {
-                if (meu !== reqPeriodo) return;
-                const comTreino = new Set(data.exercicios || []);
-                const lista = EXERCICIOS_FORCA.filter(e => comTreino.has(e.chave));
-                if (!lista.length) {
-                    mostrarSemExerciciosNaForca();
-                    return;
-                }
-                const atual = seletor1RM.value;
-                seletor1RM.innerHTML = '';
-                lista.forEach(e => {
-                    const opcao = document.createElement('option');
-                    opcao.value = e.chave;
-                    opcao.textContent = e.nome;
-                    seletor1RM.appendChild(opcao);
-                });
-                seletor1RM.value = lista.some(e => e.chave === atual) ? atual : lista[0].chave;
-                seletor1RM.style.display = '';
-                document.getElementById('rmVazio').textContent = rmVazioPadrao;
-                carregarProgressaoForca(seletor1RM.value);
-            })
-            .catch(() => {
-                // Se a lista falhar, segue com o seletor completo como antes.
-                if (meu === reqPeriodo) carregarProgressaoForca(seletor1RM.value);
-            });
-    }
-
-    if (seletor1RM) {
-        seletor1RM.addEventListener('change', () => carregarProgressaoForca(seletor1RM.value));
-        carregarExerciciosDaForca();
-    } else {
-        document.getElementById('rmVazio').textContent = 'Cadastre exercícios na sua grade de treino pra ver a evolução de força aqui.';
-    }
 
     let evolucaoChart;
 
@@ -1901,55 +1517,6 @@
     });
 
     carregarEvolucao('todos', null, null);
-
-    // ===== Atividade (período escolhido) =====
-    let dadosAtividade = null;
-    function carregarAtividade() {
-      const meu = reqPeriodo;
-      fetch(comAluno(`/api/atividade-geral?${periodoAtual.query}`))
-        .then(r => r.json())
-        .then(data => {
-            if (meu !== reqPeriodo) return;
-            dadosAtividade = data;
-            const conteudo = document.getElementById('tempoTreinoConteudo');
-            const vazio = document.getElementById('tempoTreinoVazio');
-
-            if (!data.treinos_realizados) {
-                conteudo.style.display = 'none';
-                vazio.style.display = 'block';
-                return;
-            }
-            conteudo.style.display = '';
-            vazio.style.display = 'none';
-
-            document.getElementById('atvTreinos').textContent = data.treinos_realizados;
-            document.getElementById('atvSeries').textContent = data.total_series;
-            document.getElementById('atvRepeticoes').textContent = data.total_repeticoes;
-            document.getElementById('tempoDuracaoMedia').textContent =
-                data.duracao_media_min != null ? data.duracao_media_min : '—';
-            document.getElementById('tempoHorarioComum').textContent = data.horario_mais_comum || 'sem dados suficientes';
-
-            if (data.tempo_total_min != null) {
-                const horas = Math.floor(data.tempo_total_min / 60);
-                const min = data.tempo_total_min % 60;
-                document.getElementById('atvTempoTotal').textContent =
-                    `${horas > 0 ? horas + 'h' : ''}${min}min treinados no total`;
-            }
-
-            const dist = data.distribuicao_horario || {};
-            const total = (dist['Manhã'] || 0) + (dist['Tarde'] || 0) + (dist['Noite'] || 0);
-            if (total > 0) {
-                document.getElementById('segManha').style.width = ((dist['Manhã'] || 0) / total * 100) + '%';
-                document.getElementById('segTarde').style.width = ((dist['Tarde'] || 0) / total * 100) + '%';
-                document.getElementById('segNoite').style.width = ((dist['Noite'] || 0) / total * 100) + '%';
-            }
-        })
-        .catch(() => {
-            document.getElementById('tempoTreinoConteudo').style.display = 'none';
-            document.getElementById('tempoTreinoVazio').style.display = 'block';
-        });
-    }
-    carregarAtividade();
 
     // ===== Compartilhar estatísticas =====
     const NOME_USUARIO_EXIBICAO = {{ (current_user.nome_completo or current_user.username)|tojson }};

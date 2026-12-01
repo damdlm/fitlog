@@ -213,7 +213,7 @@ class TestProgressoVazio:
         _login(client, 'e4_cheio')
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
         assert 'Registrar meu primeiro treino' not in html
-        assert 'id="kpiVolume"' in html and 'chart.umd.min.js' in html
+        assert 'id="volumeMusculo"' in html and 'chart.umd.min.js' in html
 
 
 class TestSetaDaFichaEncerrada:

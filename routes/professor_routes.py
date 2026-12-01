@@ -883,18 +883,13 @@ def estatisticas_aluno(aluno_id):
     # APIs recebem ?aluno_id=, ver api_routes.estatisticas_do_alvo), com o
     # "Desempenho por Treino" no fim.
     from services.cardio import resumo_cardio_semana
-    from services.exercicio_service import ExercicioService
     musculo_stats_total = EstatisticaService.calcular_por_musculo(user_id=aluno.id)
-    com_volume = {k: v for k, v in musculo_stats_total.items() if v['volume_total'] > 0}
     return render_template(
         'aluno/estatisticas.html',
         aluno_alvo=aluno,
         musculo_stats=musculo_stats_total,
         treinos_versao_ativa=TreinoService.get_da_versao_ativa(user_id=aluno.id),
-        musculo_destaque=max(com_volume, key=lambda k: com_volume[k]['volume_total']) if com_volume else None,
         volume_maximo_musculo=max((v['volume_total'] for v in musculo_stats_total.values()), default=0),
-        exercicios_selecionaveis=sorted(ExercicioService.get_exercicios_dos_treinos(user_id=aluno.id),
-                                        key=lambda ex: ex.nome),
         cardio_semana=resumo_cardio_semana(aluno.id),
         tem_registros=db.session.query(RegistroTreino.id).filter(RegistroTreino.user_id == aluno.id).first() is not None,
         desempenho=contexto,

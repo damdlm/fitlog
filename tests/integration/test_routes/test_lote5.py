@@ -88,7 +88,7 @@ class TestProgressoDoAlunoPeloProfessor:
         _login(client, 'pr4_prof_pag')
         html = client.get(f'/professor/aluno/{aluno_id}/estatisticas').get_data(as_text=True)
         assert f'const ALUNO_ALVO = {aluno_id};' in html
-        assert 'Evolução de Pr4_Aluno_Pag' in html and 'Voltar para Pr4_Aluno_Pag' in html
+        assert 'Voltar para Pr4_Aluno_Pag' in html
         assert 'id="btnCompartilharEstatisticas"' not in html and 'id="btnTourEstatisticas"' not in html
         assert 'fitlog:comece:progresso' not in html
         assert 'id="estDesempenhoTreino"' in html

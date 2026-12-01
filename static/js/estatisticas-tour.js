@@ -3,9 +3,8 @@
  * (templates/aluno/estatisticas.html). Usa o motor static/js/fl-tour-core.js
  * (Driver.js local) e o tema css/registrar-treino-tour.css.
  *
- * Passeio único ("pagina"): resumo/compartilhar, filtro de período,
- * indicadores, recordes, progressão de força (1RM), volume por músculo,
- * evolução do volume e atividade. Seções sem dados ficam de fora
+ * Passeio único ("pagina"): filtro de período, mapa muscular, volume por
+ * músculo (e compartilhar) e evolução do volume. Seções sem dados ficam de fora
  * (o motor ignora passos cujo elemento não está visível).
  */
 (function () {
@@ -17,15 +16,6 @@
     function passos() {
         return [
             {
-                element: '.est-hero',
-                popover: {
-                    title: 'Resumo da sua evolução',
-                    description: 'Aqui aparece o <b>grupo muscular que você mais treinou</b>. '
-                        + 'O botão <b>Compartilhar</b> gera uma imagem com o seu resumo.',
-                    side: 'bottom', align: 'center'
-                }
-            },
-            {
                 element: '#barraPeriodo',
                 popover: {
                     title: 'Escolha o período',
@@ -35,45 +25,11 @@
                 }
             },
             {
-                element: '#kpiRow',
-                popover: {
-                    title: 'Indicadores',
-                    description: '<b>Volume</b> (kg levantados), <b>treinos</b> e <b>séries</b> do período. '
-                        + 'A setinha compara com o período anterior: se subiu, caiu ou ficou igual.',
-                    side: 'bottom', align: 'center'
-                }
-            },
-            {
-                element: '#recordesPessoais',
-                popover: {
-                    title: 'Recordes pessoais',
-                    description: 'Suas maiores cargas por exercício no período. Deslize para o lado para ver mais.',
-                    side: 'bottom', align: 'center'
-                }
-            },
-            {
-                element: '#seletor1RM',
-                popover: {
-                    title: 'Escolha o exercício',
-                    description: 'Selecione o exercício para acompanhar a sua <b>força</b> ao longo do tempo.',
-                    side: 'bottom', align: 'end'
-                }
-            },
-            {
-                element: '#rmChart',
-                popover: {
-                    title: 'Progressão de força (1RM)',
-                    description: 'O <b>1RM estimado</b> é a carga máxima que você aguentaria levantar uma vez, '
-                        + 'calculada a partir das suas séries. Se a linha sobe, você está ficando mais forte.',
-                    side: 'top', align: 'center'
-                }
-            },
-            {
                 element: '#mapaMuscular .card-header',
                 popover: {
                     title: 'Mapa muscular',
                     description: 'O corpo de frente e de costas. <b>Séries</b>: quantas séries cada músculo recebeu na semana, contra uma faixa de referência (ou o que a ficha prevê). '
-                        + '<b>Fadiga</b>: quem ainda está se recuperando. <b>Força</b>: quanto cada músculo mantém da força, e os exercícios dele.',
+                        + '<b>Recuperação</b>: quem ainda está se recuperando e quem já pode treinar.',
                     side: 'top', align: 'center'
                 }
             },
@@ -82,7 +38,8 @@
                 popover: {
                     title: 'Volume por músculo',
                     description: 'Mostra como o seu volume se divide entre os grupos musculares, '
-                        + 'em gráfico e em ranking. Ajuda a ver o que está sendo pouco trabalhado.',
+                        + 'em gráfico e em ranking. Ajuda a ver o que está sendo pouco trabalhado. '
+                        + 'O botão <b>Compartilhar</b> gera uma imagem com esse resumo.',
                     side: 'top', align: 'center'
                 }
             },
@@ -109,15 +66,6 @@
                     description: 'Alterne a forma de ver o gráfico: somando por semana ou treino a treino.',
                     side: 'top', align: 'center'
                 }
-            },
-            {
-                element: ['#tempoTreinoConteudo .est-tempo-stats-grid', '#tempoTreinoConteudo'],
-                popover: {
-                    title: 'Atividade',
-                    description: 'Treinos, séries e repetições do período, a <b>duração média</b> dos treinos '
-                        + 'e em qual parte do dia você costuma treinar.',
-                    side: 'top', align: 'center'
-                }
             }
         ];
     }
@@ -130,7 +78,7 @@
 
     function init() {
         tour.ligarBotao('btnTourEstatisticas', 'pagina');
-        if (document.querySelector('.est-hero')) {
+        if (document.getElementById('barraPeriodo')) {
             // Espera o loader/transição e os gráficos carregarem.
             tour.iniciarAposAtraso('pagina', 1600);
         }
