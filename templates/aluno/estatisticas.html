@@ -120,7 +120,13 @@
     .est-atalhos.is-simples .est-atalho { flex: 1 1 0; justify-content: center; padding: 0 8px; }
     .est-atalhos.is-simples .est-atalho i { display: none; }
     .mm-simples .mm-abas { grid-template-columns: 1fr 1fr; }
-    .est-compartilhar { border: 1px solid rgba(242, 140, 51, .5); color: var(--fl-c-txt-laranja, #a8560c); white-space: nowrap; font-weight: 600; }
+    /* Compartilhar: só o ícone, no canto do título de cada seção */
+    .est-compartilhar { flex: 0 0 auto; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 50%; border: 1px solid rgba(242, 140, 51, .5); color: var(--fl-c-txt-laranja, #a8560c); }
+    .est-evolucao-titulo { width: 100%; }
+    .est-evolucao-treino { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: rgba(242, 140, 51, .1); font-size: .86rem; line-height: 1.35; }
+    .est-evolucao-treino strong { display: block; color: var(--fl-c-txt, #2D2D2D); }
+    .est-evolucao-treino span { color: var(--fl-c-txt2, #5f6368); }
     .est-compartilhar:hover, .est-compartilhar:focus-visible { background: rgba(242, 140, 51, .12); color: var(--fl-c-txt-laranja, #a8560c); }
     .est-atalho:active { background: rgba(242, 140, 51, 0.08); }
 
@@ -695,22 +701,174 @@
 
 <!-- P5: atalhos para as seções, na ordem em que aparecem -->
 <nav class="est-atalhos is-simples" aria-label="Ir para a seção">
-    {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
     <a class="est-atalho" href="#mapaMuscular"><i class="bi bi-person-arms-up"></i>Mapa</a>
     <a class="est-atalho" href="#volumeMusculo"><i class="bi bi-bar-chart-steps"></i>Músculos</a>
     <a class="est-atalho" href="#evolucaoVolume"><i class="bi bi-graph-up"></i>Volume</a>
+    {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
 </nav>
 
-<!-- Cardio (semana corrente; services/cardio.resumo_cardio_semana).
-     Só aparece pra quem já registrou cardio. Não segue o filtro de
-     período acima: é sempre a semana atual, de segunda a domingo. -->
-{% if cardio_semana %}
-<div class="card est-card mb-3 est-cardio" id="cardioSemana">
+
+<!-- Mapa muscular: abas Séries / Recuperação (modelo do openGym, código
+     próprio: static/js/modules/mapa-muscular.js; regras em
+     services/mapa_muscular_service.py). Corpo: MuscleMap (MIT), sem alterações. -->
+<div class="card est-card mb-3 mm-simples" id="mapaMuscular">
     <div class="card-header bg-white border-0 pb-0">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-person-arms-up me-1" style="color: #F28C33;"></i>Mapa muscular
+        </h6>
+        {% if not aluno_alvo %}
+        <button type="button" class="btn btn-sm est-compartilhar" id="btnCompartilharMapa" aria-label="Compartilhar o mapa muscular" title="Compartilhar o mapa muscular">
+            <i class="bi bi-share-fill"></i>
+        </button>
+        {% endif %}
+        </div>
+        <div class="mm-abas" role="group" aria-label="O que o mapa mostra">
+            <button type="button" class="mm-aba is-ativo" data-aba="series" aria-pressed="true">Séries</button>
+            <button type="button" class="mm-aba" data-aba="fadiga" aria-pressed="false">Recuperação</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="mm-sub">
+            <div class="mm-sub-linha">
+                <div class="mm-sub-modos" role="group" aria-label="Séries feitas na semana ou previstas na ficha">
+                    <button type="button" class="mm-sub-modo is-ativo" data-sub="feito" aria-pressed="true">Feito na semana</button>
+                    <button type="button" class="mm-sub-modo" data-sub="planejado" aria-pressed="false">Previsto na ficha</button>
+                </div>
+                <div class="mm-semana">
+                    <button type="button" class="mm-semana-ant" aria-label="Semana anterior"><i class="bi bi-chevron-left"></i></button>
+                    <span class="mm-semana-rotulo" aria-live="polite">Esta semana</span>
+                    <button type="button" class="mm-semana-prox" aria-label="Próxima semana" disabled><i class="bi bi-chevron-right"></i></button>
+                </div>
+            </div>
+            <p class="mm-nota-planejado" hidden></p>
+        </div>
+        <p class="mm-explica"></p>
+        <div class="mm-vistas"></div>
+        <div class="mm-legenda"></div>
+        <div class="mm-painel" aria-live="polite"></div>
+        <p class="mm-nota">Séries efetivas: cada série conta inteira para o músculo principal e meia para os secundários (por isso a lista arredonda). Metas, tempos de recuperação e 1RM são estimativas. Desenho do corpo: <a href="https://github.com/melihcolpan/MuscleMap" target="_blank" rel="noopener">MuscleMap</a> (licença MIT).</p>
+    </div>
+</div>
+
+<!-- Volume/Ranking por Músculo -->
+<div class="card est-card mb-3" id="volumeMusculo">
+    <div class="card-header bg-white border-0 pb-0 d-flex justify-content-between align-items-center gap-2">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-bar-chart-steps me-1" style="color: #F28C33;"></i>Volume por Músculo
+        </h6>
+        {% if not aluno_alvo %}
+<button type="button" class="btn btn-sm est-compartilhar" id="btnCompartilharEstatisticas" aria-label="Compartilhar o volume por músculo" title="Compartilhar o volume por músculo">
+            <i class="bi bi-share-fill"></i>
+        </button>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <!-- Período só do volume por músculo -->
+        <div class="est-periodo-bar" id="barraPeriodo">
+            <div class="est-periodo-filtro" id="filtroPeriodoGlobal">
+                <button type="button" class="est-pill" data-dias="7">7 dias</button>
+                <button type="button" class="est-pill active" data-dias="30">30 dias</button>
+                <button type="button" class="est-pill" data-dias="90">90 dias</button>
+                <button type="button" class="est-pill" data-dias="custom">Selecionar</button>
+            </div>
+            <div class="est-periodo-custom" id="periodoCustom" style="display: none;">
+                <input aria-label="Data inicial do período" type="date" class="form-control form-control-sm" id="periodoInicio">
+                <span class="text-muted" style="font-size: 0.82rem;">até</span>
+                <input aria-label="Data final do período" type="date" class="form-control form-control-sm" id="periodoFim">
+                <button type="button" class="btn btn-sm btn-primary" id="periodoAplicar">Aplicar</button>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <canvas id="calMuscleChart" height="240"></canvas>
+                <div class="est-empty" id="calMuscleVazio" style="display: none;">
+                    <i class="bi bi-pie-chart"></i>Sem registros nesse período.
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div id="calMuscleRanking" style="max-height: 280px; overflow-y: auto;"></div>
+                <div class="est-empty" id="calMuscleRankingVazio" style="display: none;">
+                    <i class="bi bi-trophy"></i>Sem registros nesse período.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Gráfico de Evolução -->
+<div class="card est-card" id="evolucaoVolume">
+    <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 pb-0">
+        <div class="d-flex justify-content-between align-items-center gap-2 est-evolucao-titulo">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-graph-up me-1" style="color: #F28C33;"></i>Evolução do Volume
+        </h6>
+        {% if not aluno_alvo %}
+        <button type="button" class="btn btn-sm est-compartilhar" id="btnCompartilharEvolucao" aria-label="Compartilhar a evolução do volume" title="Compartilhar a evolução do volume">
+            <i class="bi bi-share-fill"></i>
+        </button>
+        {% endif %}
+        </div>
+        <div class="est-pill-group" id="filtrosEvolucao">
+            <button class="est-pill active" data-treino="todos">Todos</button>
+            {% for t in treinos_versao_ativa %}
+            <button class="est-pill" data-treino="{{ t.id }}" data-nome="{{ t.nome_treino or '' }}" data-descricao="{{ t.descricao_treino or '' }}">{{ t.codigo }}</button>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="card-body" id="evolucaoCard">
+        <!-- Treino escolhido no filtro (A, B...): nome e descrição dele -->
+        <div class="est-evolucao-treino" id="evolucaoTreinoDesc" hidden>
+            <strong></strong><span></span>
+        </div>
+        <!-- Período só deste gráfico -->
+        <div class="est-evolucao-periodo">
+            <div class="est-periodo-filtro" id="filtroPeriodoEvolucao">
+                <button type="button" class="est-pill" data-dias="7">7 dias</button>
+                <button type="button" class="est-pill active" data-dias="30">30 dias</button>
+                <button type="button" class="est-pill" data-dias="90">90 dias</button>
+                <button type="button" class="est-pill" data-dias="custom">Selecionar</button>
+            </div>
+            <div class="est-periodo-custom" id="periodoEvolucaoCustom" style="display: none;">
+                <input aria-label="Data inicial da evolução" type="date" class="form-control form-control-sm" id="periodoEvolucaoInicio">
+                <span class="text-muted" style="font-size: 0.82rem;">até</span>
+                <input aria-label="Data final da evolução" type="date" class="form-control form-control-sm" id="periodoEvolucaoFim">
+                <button type="button" class="btn btn-sm btn-primary" id="periodoEvolucaoAplicar">Aplicar</button>
+            </div>
+        </div>
+        <div class="est-chart-wrap">
+            <canvas id="evolucaoChart"></canvas>
+            <!-- Sem dados: a mensagem ocupa o lugar do gráfico (mesma altura) -->
+            <div class="est-empty" id="evolucaoVazio" style="display: none;">
+                <i class="bi bi-graph-up"></i>
+                Ainda não há registros suficientes pra montar esse gráfico.
+            </div>
+        </div>
+        <div class="est-chart-toolbar" id="toolbarEvolucao">
+            <div class="est-pill-group" id="filtrosModoEvolucao">
+                <button type="button" class="est-pill active" data-modo="semana">Por semana</button>
+                <button type="button" class="est-pill" data-modo="treino">Por treino</button>
+            </div>
+            <p class="est-chart-hint" id="evolucaoHint"></p>
+        </div>
+    </div>
+</div>
+
+<!-- Cardio (semana corrente; services/cardio.resumo_cardio_semana).
+     Só aparece pra quem já registrou cardio; fica no fim da página. É
+     sempre a semana atual, de segunda a domingo. -->
+{% if cardio_semana %}
+<div class="card est-card mt-3 est-cardio" id="cardioSemana">
+    <div class="card-header bg-white border-0 pb-0 d-flex justify-content-between align-items-center gap-2">
         <h6 class="fw-bold mb-0">
             <i class="bi bi-heart-pulse-fill me-1" style="color: var(--fl-c-txt-azul, #1F7A8C);"></i>Cardio
             <span class="fw-normal text-muted" style="font-size: 0.8rem;">(esta semana)</span>
         </h6>
+        {% if not aluno_alvo %}
+        <button type="button" class="btn btn-sm est-compartilhar" id="btnCompartilharCardio" aria-label="Compartilhar o cardio" title="Compartilhar o cardio">
+            <i class="bi bi-share-fill"></i>
+        </button>
+        {% endif %}
     </div>
     <div class="card-body">
         <div class="est-cardio-kpis">
@@ -758,6 +916,14 @@
     </div>
 </div>
 <script>
+// Dados da semana para a imagem de compartilhar (FitLogShare.compartilharCardio)
+window.CARDIO_SEMANA = {
+    minutos: {{ cardio_semana.minutos|tojson }},
+    km: {{ ('%g'|format(cardio_semana.km)).replace('.', ',')|tojson }},
+    sessoes: {{ cardio_semana.sessoes|tojson }},
+    dias: [{% for d in cardio_semana.dias %}{ rotulo: {{ d.rotulo|tojson }}, minutos: {{ d.minutos|tojson }}, hoje: {{ 'true' if d.hoje else 'false' }} }{{ ', ' if not loop.last }}{% endfor %}],
+    recentes: [{% for r in cardio_semana.recentes %}{ nome: {{ r.nome|tojson }}, resumo: {{ r.resumo|tojson }}, data: {{ r.data.strftime('%d/%m')|tojson }} }{{ ', ' if not loop.last }}{% endfor %}]
+};
 (function () {
     var barras = document.getElementById('cardioBarras');
     if (!barras) return;
@@ -777,135 +943,6 @@
 })();
 </script>
 {% endif %}
-
-<!-- Mapa muscular: abas Séries / Recuperação (modelo do openGym, código
-     próprio: static/js/modules/mapa-muscular.js; regras em
-     services/mapa_muscular_service.py). Corpo: MuscleMap (MIT), sem alterações. -->
-<div class="card est-card mb-3 mm-simples" id="mapaMuscular">
-    <div class="card-header bg-white border-0 pb-0">
-        <h6 class="fw-bold mb-2">
-            <i class="bi bi-person-arms-up me-1" style="color: #F28C33;"></i>Mapa muscular
-        </h6>
-        <div class="mm-abas" role="group" aria-label="O que o mapa mostra">
-            <button type="button" class="mm-aba is-ativo" data-aba="series" aria-pressed="true">Séries</button>
-            <button type="button" class="mm-aba" data-aba="fadiga" aria-pressed="false">Recuperação</button>
-        </div>
-    </div>
-    <div class="card-body">
-        <div class="mm-sub">
-            <div class="mm-sub-linha">
-                <div class="mm-sub-modos" role="group" aria-label="Séries feitas na semana ou previstas na ficha">
-                    <button type="button" class="mm-sub-modo is-ativo" data-sub="feito" aria-pressed="true">Feito na semana</button>
-                    <button type="button" class="mm-sub-modo" data-sub="planejado" aria-pressed="false">Previsto na ficha</button>
-                </div>
-                <div class="mm-semana">
-                    <button type="button" class="mm-semana-ant" aria-label="Semana anterior"><i class="bi bi-chevron-left"></i></button>
-                    <span class="mm-semana-rotulo" aria-live="polite">Esta semana</span>
-                    <button type="button" class="mm-semana-prox" aria-label="Próxima semana" disabled><i class="bi bi-chevron-right"></i></button>
-                </div>
-            </div>
-            <p class="mm-nota-planejado" hidden></p>
-        </div>
-        <p class="mm-explica"></p>
-        <div class="mm-vistas"></div>
-        <div class="mm-legenda"></div>
-        <div class="mm-painel" aria-live="polite"></div>
-        <p class="mm-nota">Séries efetivas: cada série conta inteira para o músculo principal e meia para os secundários (por isso a lista arredonda). Metas, tempos de recuperação e 1RM são estimativas. Desenho do corpo: <a href="https://github.com/melihcolpan/MuscleMap" target="_blank" rel="noopener">MuscleMap</a> (licença MIT).</p>
-    </div>
-</div>
-
-<!-- Volume/Ranking por Músculo -->
-<div class="card est-card mb-3" id="volumeMusculo">
-    <div class="card-header bg-white border-0 pb-0 d-flex justify-content-between align-items-center gap-2">
-        <h6 class="fw-bold mb-0">
-            <i class="bi bi-bar-chart-steps me-1" style="color: #F28C33;"></i>Volume por Músculo
-        </h6>
-        {% if not aluno_alvo %}
-        <button type="button" class="btn btn-sm est-compartilhar" id="btnCompartilharEstatisticas">
-            <i class="bi bi-share-fill"></i> Compartilhar
-        </button>
-        {% endif %}
-    </div>
-    <div class="card-body">
-        <!-- Período só do volume por músculo -->
-        <div class="est-periodo-bar" id="barraPeriodo">
-            <div class="est-periodo-filtro" id="filtroPeriodoGlobal">
-                <button type="button" class="est-pill" data-dias="7">7 dias</button>
-                <button type="button" class="est-pill active" data-dias="30">30 dias</button>
-                <button type="button" class="est-pill" data-dias="90">90 dias</button>
-                <button type="button" class="est-pill" data-dias="custom">Selecionar</button>
-            </div>
-            <div class="est-periodo-custom" id="periodoCustom" style="display: none;">
-                <input aria-label="Data inicial do período" type="date" class="form-control form-control-sm" id="periodoInicio">
-                <span class="text-muted" style="font-size: 0.82rem;">até</span>
-                <input aria-label="Data final do período" type="date" class="form-control form-control-sm" id="periodoFim">
-                <button type="button" class="btn btn-sm btn-primary" id="periodoAplicar">Aplicar</button>
-            </div>
-        </div>
-        <div class="row g-3">
-            <div class="col-lg-6">
-                <canvas id="calMuscleChart" height="240"></canvas>
-                <div class="est-empty" id="calMuscleVazio" style="display: none;">
-                    <i class="bi bi-pie-chart"></i>Sem registros nesse período.
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div id="calMuscleRanking" style="max-height: 280px; overflow-y: auto;"></div>
-                <div class="est-empty" id="calMuscleRankingVazio" style="display: none;">
-                    <i class="bi bi-trophy"></i>Sem registros nesse período.
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Gráfico de Evolução -->
-<div class="card est-card" id="evolucaoVolume">
-    <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 pb-0">
-        <h6 class="fw-bold mb-0">
-            <i class="bi bi-graph-up me-1" style="color: #F28C33;"></i>Evolução do Volume
-        </h6>
-        <div class="est-pill-group" id="filtrosEvolucao">
-            <button class="est-pill active" data-treino="todos">Todos</button>
-            {% for t in treinos_versao_ativa %}
-            <button class="est-pill" data-treino="{{ t.id }}">{{ t.codigo }}</button>
-            {% endfor %}
-        </div>
-    </div>
-    <div class="card-body" id="evolucaoCard">
-        <!-- Período só deste gráfico -->
-        <div class="est-evolucao-periodo">
-            <div class="est-periodo-filtro" id="filtroPeriodoEvolucao">
-                <button type="button" class="est-pill" data-dias="7">7 dias</button>
-                <button type="button" class="est-pill active" data-dias="30">30 dias</button>
-                <button type="button" class="est-pill" data-dias="90">90 dias</button>
-                <button type="button" class="est-pill" data-dias="custom">Selecionar</button>
-            </div>
-            <div class="est-periodo-custom" id="periodoEvolucaoCustom" style="display: none;">
-                <input aria-label="Data inicial da evolução" type="date" class="form-control form-control-sm" id="periodoEvolucaoInicio">
-                <span class="text-muted" style="font-size: 0.82rem;">até</span>
-                <input aria-label="Data final da evolução" type="date" class="form-control form-control-sm" id="periodoEvolucaoFim">
-                <button type="button" class="btn btn-sm btn-primary" id="periodoEvolucaoAplicar">Aplicar</button>
-            </div>
-        </div>
-        <div class="est-chart-wrap">
-            <canvas id="evolucaoChart"></canvas>
-            <!-- Sem dados: a mensagem ocupa o lugar do gráfico (mesma altura) -->
-            <div class="est-empty" id="evolucaoVazio" style="display: none;">
-                <i class="bi bi-graph-up"></i>
-                Ainda não há registros suficientes pra montar esse gráfico.
-            </div>
-        </div>
-        <div class="est-chart-toolbar" id="toolbarEvolucao">
-            <div class="est-pill-group" id="filtrosModoEvolucao">
-                <button type="button" class="est-pill active" data-modo="semana">Por semana</button>
-                <button type="button" class="est-pill" data-modo="treino">Por treino</button>
-            </div>
-            <p class="est-chart-hint" id="evolucaoHint"></p>
-        </div>
-    </div>
-</div>
-
 {% if aluno_alvo %}
 <!-- Pr4: Desempenho por Treino (da antiga tela do professor), acompanha o
      período da página e a ficha escolhida -- ?parcial=1 na rota do professor -->
@@ -989,10 +1026,10 @@
 <script src="{{ static_v('vendor/musclemap/corpo-fitlog.js') }}"></script>
 <script src="{{ static_v('js/modules/mapa-muscular.js') }}"></script>
 <script>
-    // muscleData alimenta o card "Compartilhar" no fim da página (imagem
-    // com o ranking de músculos) -- usa o histórico completo, independente
-    // do filtro de período do quadro Volume/Ranking por Músculo acima.
-    const muscleData = {{ musculo_stats|tojson }};
+    // Volume por músculo do período escolhido no cartão (começa com o
+    // histórico; carregarMusculoStats troca pelo do período) -- é o que
+    // vai para a imagem de compartilhar.
+    let muscleData = {{ musculo_stats|tojson }};
 
     // Pr4: na visão do professor, toda API desta tela recebe ?aluno_id=
     const ALUNO_ALVO = {{ (aluno_alvo.id if aluno_alvo else none)|tojson }};
@@ -1187,6 +1224,7 @@
             .then(r => r.json())
             .then(data => {
                 if (meu !== reqPeriodo) return;
+                muscleData = data.musculos || {};
                 renderizarMuscleChart(data.musculos || {});
                 renderizarRankingMusculo(data.musculos || {}, data.volume_maximo || 0);
             });
@@ -1229,6 +1267,7 @@
     carregarMapaMuscular();
 
     let evolucaoChart;
+    let ultimaEvolucao = null;  // o que está no gráfico agora (para compartilhar)
 
     // Tocar/clicar fora do gráfico fecha o tooltip: tratado para todos os
     // gráficos do app por static/js/modules/chart-tooltip-dismiss.js
@@ -1251,12 +1290,19 @@
         if (botao.dataset.treino !== 'todos') CORES_TREINO_POR_LETRA[botao.textContent.trim()] = i - 1;
     });
 
-    function dicaEvolucao(modo) {
-        const base = 'Barras: carga média de cada treino. Linha: volume total';
-        if (modo === 'treino') {
-            return `${base} ${periodoEvolucao.frase}. Cada ponto é uma rodada completa do treino (ex.: A+B+C+D); treino não feito na rodada conta como 0.`;
-        }
-        return `${base} (peso × repetições × séries), somado por semana, ${periodoEvolucao.frase}.`;
+    const DICA_EVOLUCAO = 'Barras: carga média de cada treino. Linha: volume total (peso × repetições × séries)';
+
+    // Treino escolhido (A, B...): mostra o nome e a descrição dele acima do gráfico.
+    function mostrarTreinoEscolhido(botao) {
+        const caixa = document.getElementById('evolucaoTreinoDesc');
+        if (!botao || botao.dataset.treino === 'todos') { caixa.hidden = true; return; }
+        const codigo = botao.textContent.trim();
+        const nome = (botao.dataset.nome || '').replace(new RegExp('^\\s*treino\\s+' + codigo + '\\b\\s*[-–—:·.]?\\s*', 'i'), '').trim();
+        caixa.querySelector('strong').textContent = 'Treino ' + codigo + (nome ? ' · ' + nome : '');
+        const descricao = (botao.dataset.descricao || '').trim();
+        // descrição igual ao nome não se repete
+        caixa.querySelector('span').textContent = descricao.toLowerCase() === nome.toLowerCase() ? '' : descricao;
+        caixa.hidden = false;
     }
 
     function trocarModoEvolucao(modo, botao) {
@@ -1272,8 +1318,9 @@
         if (botaoTreino) {
             document.querySelectorAll('#filtrosEvolucao .est-pill').forEach(p => p.classList.remove('active'));
             botaoTreino.classList.add('active');
+            mostrarTreinoEscolhido(botaoTreino);
         }
-        document.getElementById('evolucaoHint').textContent = dicaEvolucao(modoEvolucao);
+        document.getElementById('evolucaoHint').textContent = DICA_EVOLUCAO;
 
         const params = new URLSearchParams({ modo: modoEvolucao });
         if (treinoId !== 'todos') params.set('treino', treinoId);
@@ -1293,6 +1340,7 @@
                 canvas.style.display = semDados ? 'none' : 'block';
                 // 'flex' (não 'block'): centraliza a mensagem dentro da caixa do gráfico.
                 document.getElementById('evolucaoVazio').style.display = semDados ? 'flex' : 'none';
+                ultimaEvolucao = semDados ? null : { data: data, codigo: codigoTreino, modo: modoEvolucao, periodo: periodoEvolucao };
                 if (semDados) return;
 
                 const isMobile = window.innerWidth < 576;
@@ -1331,11 +1379,7 @@
                 // "Todos": barras em escala raiz -- o treino de perna (200 kg) não
                 // esmaga o de braço (15 kg). Eixo e tooltip seguem em kg reais.
                 const escalaRaiz = treinoEvolucao === 'todos' && datasetsBarras.length > 1;
-                if (escalaRaiz) {
-                    FitlogEscalaRaiz.comprimir(datasetsBarras);
-                    document.getElementById('evolucaoHint').textContent = dicaEvolucao(modoEvolucao) +
-                        ' Altura das barras em escala raiz, para treinos de perna e de braço caberem lado a lado.';
-                }
+                if (escalaRaiz) FitlogEscalaRaiz.comprimir(datasetsBarras);
 
                 evolucaoChart = new Chart(canvas, {
                     type: 'bar',
@@ -1494,45 +1538,84 @@
 
     carregarEvolucao('todos', null, null);
 
-    // ===== Compartilhar estatísticas =====
+    // ===== Compartilhar (uma imagem por seção: static/js/fitlog-share.js) =====
     const NOME_USUARIO_EXIBICAO = {{ (current_user.nome_completo or current_user.username)|tojson }};
 
-    const btnCompartilharEstatisticas = document.getElementById('btnCompartilharEstatisticas');
-    if (btnCompartilharEstatisticas) {
-        btnCompartilharEstatisticas.addEventListener('click', function () {
+    function avisar(texto, tipo) { if (window.FitLogUtils) FitLogUtils.showToast(texto, tipo || 'info'); }
+
+    // Liga o ícone de compartilhar de uma seção: monta os dados na hora
+    // (null = nada para mostrar) e gera a imagem.
+    function ligarCompartilhar(id, montar, gerar) {
+        const botao = document.getElementById(id);
+        if (!botao) return;
+        botao.addEventListener('click', function () {
             if (typeof FitLogShare === 'undefined') {
-                if (window.FitLogUtils) FitLogUtils.showToast('Não consegui carregar o recurso de compartilhar. Tenta recarregar a página.', 'danger');
+                avisar('Não consegui carregar o recurso de compartilhar. Tenta recarregar a página.', 'danger');
                 return;
             }
-
-            const musculos = Object.keys(muscleData)
-                .map(nome => ({ nome: nome, volume: muscleData[nome].volume_total || 0 }))
-                .filter(m => m.volume > 0)
-                .sort((a, b) => b.volume - a.volume);
-
-            if (!musculos.length) {
-                if (window.FitLogUtils) FitLogUtils.showToast('Registre alguns treinos antes de compartilhar :)', 'info');
-                return;
-            }
-
-            const volumeTotal = musculos.reduce((s, m) => s + m.volume, 0);
-
-            const iconeOriginal = btnCompartilharEstatisticas.innerHTML;
-            btnCompartilharEstatisticas.disabled = true;
-            btnCompartilharEstatisticas.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Gerando...';
-
-            FitLogShare.compartilharEstatisticas({
-                nomeUsuario: NOME_USUARIO_EXIBICAO,
-                musculos: musculos,
-                volumeTotalFormatado: FitLogUtils.formatarKg(volumeTotal, { abreviar: true, semUnidade: true, casas: 0 })
-            }).catch(function () {
-                if (window.FitLogUtils) FitLogUtils.showToast('Não consegui gerar a imagem. Tenta de novo.', 'danger');
-            }).finally(function () {
-                btnCompartilharEstatisticas.disabled = false;
-                btnCompartilharEstatisticas.innerHTML = iconeOriginal;
-            });
+            const dados = montar();
+            if (!dados) { avisar('Registre alguns treinos antes de compartilhar :)'); return; }
+            dados.nomeUsuario = NOME_USUARIO_EXIBICAO;
+            const icone = botao.innerHTML;
+            botao.disabled = true;
+            botao.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            Promise.resolve().then(() => gerar(dados))
+                .catch(() => avisar('Não consegui gerar a imagem. Tenta de novo.', 'danger'))
+                .finally(() => { botao.disabled = false; botao.innerHTML = icone; });
         });
     }
+
+    // Volume por músculo (período do cartão)
+    ligarCompartilhar('btnCompartilharEstatisticas', function () {
+        const musculos = Object.keys(muscleData)
+            .map(nome => ({ nome: nome, volume: muscleData[nome].volume_total || 0 }))
+            .filter(m => m.volume > 0)
+            .sort((a, b) => b.volume - a.volume);
+        if (!musculos.length) return null;
+        const volumeTotal = musculos.reduce((s, m) => s + m.volume, 0);
+        return {
+            musculos: musculos,
+            periodo: periodoAtual.frase,
+            volumeTotalFormatado: FitLogUtils.formatarKg(volumeTotal, { abreviar: true, semUnidade: true, casas: 0 })
+        };
+    }, d => FitLogShare.compartilharEstatisticas(d));
+
+    // Evolução do volume (treino, período e modo do gráfico)
+    ligarCompartilhar('btnCompartilharEvolucao', function () {
+        if (!ultimaEvolucao) return null;
+        const d = ultimaEvolucao.data;
+        // carga média de cada ponto: a do treino filtrado, ou a média dos
+        // treinos feitos naquele ponto ("Todos")
+        const cargas = ultimaEvolucao.codigo || !(d.sessoes_por_treino || []).length
+            ? (d.cargas_medias || []).map(Number)
+            : d.sessoes_por_treino.map(spt => {
+                const vs = Object.values(spt || {}).map(t => Number(t.carga_media) || 0).filter(v => v > 0);
+                return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : 0;
+            });
+        const volumes = (d.volumes || []).map(Number);
+        const caixa = document.getElementById('evolucaoTreinoDesc');
+        return {
+            treino: ultimaEvolucao.codigo ? caixa.querySelector('strong').textContent : 'Todos os treinos',
+            periodo: ultimaEvolucao.periodo.frase,
+            modo: ultimaEvolucao.modo === 'treino' ? 'por treino' : 'por semana',
+            labels: (d.semanas || []).map(l => Array.isArray(l) ? l.join(' a ') : String(l)),
+            volumes: volumes,
+            cargas: cargas,
+            volumeTotalFormatado: FitLogUtils.formatarKg(volumes.reduce((a, b) => a + b, 0), { abreviar: true, semUnidade: true, casas: 0 }),
+            maiorFormatado: FitLogUtils.formatarKg(Math.max(0, ...volumes), { abreviar: true, semUnidade: true, casas: 0 })
+        };
+    }, d => FitLogShare.compartilharEvolucao(d));
+
+    // Mapa muscular (aba e semana que estão na tela)
+    ligarCompartilhar('btnCompartilharMapa', function () {
+        return window.FitLogMapaMuscular && FitLogMapaMuscular.paraCompartilhar
+            ? FitLogMapaMuscular.paraCompartilhar() : null;
+    }, d => FitLogShare.compartilharMapa(d));
+
+    // Cardio da semana
+    ligarCompartilhar('btnCompartilharCardio', function () {
+        return window.CARDIO_SEMANA ? Object.assign({}, window.CARDIO_SEMANA) : null;
+    }, d => FitLogShare.compartilharCardio(d));
 </script>
 <script src="{{ static_v('js/fitlog-share.js') }}"></script>
 {% if not aluno_alvo %}

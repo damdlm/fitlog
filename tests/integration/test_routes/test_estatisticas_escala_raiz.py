@@ -2,6 +2,7 @@
 para o treino de perna (200 kg) não esmagar o de braço (15 kg). Eixo e
 tooltip continuam em kg reais. Vale para a página do aluno e a do professor."""
 import json
+import re
 import shutil
 import subprocess
 
@@ -23,7 +24,7 @@ def test_grafico_usa_a_escala_so_no_todos(caminho):
     # o módulo carrega depois do Chart.js e antes de ser usado
     assert html.index('chart.umd.min.js') < html.index('escala-raiz.js') < html.index('FitlogEscalaRaiz.comprimir')
     assert "const escalaRaiz = treinoEvolucao === 'todos' && datasetsBarras.length > 1;" in html
-    assert 'if (escalaRaiz) {' in html and 'FitlogEscalaRaiz.comprimir(datasetsBarras);' in html
+    assert re.search(r'if \(escalaRaiz\) \{?\s*FitlogEscalaRaiz\.comprimir\(datasetsBarras\);', html)
     assert 'y: FitlogEscalaRaiz.eixo(escalaRaiz && datasetsBarras, {' in html
     assert '${FitlogEscalaRaiz.valor(context)}' in html  # tooltip em kg reais
     # a linha de volume (y1) continua linear

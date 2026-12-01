@@ -465,5 +465,68 @@
         if (urlForcaBase && !forca) carregarForca();
     }
 
-    window.FitLogMapaMuscular = { carregar: carregar };
+    // ---------------- compartilhar ----------------
+
+    // Dados da imagem de compartilhar (static/js/fitlog-share.js): o corpo
+    // como está na tela (cores já calculadas pelo CSS, para o SVG sair igual
+    // fora da página), a legenda e a lista da aba atual (Séries ou
+    // Recuperação). null se o mapa ainda não carregou.
+    function paraCompartilhar() {
+        if (!dados) return null;
+        var corDe = function (elemento, prop) { return elemento ? getComputedStyle(elemento)[prop] : ''; };
+        var svgs = Array.prototype.map.call(vistas.querySelectorAll('svg'), function (svg) {
+            var copia = svg.cloneNode(true);
+            var originais = svg.querySelectorAll('path'), copias = copia.querySelectorAll('path');
+            Array.prototype.forEach.call(originais, function (orig, i) {
+                var st = getComputedStyle(orig);
+                copias[i].setAttribute('fill', st.fill);
+                copias[i].setAttribute('stroke', st.stroke === 'none' ? 'rgba(0,0,0,0)' : st.stroke);
+                copias[i].setAttribute('stroke-width', st.strokeWidth);
+                copias[i].removeAttribute('class');
+            });
+            var vb = copia.getAttribute('viewBox').split(' ').map(Number);
+            copia.setAttribute('xmlns', NS);
+            copia.setAttribute('width', vb[2]);
+            copia.setAttribute('height', vb[3]);
+            return new XMLSerializer().serializeToString(copia);
+        });
+        var legendaItens = Array.prototype.map.call(legenda.querySelectorAll('span'), function (sp) {
+            return { cor: corDe(sp.querySelector('i'), 'backgroundColor'), texto: sp.textContent.trim() };
+        });
+        var amostra = function (classe) {
+            var i = legenda.querySelector('i.' + classe);
+            return corDe(i, 'backgroundColor') || '#F28C33';
+        };
+        var s = dados.semana;
+        var linhas = [], rodape = '';
+        if (aba === 'series') {
+            var plan = sub === 'planejado';
+            var itens = regioesOrdenadas(function (it) { return valorSeries(it[1]) > 0; });
+            itens.sort(function (a, b) { return valorSeries(b[1]) - valorSeries(a[1]) || a[1].nome.localeCompare(b[1].nome); });
+            linhas = itens.slice(0, 8).map(function (it) {
+                var r = it[1], v = valorSeries(r), f = r.faixa, nota = '';
+                if (f) nota = v >= f[0] && v <= f[1] ? '✓ na meta' : v > f[1] ? 'acima da meta' : 'meta ' + f[0] + '–' + f[1];
+                return { nome: r.nome, valor: v + (v === 1 ? ' série' : ' séries'), nota: nota, cor: amostra(classeSeries(r)) };
+            });
+            return {
+                titulo: plan ? 'Séries previstas na ficha' : 'Séries da semana',
+                subtitulo: plan ? (dados.planejado.ficha || 'Ficha ativa') : dataCurta(s.inicio) + ' a ' + dataCurta(s.fim),
+                svgs: svgs, legenda: legendaItens, linhas: linhas, rodape: ''
+            };
+        }
+        var pendentes = regioesOrdenadas(function (it) { return it[1].estado === 'fatigado' || it[1].estado === 'recuperando'; });
+        pendentes.sort(function (a, b) { return a[1].horas_restantes - b[1].horas_restantes; });
+        var prontos = regioesOrdenadas(function (it) { return it[1].estado === 'pronto'; });
+        linhas = pendentes.slice(0, 6).map(function (it) {
+            var r = it[1];
+            return { nome: r.nome, valor: 'pronto em ' + duracao(r.horas_restantes), nota: '', cor: amostra(classeRecuperacao(r)) };
+        });
+        if (prontos.length) {
+            rodape = 'Já pode treinar: ' + prontos.map(function (it) { return it[1].nome; }).join(', ');
+        }
+        return { titulo: 'Recuperação muscular', subtitulo: 'Quem já pode treinar e quem ainda descansa',
+                 svgs: svgs, legenda: legendaItens, linhas: linhas, rodape: rodape };
+    }
+
+    window.FitLogMapaMuscular = { carregar: carregar, paraCompartilhar: paraCompartilhar };
 })();

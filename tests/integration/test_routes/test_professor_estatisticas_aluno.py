@@ -283,9 +283,12 @@ class TestFiltroVersaoDesempenhoPorTreino:
         _login(client, username)
 
         html = self._get(client, aluno_id, f'?versao={ids[1]}')
+        # só o cartão do desempenho (os botões da Evolução sempre trazem os
+        # treinos da ficha ativa, com o nome em data-nome)
+        desempenho = html.split('id="estDesempenhoTreino"', 1)[1]
 
-        assert 'Treino Antigo' in html
-        assert 'Treino Atual' not in html
+        assert 'Treino Antigo' in desempenho
+        assert 'Treino Atual' not in desempenho
 
     def test_todas_as_versoes(self, client, app):
         with app.app_context():

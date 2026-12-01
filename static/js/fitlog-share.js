@@ -6,10 +6,11 @@
  * dos dados já carregados nas telas de Calendário e Estatísticas, e
  * abre um modal de preview com botões de baixar/compartilhar.
  *
- * Usado por: templates/calendar/calendario.html e
- * templates/aluno/estatisticas.html (ambos incluem este script e
- * chamam FitLogShare.compartilharCalendario(...) /
- * FitLogShare.compartilharEstatisticas(...) a partir de um clique).
+ * Usado por: templates/calendar/calendario.html
+ * (FitLogShare.compartilharCalendario) e templates/aluno/estatisticas.html,
+ * que tem um ícone de compartilhar em cada seção: Volume por músculo
+ * (compartilharEstatisticas), Evolução do volume (compartilharEvolucao),
+ * Mapa muscular (compartilharMapa) e Cardio (compartilharCardio).
  *
  * Tudo desenhado via Canvas 2D -- não é um screenshot da tela real
  * (ficaria com UI/menus/recorte estranho), é uma arte própria, no
@@ -244,7 +245,8 @@
         return { pct: pct, texto: (pct > 0 ? '+' : '') + pct + '%' };
     }
 
-    function desenharEvolucao(ctx, evo, topo) {
+    function desenharEvolucao(ctx, evo, topo, opcoes) {
+        opcoes = opcoes || {};
         if (!evo || !evo.volumes || evo.volumes.length < 2) return;
         const rodapeY = H - 96;
         const disponivel = rodapeY - topo - 50;
@@ -262,9 +264,11 @@
         ctx.textBaseline = 'alphabetic';
         ctx.font = '700 40px Arial, sans-serif';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText('Acompanhe sua evolução', x0, y + 38);
+        ctx.fillText(opcoes.titulo || 'Acompanhe sua evolução', x0, y + 38);
 
-        const variacao = formatarVariacao(volumes[0], volumes[n - 1]);
+        // A imagem da Evolução não mostra a variação: o último ponto costuma ser
+        // a semana em andamento e daria uma queda que não existe.
+        const variacao = opcoes.semVariacao ? null : formatarVariacao(volumes[0], volumes[n - 1]);
         if (variacao) {
             ctx.textAlign = 'right';
             ctx.font = '700 44px Arial, sans-serif';
@@ -278,7 +282,7 @@
         ctx.fillText(evo.subtitulo || '', x0, y + 72);
 
         const topoPlot = y + 96;
-        const altPlot = Math.min(300, disponivel - ALT_FIXA);
+        const altPlot = Math.min(opcoes.altMax || 300, disponivel - ALT_FIXA);
         const baseY = topoPlot + altPlot;
         const px0 = x0 + 14, pw = larg - 28;
         const xi = function (i) { return px0 + (n === 1 ? 0 : i * pw / (n - 1)); };
@@ -428,12 +432,12 @@
 
         ctx.font = '700 64px Arial, sans-serif';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText('Minhas Estatísticas', 64, y);
+        ctx.fillText('Volume por músculo', 64, y);
 
         y += 26;
         ctx.font = '400 28px Arial, sans-serif';
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.fillText('Volume por músculo', 64, y + 38);
+        ctx.fillText(dados.periodo ? 'Kg levantados ' + dados.periodo : 'Kg levantados por músculo', 64, y + 38);
 
         // Donut de volume por músculo
         const cx = W / 2, cyDonut = y + 340;
@@ -494,7 +498,231 @@
         await desenharEstatisticas(ctx, dados, topo);
         desenharRodape(ctx);
 
-        abrirPreview(canvas, 'minhas-estatisticas-fitlog.png');
+        abrirPreview(canvas, 'volume-por-musculo-fitlog.png');
+    }
+
+    // ---------------------------------------------------------------
+    // Peças comuns das imagens de seção
+    // ---------------------------------------------------------------
+    function novaArte() {
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        desenharBackground(ctx);
+        return { canvas: canvas, ctx: ctx };
+    }
+
+    // Título grande + subtítulo cinza. Devolve o y logo abaixo.
+    function desenharTitulo(ctx, titulo, subtitulo, topo) {
+        let y = topo + 96;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.font = '700 64px Arial, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(titulo, 64, y);
+        if (subtitulo) {
+            ctx.font = '400 30px Arial, sans-serif';
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            linhasDeTexto(ctx, subtitulo, W - 128).slice(0, 2).forEach(function (l, i) {
+                ctx.fillText(l, 64, y + 56 + i * 40);
+            });
+            y += 56 + 40 * Math.min(2, linhasDeTexto(ctx, subtitulo, W - 128).length);
+        }
+        return y + 24;
+    }
+
+    // Quebra o texto em linhas que cabem na largura (fonte atual do ctx).
+    function linhasDeTexto(ctx, texto, largura) {
+        const palavras = String(texto || '').split(/\s+/);
+        const linhas = [];
+        let atual = '';
+        palavras.forEach(function (p) {
+            const teste = atual ? atual + ' ' + p : p;
+            if (ctx.measureText(teste).width > largura && atual) { linhas.push(atual); atual = p; } else { atual = teste; }
+        });
+        if (atual) linhas.push(atual);
+        return linhas;
+    }
+
+    function cortar(ctx, texto, largura) {
+        texto = String(texto || '');
+        if (ctx.measureText(texto).width <= largura) return texto;
+        while (texto.length > 1 && ctx.measureText(texto + '…').width > largura) texto = texto.slice(0, -1);
+        return texto + '…';
+    }
+
+    // Lista "nome ...... valor" com bolinha de cor e nota opcional.
+    function desenharLinhas(ctx, linhas, topo, limiteY) {
+        let y = topo;
+        linhas.forEach(function (l) {
+            if (y + 70 > limiteY) return;
+            const temCor = !!l.cor;
+            if (temCor) {
+                ctx.beginPath();
+                ctx.arc(80, y - 11, 11, 0, Math.PI * 2);
+                ctx.fillStyle = l.cor;
+                ctx.fill();
+            }
+            const xNome = temCor ? 104 : 64;
+            ctx.textAlign = 'right';
+            ctx.font = '700 32px Arial, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(l.valor || '', W - 64, y);
+            const larguraValor = ctx.measureText(l.valor || '').width;
+            ctx.textAlign = 'left';
+            ctx.font = '600 32px Arial, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(cortar(ctx, l.nome, W - 64 - larguraValor - 30 - xNome), xNome, y);
+            if (l.nota) {
+                ctx.font = '400 24px Arial, sans-serif';
+                ctx.fillStyle = l.nota.indexOf('✓') === 0 ? '#7fd6a0' : 'rgba(255,255,255,0.55)';
+                ctx.textAlign = 'right';
+                ctx.fillText(l.nota, W - 64, y + 34);
+                ctx.textAlign = 'left';
+            }
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(64, y + (l.nota ? 56 : 28));
+            ctx.lineTo(W - 64, y + (l.nota ? 56 : 28));
+            ctx.stroke();
+            y += l.nota ? 96 : 70;
+        });
+        return y;
+    }
+
+    function carregarSvg(texto) {
+        return carregarImagem('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(texto));
+    }
+
+    // ---------------------------------------------------------------
+    // EVOLUÇÃO DO VOLUME
+    // ---------------------------------------------------------------
+    async function compartilharEvolucao(dados) {
+        const arte = novaArte(), ctx = arte.ctx;
+        const topo = await desenharCabecalho(ctx, dados.nomeUsuario);
+        let y = desenharTitulo(ctx, 'Evolução do volume', dados.treino + ' · ' + dados.modo + ' · ' + dados.periodo, topo);
+
+        const n = dados.volumes.length;
+        const porTreino = dados.modo === 'por treino';
+        y = desenharTiles(ctx, [
+            { valor: dados.volumeTotalFormatado, rotulo: 'kg levantados' },
+            { valor: dados.maiorFormatado, rotulo: porTreino ? 'kg na maior rodada' : 'kg na maior semana' },
+            { valor: n, rotulo: porTreino ? 'rodadas' : 'semanas' }
+        ], y + 10);
+
+        desenharEvolucao(ctx, {
+            volumes: dados.volumes, cargas: dados.cargas, labels: dados.labels,
+            subtitulo: 'Linha laranja: volume total · tracejada: carga média'
+        }, y + 40, { titulo: 'Volume total e carga média', altMax: 760, semVariacao: true });
+        desenharRodape(ctx);
+        abrirPreview(arte.canvas, 'evolucao-do-volume-fitlog.png');
+    }
+
+    // ---------------------------------------------------------------
+    // MAPA MUSCULAR
+    // ---------------------------------------------------------------
+    async function compartilharMapa(dados) {
+        const arte = novaArte(), ctx = arte.ctx;
+        const topo = await desenharCabecalho(ctx, dados.nomeUsuario);
+        let y = desenharTitulo(ctx, dados.titulo, dados.subtitulo, topo);
+
+        // os dois lados do corpo, lado a lado, num painel
+        const imagens = await Promise.all(dados.svgs.map(carregarSvg));
+        const painelY = y + 10, painelH = 760;
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        arredondar(ctx, 64, painelY, W - 128, painelH, 28);
+        ctx.fill();
+        const colW = (W - 128) / 2;
+        imagens.forEach(function (img, i) {
+            if (!img) return;
+            const escala = Math.min((colW - 40) / img.width, (painelH - 60) / img.height);
+            const w = img.width * escala, h = img.height * escala;
+            ctx.drawImage(img, 64 + i * colW + (colW - w) / 2, painelY + (painelH - h) / 2, w, h);
+        });
+        y = painelY + painelH + 50;
+
+        // legenda
+        ctx.font = '400 26px Arial, sans-serif';
+        let x = 64;
+        (dados.legenda || []).forEach(function (item) {
+            const larg = 30 + ctx.measureText(item.texto).width + 34;
+            if (x + larg > W - 64) { x = 64; y += 44; }
+            ctx.fillStyle = item.cor || '#888';
+            arredondar(ctx, x, y - 20, 22, 22, 6);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            ctx.fillText(item.texto, x + 32, y);
+            x += larg;
+        });
+        y += 70;
+
+        const limite = H - 140 - (dados.rodape ? 110 : 0);
+        y = desenharLinhas(ctx, dados.linhas || [], y, limite);
+        if (dados.rodape) {
+            ctx.font = '600 28px Arial, sans-serif';
+            ctx.fillStyle = '#7fd6a0';
+            linhasDeTexto(ctx, dados.rodape, W - 128).slice(0, 2).forEach(function (l, i) {
+                ctx.fillText(l, 64, Math.min(y + 10, limite) + 40 + i * 38);
+            });
+        }
+        desenharRodape(ctx);
+        abrirPreview(arte.canvas, 'mapa-muscular-fitlog.png');
+    }
+
+    // ---------------------------------------------------------------
+    // CARDIO DA SEMANA
+    // ---------------------------------------------------------------
+    async function compartilharCardio(dados) {
+        const arte = novaArte(), ctx = arte.ctx;
+        const topo = await desenharCabecalho(ctx, dados.nomeUsuario);
+        let y = desenharTitulo(ctx, 'Cardio da semana', 'De segunda a domingo', topo);
+        y = desenharTiles(ctx, [
+            { valor: dados.minutos, rotulo: 'minutos' },
+            { valor: dados.km, rotulo: 'km' },
+            { valor: dados.sessoes, rotulo: dados.sessoes === 1 ? 'sessão' : 'sessões' }
+        ], y + 10);
+
+        // barras por dia
+        const AZUL = '#3fb6cc';
+        const graficoY = y + 60, graficoH = 380;
+        const dias = dados.dias || [];
+        const maximo = Math.max.apply(null, dias.map(function (d) { return d.minutos; }).concat([1]));
+        const colW = (W - 128) / 7;
+        dias.forEach(function (d, i) {
+            const x = 64 + i * colW + colW * 0.18, w = colW * 0.64;
+            ctx.fillStyle = 'rgba(63,182,204,0.12)';
+            arredondar(ctx, x, graficoY, w, graficoH, 18);
+            ctx.fill();
+            if (d.minutos > 0) {
+                const h = Math.max(24, graficoH * d.minutos / maximo);
+                ctx.fillStyle = AZUL;
+                arredondar(ctx, x, graficoY + graficoH - h, w, h, 18);
+                ctx.fill();
+                ctx.textAlign = 'center';
+                ctx.font = '700 28px Arial, sans-serif';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(d.minutos + "'", x + w / 2, graficoY + graficoH - h - 14);
+            }
+            ctx.textAlign = 'center';
+            ctx.font = (d.hoje ? '700' : '400') + ' 26px Arial, sans-serif';
+            ctx.fillStyle = d.hoje ? AZUL : 'rgba(255,255,255,0.65)';
+            ctx.fillText(d.rotulo, x + w / 2, graficoY + graficoH + 44);
+        });
+        ctx.textAlign = 'left';
+        y = graficoY + graficoH + 120;
+
+        if ((dados.recentes || []).length) {
+            ctx.font = '700 36px Arial, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('Sessões recentes', 64, y);
+            desenharLinhas(ctx, dados.recentes.slice(0, 6).map(function (r) {
+                return { nome: r.nome, valor: r.data, nota: r.resumo, cor: AZUL };
+            }), y + 70, H - 140);
+        }
+        desenharRodape(ctx);
+        abrirPreview(arte.canvas, 'cardio-da-semana-fitlog.png');
     }
 
     // ---------------------------------------------------------------
@@ -570,6 +798,9 @@
 
     window.FitLogShare = {
         compartilharCalendario: compartilharCalendario,
-        compartilharEstatisticas: compartilharEstatisticas
+        compartilharEstatisticas: compartilharEstatisticas,
+        compartilharEvolucao: compartilharEvolucao,
+        compartilharMapa: compartilharMapa,
+        compartilharCardio: compartilharCardio
     };
 })();

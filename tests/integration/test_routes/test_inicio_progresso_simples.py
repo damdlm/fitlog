@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from models import db
+from models import db, User
 from tests.integration.test_routes.test_lote4 import _com_trial
 from tests.integration.test_routes.test_register_routes import _login
 from tests.integration.test_routes.test_registro_ux_lote2 import _ficha_abc, _sessao
@@ -37,9 +37,27 @@ class TestEstatisticas:
             assert dentro in html, dentro
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
         assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
-        # Compartilhar (imagem do volume por músculo) mora no cartão dele
-        card = html.split('id="volumeMusculo"', 1)[1].split('card-body', 1)[0]
-        assert 'id="btnCompartilharEstatisticas"' in card
+        # cada seção tem só o ícone de compartilhar (sem o texto)
+        for secao, botao in (('volumeMusculo', 'btnCompartilharEstatisticas'), ('mapaMuscular', 'btnCompartilharMapa'),
+                             ('evolucaoVolume', 'btnCompartilharEvolucao')):
+            cab = html.split(f'id="{secao}"', 1)[1].split('card-body', 1)[0]
+            m = re.search(r'id="' + botao + r'"[^>]*>(.*?)</button>', cab, re.S)
+            assert m and m.group(1).strip() == '<i class="bi bi-share-fill"></i>', secao
+        assert '> Compartilhar' not in html
+        # texto fixo do gráfico
+        assert "const DICA_EVOLUCAO = 'Barras: carga média de cada treino. Linha: volume total (peso × repetições × séries)';" in html
+
+    def test_imagens_de_compartilhar_de_cada_secao(self):
+        js = open('static/js/fitlog-share.js', encoding='utf-8').read()
+        for f in ('compartilharEstatisticas', 'compartilharEvolucao', 'compartilharMapa', 'compartilharCardio'):
+            assert f'{f}: {f}' in js, f
+        mapa = open('static/js/modules/mapa-muscular.js', encoding='utf-8').read()
+        assert 'window.FitLogMapaMuscular = { carregar: carregar, paraCompartilhar: paraCompartilhar };' in mapa
+
+    def test_descricao_do_treino_no_filtro_da_evolucao(self, client, app):
+        html = self._html(client, app, 'est_desc_treino')
+        assert re.search(r'data-treino="\d+" data-nome="[^"]+" data-descricao="[^"]*">A</button>', html)
+        assert 'id="evolucaoTreinoDesc" hidden' in html and 'mostrarTreinoEscolhido(botaoTreino);' in html
 
     def test_filtros_de_periodo_so_no_volume_e_na_evolucao(self, client, app):
         html = self._html(client, app, 'est_filtros')
@@ -62,6 +80,27 @@ class TestEstatisticas:
             _ficha_abc('est_sem_pref')
         _login(client, 'est_sem_pref')
         assert client.post('/api/preferencias/estatisticas', json={'avancadas': True}).status_code == 404
+
+
+class TestCardioNoFim:
+    def test_cardio_e_a_ultima_secao(self, client, app):
+        from tests.integration.test_routes.test_cardio import _montar
+        from services.billing_service import BillingService
+        with app.app_context():
+            ctx = _montar('est_cardio_fim')
+            BillingService.iniciar_trial(db.session.get(User, ctx['user_id']))
+            db.session.commit()
+        _login(client, 'est_cardio_fim')
+        client.post('/registrar/registrar-treino', data={
+            'treino': str(ctx['treino_id']), 'data': _hoje().isoformat(),
+            f'duracao_{ctx["esteira"]}': '25', f'distancia_{ctx["esteira"]}': '8'})
+        html = client.get('/aluno/estatisticas').get_data(as_text=True)
+        posicoes = [html.index(f'id="{i}"') for i in ('mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'cardioSemana')]
+        assert posicoes == sorted(posicoes)
+        alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'cardioSemana']
+        cab = html.split('id="cardioSemana"', 1)[1].split('card-body', 1)[0]
+        assert 'id="btnCompartilharCardio"' in cab and 'window.CARDIO_SEMANA = {' in html
 
 
 class TestInicio:
