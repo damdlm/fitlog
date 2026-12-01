@@ -164,66 +164,6 @@ def _como_data(valor):
     return valor if isinstance(valor, date) else date.fromisoformat(str(valor)[:10])
 
 
-def _numero_kg(valor):
-    """67.5 -> '67,5'; 60.0 -> '60' (sem o ' kg')."""
-    return formatar_kg(valor).replace(' kg', '')
-
-
-def _destaque_evolucao(user_id, hoje, semanas=8):
-    """Uma frase de evolução para o Início: o exercício (com 3+ sessões nas
-    últimas `semanas`) que mais subiu a carga máxima, da primeira para a
-    última sessão. Ninguém subiu: o mais frequente, como "mantido". None
-    sem exercício com 3 sessões. Cardio e séries sem carga não contam."""
-    from models import HistoricoTreino, ExercicioSistema, ExercicioUsuario
-    desde = datetime.combine(hoje - timedelta(weeks=semanas), datetime.min.time())
-    dia = func.date(RegistroTreino.data_registro)
-    linhas = db.session.query(
-        RegistroTreino.exercicio_base_id, RegistroTreino.exercicio_usuario_id, dia, func.max(HistoricoTreino.carga)
-    ).join(HistoricoTreino, HistoricoTreino.registro_id == RegistroTreino.id).filter(
-        RegistroTreino.user_id == user_id,
-        RegistroTreino.data_registro >= desde,
-        HistoricoTreino.carga > 0,
-        HistoricoTreino.duracao_segundos.is_(None),
-    ).group_by(RegistroTreino.exercicio_base_id, RegistroTreino.exercicio_usuario_id, dia).all()
-
-    por_ex = {}
-    for base_id, usuario_id, d, carga in linhas:
-        por_ex.setdefault((base_id, usuario_id), []).append((_como_data(d), float(carga)))
-    subiu, mantido = None, None
-    for chave, pontos in por_ex.items():
-        if len(pontos) < 3:
-            continue
-        pontos.sort()
-        inicio, fim = pontos[0][1], pontos[-1][1]
-        if fim > inicio:
-            ordem = ((fim - inicio) / inicio, fim - inicio)
-            if subiu is None or ordem > subiu[0]:
-                subiu = (ordem, chave, pontos)
-        elif mantido is None or len(pontos) > len(mantido[2]):
-            mantido = (None, chave, pontos)
-    escolhido = subiu or mantido
-    if not escolhido:
-        return None
-    _, (base_id, usuario_id), pontos = escolhido
-    ex = db.session.get(ExercicioSistema, base_id) if base_id else db.session.get(ExercicioUsuario, usuario_id)
-    if ex is None:
-        return None
-    valores = [c for _, c in pontos][-8:]
-    menor, maior = min(valores), max(valores)
-    passo = 86 / max(1, len(valores) - 1)
-    svg = ' '.join(f'{2 + i * passo:.1f},{(32 - (v - menor) / (maior - menor) * 28) if maior > menor else 18:.1f}'
-                   for i, v in enumerate(valores))
-    return {
-        'nome': ex.nome,
-        'subiu': subiu is not None,
-        'de': _numero_kg(pontos[0][1]),
-        'para': _numero_kg(pontos[-1][1]),
-        'semanas': max(1, round((pontos[-1][0] - pontos[0][0]).days / 7)),
-        'sessoes': len(pontos),
-        'svg': svg,
-    }
-
-
 @aluno_bp.route('/dashboard')
 @login_required
 @acesso_premium_required('dashboard')
@@ -233,9 +173,9 @@ def dashboard():
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
     
-    # Início do aluno: treino de hoje, a semana em dias, uma frase de
-    # evolução e (no navegador) a miniatura do mapa muscular. Datas de São
-    # Paulo, como o registro (em UTC, das 21h à meia-noite já seria amanhã).
+    # Início do aluno: treino de hoje, a semana em dias e os últimos
+    # treinos. Datas de São Paulo, como o registro (em UTC, das 21h à
+    # meia-noite já seria amanhã).
     hoje = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
     # Últimos treinos (D1): uma sessão = dia + treino (mesma regra da
     # contagem de "Treinos realizados", ver estatistica_service).
@@ -263,7 +203,6 @@ def dashboard():
                          dias_treinados_semana=dias_treinados_semana,
                          treinou_hoje=treinou_hoje,
                          meta_semana=meta_semana,
-                         evolucao=_destaque_evolucao(current_user.id, hoje),
                          sugestoes_ficha=FichaLoteService.sugestoes_pendentes_do_aluno(current_user.id),
                          saudacao=saudacao)
 

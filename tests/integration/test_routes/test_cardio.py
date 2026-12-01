@@ -352,6 +352,11 @@ class TestProgressoCardio:
             assert resumo['dias'][2]['hoje'] and resumo['dias'][2]['pct'] == 100
             assert [r['nome'] for r in resumo['recentes']] == ['Bicicleta ergométrica', 'Esteira', 'Bicicleta ergométrica']
             assert resumo['recentes'][0]['resumo'] == '25 min · 8 km'
+            # tocar na coluna do dia mostra o que foi feito naquele dia
+            assert resumo['dias'][0]['data'] == date(2026, 1, 5)
+            assert resumo['dias'][0]['sessoes'] == [{'nome': 'Esteira', 'resumo': '20 min · 3 km'}]
+            assert resumo['dias'][2]['sessoes'] == [{'nome': 'Bicicleta ergométrica', 'resumo': '25 min · 8 km'}]
+            assert resumo['dias'][1]['sessoes'] == []
 
     def test_cartao_aparece_so_pra_quem_tem_cardio(self, client, app):
         from services.billing_service import BillingService

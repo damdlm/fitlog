@@ -644,7 +644,11 @@
     .est-cardio-valor { font-size: 1.5rem; font-weight: 800; color: var(--fl-c-txt-azul, #1F7A8C); line-height: 1.1; }
     .est-cardio-rotulo { font-size: 0.75rem; color: var(--fl-c-txt2, #6b665c); text-transform: uppercase; letter-spacing: .04em; }
     .est-cardio-barras { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; margin-bottom: 14px; }
-    .est-cardio-dia { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--fl-c-txt2, #6b665c); }
+    .est-cardio-dia { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--fl-c-txt2, #6b665c);
+        background: none; border: 0; padding: 4px 0; border-radius: 8px; cursor: pointer; font-family: inherit; }
+    .est-cardio-dia[aria-pressed="true"] { background: rgba(31, 122, 140, 0.12); }
+    .est-cardio-dia[aria-pressed="true"] span:last-child { color: var(--fl-c-txt-azul, #1F7A8C); font-weight: 700; }
+    .est-cardio-vazio { font-size: 0.85rem; color: var(--fl-c-txt2, #6b665c); margin: 6px 0 0; }
     .est-cardio-dia.is-hoje span { color: var(--fl-c-txt-azul, #1F7A8C); font-weight: 700; }
     .est-cardio-barra-wrap { height: 72px; width: 100%; max-width: 28px; background: rgba(31, 122, 140, 0.08); border-radius: 6px; display: flex; align-items: flex-end; overflow: hidden; }
     .est-cardio-barra { width: 100%; background: #1F7A8C; border-radius: 6px; }
@@ -663,11 +667,11 @@
 </style>
 
 {% set nome_alvo = (aluno_alvo.nome_completo or aluno_alvo.username) if aluno_alvo else '' %}
-{#- Versão simples (padrão do aluno): Resumo, Força, Mapa e Volume. As
-    análises avançadas (volume por músculo, atividade, aba Força do mapa
-    com 1RM e níveis, filtros extras do gráfico) voltam com
-    User.estatisticas_avancadas -- Ajustes ou o botão do fim da tela. O
-    professor vendo o aluno sempre vê tudo. -#}
+{#- Versão simples (padrão do aluno): Cardio, Mapa muscular (Séries e
+    Recuperação), Volume por músculo e Evolução do Volume. O resto (números
+    do resumo, recordes, progressão de força, atividade e a aba Força do
+    mapa com 1RM e níveis) volta com User.estatisticas_avancadas -- Ajustes
+    ou o botão do fim da tela. O professor vendo o aluno sempre vê tudo. -#}
 {% set simples = not aluno_alvo and not current_user.estatisticas_avancadas %}
 {% if aluno_alvo %}
 <!-- Pr4: professor vendo o Progresso do aluno (só leitura) -->
@@ -719,7 +723,7 @@
 {% endif %}
 
 <!-- Filtro de período: vale pra todas as seções abaixo -->
-<div class="est-periodo-bar" id="barraPeriodo"{% if simples %} hidden{% endif %}>
+<div class="est-periodo-bar" id="barraPeriodo">
     <div class="est-periodo-filtro" id="filtroPeriodoGlobal">
         <button type="button" class="est-pill" data-dias="7">7 dias</button>
         <button type="button" class="est-pill active" data-dias="30">30 dias</button>
@@ -736,7 +740,7 @@
 </div>
 
 <!-- Cards de Resumo (período escolhido x período anterior de mesmo tamanho) -->
-<div class="row mb-4 g-2 g-md-3 est-stats-row" id="kpiRow">
+<div class="row mb-4 g-2 g-md-3 est-stats-row" id="kpiRow"{% if simples %} hidden{% endif %}>
     <div class="col-4">
         <div class="est-stat" style="background: linear-gradient(135deg, #F28C33 0%, #FFB366 100%); color: white;">
             <span class="est-kpi-trend flat" id="kpiVolumeTrend"></span>
@@ -766,10 +770,9 @@
 <!-- P5: atalhos para as seções, na ordem em que aparecem -->
 {% if simples %}
 <nav class="est-atalhos is-simples" aria-label="Ir para a seção">
-    <a class="est-atalho" href="#estResumo"><i class="bi bi-speedometer2"></i>Resumo</a>
     {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
-    <a class="est-atalho" href="#recordesPessoais"><i class="bi bi-trophy-fill"></i>Força</a>
     <a class="est-atalho" href="#mapaMuscular"><i class="bi bi-person-arms-up"></i>Mapa</a>
+    <a class="est-atalho" href="#volumeMusculo"><i class="bi bi-bar-chart-steps"></i>Músculos</a>
     <a class="est-atalho" href="#evolucaoVolume"><i class="bi bi-graph-up"></i>Volume</a>
 </nav>
 {% else %}
@@ -801,14 +804,32 @@
             <div><div class="est-cardio-valor">{{ ('%g'|format(cardio_semana.km)).replace('.', ',') }}</div><div class="est-cardio-rotulo">km</div></div>
             <div><div class="est-cardio-valor">{{ cardio_semana.sessoes }}</div><div class="est-cardio-rotulo">sess{{ 'ão' if cardio_semana.sessoes == 1 else 'ões' }}</div></div>
         </div>
-        <div class="est-cardio-barras" role="img" aria-label="Minutos de cardio por dia nesta semana">
+        {#- Tocar na coluna do dia mostra o que foi feito nele (no lugar das
+            sessões recentes); tocar de novo volta. -#}
+        <div class="est-cardio-barras" id="cardioBarras" aria-label="Minutos de cardio por dia nesta semana. Toque no dia para ver o que foi feito.">
             {% for d in cardio_semana.dias %}
-            <div class="est-cardio-dia{% if d.hoje %} is-hoje{% endif %}" title="{{ d.rotulo }}: {{ d.minutos }} min">
-                <div class="est-cardio-barra-wrap"><div class="est-cardio-barra" style="height: {{ [d.pct, 4 if d.minutos else 0]|max }}%;"></div></div>
+            <button type="button" class="est-cardio-dia{% if d.hoje %} is-hoje{% endif %}" data-dia="{{ loop.index0 }}" aria-pressed="false"
+                    title="{{ d.rotulo }}: {{ d.minutos }} min">
+                <span class="est-cardio-barra-wrap"><span class="est-cardio-barra" style="height: {{ [d.pct, 4 if d.minutos else 0]|max }}%;"></span></span>
                 <span>{{ d.rotulo }}</span>
-            </div>
+            </button>
             {% endfor %}
         </div>
+        {% for d in cardio_semana.dias %}
+        <div class="est-cardio-detalhe" data-dia="{{ loop.index0 }}" hidden>
+            <div class="est-cardio-recentes-titulo">{{ d.rotulo }}, {{ d.data.strftime('%d/%m') }}{% if d.minutos %} · {{ d.minutos }} min{% endif %}</div>
+            {% if d.sessoes %}
+            <ul class="est-cardio-recentes">
+                {% for x in d.sessoes %}
+                <li><span class="est-cardio-nome">{{ x.nome }}</span><span class="est-cardio-resumo">{{ x.resumo }}</span></li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="est-cardio-vazio">Nenhum cardio neste dia.</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+        <div id="cardioRecentes">
         <div class="est-cardio-recentes-titulo">Sessões recentes</div>
         <ul class="est-cardio-recentes">
             {% for r in cardio_semana.recentes %}
@@ -819,12 +840,32 @@
             </li>
             {% endfor %}
         </ul>
+        </div>
     </div>
 </div>
+<script>
+(function () {
+    var barras = document.getElementById('cardioBarras');
+    if (!barras) return;
+    var card = barras.closest('.est-cardio');
+    barras.addEventListener('click', function (ev) {
+        var bt = ev.target.closest('.est-cardio-dia');
+        if (!bt) return;
+        var abrir = bt.getAttribute('aria-pressed') !== 'true';
+        barras.querySelectorAll('.est-cardio-dia').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+        card.querySelectorAll('.est-cardio-detalhe').forEach(function (el) { el.hidden = true; });
+        if (abrir) {
+            bt.setAttribute('aria-pressed', 'true');
+            card.querySelector('.est-cardio-detalhe[data-dia="' + bt.dataset.dia + '"]').hidden = false;
+        }
+        document.getElementById('cardioRecentes').hidden = abrir;
+    });
+})();
+</script>
 {% endif %}
 
 <!-- Recordes Pessoais -->
-<div class="card est-card mb-3" id="recordesPessoais">
+<div class="card est-card mb-3" id="recordesPessoais"{% if simples %} hidden{% endif %}>
     <div class="card-header bg-white border-0 pb-0">
         <h6 class="fw-bold mb-0">
             <i class="bi bi-trophy-fill me-1" style="color: #F28C33;"></i>Recordes Pessoais
@@ -841,7 +882,7 @@
 </div>
 
 <!-- Progressão de Força (1RM estimado) -->
-<div class="card est-card mb-3" id="progressaoForca">
+<div class="card est-card mb-3" id="progressaoForca"{% if simples %} hidden{% endif %}>
     <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 pb-0">
         <h6 class="fw-bold mb-0">
             <i class="bi bi-graph-up-arrow me-1" style="color: #F28C33;"></i>Progressão de Força
@@ -902,7 +943,7 @@
 </div>
 
 <!-- Volume/Ranking por Músculo -->
-<div class="card est-card mb-3" id="volumeMusculo"{% if simples %} hidden{% endif %}>
+<div class="card est-card mb-3" id="volumeMusculo">
     <div class="card-header bg-white border-0 pb-0">
         <h6 class="fw-bold mb-0">
             <i class="bi bi-bar-chart-steps me-1" style="color: #F28C33;"></i>Volume por Músculo
@@ -930,9 +971,9 @@
 <div class="card est-card" id="evolucaoVolume">
     <div class="card-header bg-white border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 pb-0">
         <h6 class="fw-bold mb-0">
-            <i class="bi bi-graph-up me-1" style="color: #F28C33;"></i>{% if simples %}Volume por semana{% else %}Evolução do Volume{% endif %}
+            <i class="bi bi-graph-up me-1" style="color: #F28C33;"></i>Evolução do Volume
         </h6>
-        <div class="est-pill-group" id="filtrosEvolucao"{% if simples %} hidden{% endif %}>
+        <div class="est-pill-group" id="filtrosEvolucao">
             <button class="est-pill active" data-treino="todos">Todos</button>
             {% for t in treinos_versao_ativa %}
             <button class="est-pill" data-treino="{{ t.id }}">{{ t.codigo }}</button>
@@ -943,11 +984,11 @@
         <!-- Período só deste gráfico (segue o filtro da página até você mexer aqui) -->
         <div class="est-evolucao-periodo">
             <div class="est-periodo-filtro" id="filtroPeriodoEvolucao">
-                <button type="button" class="est-pill" data-dias="7"{% if simples %} hidden{% endif %}>7 dias</button>
+                <button type="button" class="est-pill" data-dias="7">7 dias</button>
                 <button type="button" class="est-pill active" data-dias="30">30 dias</button>
                 <button type="button" class="est-pill" data-dias="90">90 dias</button>
                 <button type="button" class="est-pill" data-dias="tudo">Tudo</button>
-                <button type="button" class="est-pill" data-dias="custom"{% if simples %} hidden{% endif %}>Personalizado</button>
+                <button type="button" class="est-pill" data-dias="custom">Personalizado</button>
             </div>
             <div class="est-periodo-custom" id="periodoEvolucaoCustom" style="display: none;">
                 <input aria-label="Data inicial da evolução" type="date" class="form-control form-control-sm" id="periodoEvolucaoInicio">
@@ -965,7 +1006,7 @@
             </div>
         </div>
         <div class="est-chart-toolbar" id="toolbarEvolucao">
-            <div class="est-pill-group" id="filtrosModoEvolucao"{% if simples %} hidden{% endif %}>
+            <div class="est-pill-group" id="filtrosModoEvolucao">
                 <button type="button" class="est-pill active" data-modo="semana">Por semana</button>
                 <button type="button" class="est-pill" data-modo="treino">Por treino</button>
             </div>
@@ -1033,7 +1074,7 @@
     <i class="bi bi-sliders"></i>
     <span class="est-detalhes-texto">
         {% if simples %}Ver estatísticas detalhadas{% else %}Estatísticas detalhadas ligadas{% endif %}
-        <small>{% if simples %}Volume por músculo, atividade, 1RM e níveis de força{% else %}Desligue para voltar à versão simples{% endif %}</small>
+        <small>{% if simples %}Resumo, recordes, progressão de força, atividade, 1RM e níveis{% else %}Desligue para voltar à versão simples{% endif %}</small>
     </span>
     <span class="form-check form-switch m-0">
         <input class="form-check-input" type="checkbox" role="switch" id="estDetalhesSwitch"

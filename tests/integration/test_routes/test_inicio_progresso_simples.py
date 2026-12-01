@@ -1,6 +1,8 @@
-"""Início do aluno novo (treino de hoje, semana, evolução, mapa em
-miniatura) e tela Progresso simples por padrão, com as análises avançadas
+"""Início do aluno (treino de hoje, semana e últimos treinos) e tela
+Estatísticas simples por padrão -- Cardio, Mapa (Séries e Recuperação),
+Volume por músculo e Evolução do Volume --, com as análises avançadas
 ligadas por User.estatisticas_avancadas (Ajustes ou fim da própria tela)."""
+import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -67,18 +69,22 @@ class TestProgressoSimples:
         _login(client, username)
         return client.get('/aluno/estatisticas').get_data(as_text=True)
 
-    def test_simples_esconde_as_analises_avancadas(self, client, app):
+    def test_simples_mostra_so_mapa_musculos_e_volume(self, client, app):
         html = self._html(client, app, 'prog_simples', False)
-        assert 'id="volumeMusculo" hidden' in html and 'id="atividade" hidden' in html
-        assert 'id="barraPeriodo" hidden' in html and 'id="filtrosModoEvolucao" hidden' in html
+        for escondido in ('kpiRow', 'recordesPessoais', 'progressaoForca', 'atividade'):
+            assert f'id="{escondido}" hidden' in html, escondido
+        for visivel in ('barraPeriodo', 'volumeMusculo', 'filtrosEvolucao', 'filtrosModoEvolucao'):
+            assert f'id="{visivel}">' in html, visivel
         assert 'data-aba="forca" aria-pressed="false" hidden' in html  # aba Força do mapa (1RM, níveis)
-        assert 'est-card mb-3 mm-simples' in html and 'Volume por semana' in html
+        assert 'est-card mb-3 mm-simples' in html and 'Evolução do Volume' in html
+        alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
         assert 'Ver estatísticas detalhadas' in html
         assert 'id="estDetalhesSwitch"\n' in html.replace('\r\n', '\n') and 'data-fl-pref-estatisticas >' in html
 
     def test_avancado_mostra_tudo(self, client, app):
         html = self._html(client, app, 'prog_avancado', True)
-        assert 'id="volumeMusculo">' in html and 'id="atividade">' in html
+        assert 'id="kpiRow">' in html and 'id="recordesPessoais">' in html and 'id="atividade">' in html
         assert 'id="barraPeriodo">' in html and 'data-aba="forca" aria-pressed="false">' in html
         assert 'est-card mb-3 mm-simples' not in html and 'Evolução do Volume' in html
         assert 'Estatísticas detalhadas ligadas' in html and 'data-fl-pref-estatisticas checked' in html
@@ -100,37 +106,8 @@ class TestInicio:
         semana = html.split('id="iniSemana"', 1)[1].split('</section>', 1)[0]
         assert '1 de 3' in semana  # ficha A, B, C
         assert semana.count('is-feito is-hoje') == 1 and semana.count('<li>') == 7
-        assert 'id="iniMapa" hidden' in html and "fetch('/api/mapa-muscular?semana=0'" in html
-
-    def test_evolucao_mostra_quanto_subiu(self, client, app):
-        hoje = _hoje()
-        with app.app_context():
-            u, v, ids, ex = _ficha_abc('ini_evolui')
-            for dias, carga in ((35, 40), (21, 45), (7, 50)):
-                _sessao(u, v, ids['A'], ex, hoje - timedelta(days=dias), series=((carga, 10), (carga - 5, 10)))
-            nome_ex = ex.nome
-        _login(client, 'ini_evolui')
-        html = client.get('/aluno/dashboard').get_data(as_text=True)
-        card = html.split('id="iniEvolucao"', 1)[1].split('</section>', 1)[0]
-        assert 'Você está evoluindo' in card
-        assert f'{nome_ex}: <strong>40 → 50 kg</strong> em 4 semanas' in card
-
-    def test_evolucao_mantida(self, client, app):
-        hoje = _hoje()
-        with app.app_context():
-            u, v, ids, ex = _ficha_abc('ini_mantido')
-            for dias in (20, 13, 6):
-                _sessao(u, v, ids['A'], ex, hoje - timedelta(days=dias))
-        _login(client, 'ini_mantido')
-        card = client.get('/aluno/dashboard').get_data(as_text=True).split('id="iniEvolucao"', 1)[1].split('</section>', 1)[0]
-        assert 'Sua evolução' in card and '<strong>40 kg</strong> mantidos nas últimas 3 sessões' in card
-
-    def test_sem_tres_sessoes_sem_cartao_de_evolucao(self, client, app):
-        with app.app_context():
-            u, v, ids, ex = _ficha_abc('ini_pouco')
-            _sessao(u, v, ids['A'], ex, _hoje() - timedelta(days=2))
-        _login(client, 'ini_pouco')
-        assert 'id="iniEvolucao"' not in client.get('/aluno/dashboard').get_data(as_text=True)
+        # evolução e mapa ficam só nas Estatísticas
+        assert 'id="iniEvolucao"' not in html and 'id="iniMapa"' not in html
 
     def test_sem_ficha(self, client, app):
         from tests.integration.test_routes.test_observacao_exercicio_treino import _criar_usuario

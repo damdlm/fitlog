@@ -2,11 +2,9 @@
 {% block page_icon %}<i class="bi bi-person" style="color: #F28C33;"></i>{% endblock %}
 {% block page_title %}Início{% endblock %}
 {% block content %}
-{#- Início do aluno: responde "o que eu treino hoje?" e "estou evoluindo?".
-    Treino de hoje (próximo da ficha) com o botão de começar, a semana em
-    dias, uma frase de evolução (routes/aluno/main.py:_destaque_evolucao) e
-    a miniatura do mapa muscular (séries da semana, /api/mapa-muscular).
-    O detalhe fica no Progresso. -#}
+{#- Início do aluno: responde "o que eu treino hoje?". Treino de hoje
+    (próximo da ficha) com o botão de começar, a semana em dias e os
+    últimos treinos. Evolução e mapa muscular ficam nas Estatísticas. -#}
 <style>
     .ini { display: grid; gap: 14px; }
     .ini-ola { font-size: 1.3rem; font-weight: 700; margin: 0; color: var(--fl-c-txt, #2D2D2D); }
@@ -36,31 +34,6 @@
     .ini-dia.is-hoje { box-shadow: inset 0 0 0 2px #F28C33; color: var(--fl-c-txt-laranja, #a8560c); } /* tema: fixo */
     .ini-dia.is-feito.is-hoje { color: #fff; } /* tema: fixo */
 
-    /* Evolução */
-    .ini-evolucao { display: flex; align-items: center; gap: 12px; }
-    .ini-evolucao p { flex: 1 1 auto; margin: 0; font-size: .98rem; line-height: 1.35; color: var(--fl-c-txt, #2D2D2D); }
-    .ini-evolucao svg { flex: 0 0 90px; }
-    .ini-evolucao polyline { fill: none; stroke: #2e9d5b; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } /* tema: fixo */
-    .ini-evolucao.is-mantido polyline { stroke: #F28C33; } /* tema: fixo */
-
-    /* Músculos da semana (miniatura do mapa) */
-    .ini-mapa { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; }
-    .ini-mapa-corpo { flex: 0 0 120px; display: flex; gap: 4px; justify-content: center; padding: 6px 4px; border-radius: 12px; background: var(--fl-c-sup2, #f3f1ee); }
-    .ini-mapa-corpo svg { width: 50%; height: auto; display: block; }
-    .ini-mapa-corpo path { stroke: var(--fl-c-sup2, #f3f1ee); stroke-width: 3; stroke-linejoin: round; }
-    .ini-mapa-corpo .mm-neutra { fill: var(--fl-c-corpo, #c9c4be); }
-    .ini-mapa-corpo .mm-c-vazio path { fill: var(--fl-c-corpo-vazio, #e4e0db); }
-    .ini-mapa-corpo .mm-s1 path { fill: #fbd3ad; } /* tema: fixo */
-    .ini-mapa-corpo .mm-s2 path { fill: #f6a053; } /* tema: fixo */
-    .ini-mapa-corpo .mm-s3 path { fill: #e2711b; } /* tema: fixo */
-    .ini-mapa-corpo .mm-s4 path { fill: #a84f0a; } /* tema: fixo */
-    .ini-mapa-texto { flex: 1 1 auto; min-width: 0; }
-    .ini-mapa-texto strong { display: block; font-size: .98rem; margin-bottom: 4px; color: var(--fl-c-txt, #2D2D2D); }
-    .ini-mapa-linhas { list-style: none; margin: 0; padding: 0; font-size: .84rem; line-height: 1.55; color: var(--fl-c-txt2, #5f6368); }
-    .ini-ok { color: var(--fl-c-txt-verde, #1e7e45); }
-    .ini-falta { color: var(--fl-c-txt-amarelo, #8a6200); }
-    .ini-mapa-abrir { display: inline-block; margin-top: 6px; font-size: .84rem; font-weight: 600; color: var(--fl-c-txt-laranja, #a8560c); }
-
     /* Sugestão de ficha do professor */
     .dash-sugestao-ficha { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; text-decoration: none;
         background: var(--fl-c-tint-laranja, #fff3e0); color: var(--fl-c-txt, #2D2D2D); border: 1px solid rgba(242, 140, 51, .45); font-size: .9rem; }
@@ -84,13 +57,12 @@
     .dash-sessao-ex { color: var(--fl-c-txt, #2d2d2d); min-width: 0; overflow-wrap: anywhere; }
     .dash-sessao-ex-resumo { flex: 0 0 auto; color: var(--fl-c-txt2, #5f6368); white-space: nowrap; }
 
-    /* Desktop: duas colunas (treino e semana | evolução, mapa e histórico) */
+    /* Desktop: duas colunas (treino e semana | últimos treinos) */
     @media (min-width: 992px) {
         .ini { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
         .ini > .ini-largo { grid-column: 1 / -1; }
         .ini-col { display: grid; gap: 18px; }
         .ini-card { padding: 20px 22px; }
-        .ini-mapa-corpo { flex-basis: 150px; }
     }
     @media (max-width: 991.98px) { .ini-col { display: contents; } }
 </style>
@@ -155,36 +127,6 @@
     </div>
 
     <div class="ini-col">
-        {% if evolucao %}
-        <!-- Evolução (uma frase) -->
-        <section class="ini-card" id="iniEvolucao">
-            <h2 class="ini-card-titulo">
-                <i class="bi bi-graph-up-arrow"></i> {{ 'Você está evoluindo' if evolucao.subiu else 'Sua evolução' }}
-                <a class="ini-dir" href="{{ url_for('aluno.estatisticas') }}#recordesPessoais">ver mais <i class="bi bi-chevron-right"></i></a>
-            </h2>
-            <div class="ini-evolucao{{ '' if evolucao.subiu else ' is-mantido' }}">
-                {% if evolucao.subiu %}
-                <p>{{ evolucao.nome }}: <strong>{{ evolucao.de }} → {{ evolucao.para }} kg</strong> em {{ evolucao.semanas }} semana{{ 's' if evolucao.semanas != 1 }}</p>
-                {% else %}
-                <p>{{ evolucao.nome }}: <strong>{{ evolucao.para }} kg</strong> mantidos nas últimas {{ evolucao.sessoes }} sessões</p>
-                {% endif %}
-                <svg width="90" height="36" viewBox="0 0 90 36" aria-hidden="true"><polyline points="{{ evolucao.svg }}"/></svg>
-            </div>
-        </section>
-        {% endif %}
-
-        <!-- Músculos da semana: preenchido pelo script abaixo; some se o mapa não carregar -->
-        <section class="ini-card" id="iniMapa" hidden>
-            <a class="ini-mapa" href="{{ url_for('aluno.estatisticas') }}#mapaMuscular">
-                <span class="ini-mapa-corpo" aria-hidden="true"></span>
-                <span class="ini-mapa-texto">
-                    <strong>Músculos da semana</strong>
-                    <ul class="ini-mapa-linhas"></ul>
-                    <span class="ini-mapa-abrir">abrir mapa <i class="bi bi-chevron-right"></i></span>
-                </span>
-            </a>
-        </section>
-
         <!-- Últimos treinos (D1) -->
         {% if ultimas_sessoes %}
         <section class="ini-card" id="iniUltimos">
@@ -217,74 +159,4 @@
     </div>
 </div>
 
-<script src="{{ static_v('vendor/musclemap/corpo-fitlog.js') }}"></script>
-<script>
-// Músculos da semana: o mesmo corpo e as mesmas cores da aba Séries do
-// mapa muscular (static/js/modules/mapa-muscular.js), em miniatura, e até
-// três linhas: o que está na meta e o que a ficha prevê e ainda falta.
-(function () {
-    var card = document.getElementById('iniMapa');
-    if (!card || !window.FitLogCorpo || !window.fetch) return;
-    var NS = 'http://www.w3.org/2000/svg';
-
-    function classe(r) {
-        var v = Math.round(r.series || 0);
-        if (!v) return 'mm-c-vazio';
-        if (r.faixa) {
-            if (v < r.faixa[0] / 2) return 'mm-s1';
-            if (v < r.faixa[0]) return 'mm-s2';
-            return v <= r.faixa[1] ? 'mm-s3' : 'mm-s4';
-        }
-        return v < 2 ? 'mm-s1' : 'mm-s2';
-    }
-    function texto(t) { var s = document.createElement('span'); s.textContent = t; return s.innerHTML; }
-
-    fetch('/api/mapa-muscular?semana=0', { credentials: 'same-origin' })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function (dados) {
-            var corpo = window.FitLogCorpo[dados.genero] || window.FitLogCorpo.M;
-            var caixa = card.querySelector('.ini-mapa-corpo');
-            ['frente', 'costas'].forEach(function (lado) {
-                var v = corpo[lado], vb = v.viewBox;
-                var svg = document.createElementNS(NS, 'svg');
-                svg.setAttribute('viewBox', (vb[0] - 10) + ' ' + (vb[1] - 10) + ' ' + (vb[2] + 20) + ' ' + (vb[3] + 20));
-                var grupos = {};
-                v.partes.forEach(function (p) {
-                    var alvo = svg;
-                    if (p.r) {
-                        alvo = grupos[p.r];
-                        if (!alvo) {
-                            alvo = grupos[p.r] = document.createElementNS(NS, 'g');
-                            alvo.setAttribute('class', classe(dados.regioes[p.r] || {}));
-                            svg.appendChild(alvo);
-                        }
-                    }
-                    p.d.forEach(function (d) {
-                        var path = document.createElementNS(NS, 'path');
-                        path.setAttribute('d', d);
-                        if (!p.r) path.setAttribute('class', 'mm-neutra');
-                        alvo.appendChild(path);
-                    });
-                });
-                caixa.appendChild(svg);
-            });
-
-            var regioes = Object.keys(dados.regioes).map(function (k) { return dados.regioes[k]; });
-            var naMeta = regioes.filter(function (r) { return r.faixa && Math.round(r.series) >= r.faixa[0]; })
-                .sort(function (a, b) { return b.series - a.series; });
-            var faltam = regioes.filter(function (r) { return r.faixa && r.planejado_ciclo > 0 && Math.round(r.series) < r.faixa[0]; })
-                .sort(function (a, b) { return (b.faixa[0] - b.series) - (a.faixa[0] - a.series); });
-            var linhas = naMeta.slice(0, faltam.length ? 1 : 3).map(function (r) {
-                return '<li>' + texto(r.nome) + ' <span class="ini-ok">✓ na meta</span></li>';
-            }).concat(faltam.slice(0, 3 - Math.min(naMeta.length, faltam.length ? 1 : 3)).map(function (r) {
-                var n = r.faixa[0] - Math.round(r.series);
-                return '<li>' + texto(r.nome) + ' <span class="ini-falta">faltam ' + n + ' série' + (n === 1 ? '' : 's') + '</span></li>';
-            }));
-            card.querySelector('.ini-mapa-linhas').innerHTML = linhas.length ? linhas.join('')
-                : '<li>Nenhuma série nesta semana ainda.</li>';
-            card.hidden = false;
-        })
-        .catch(function () { /* sem acesso ao mapa (plano) ou sem rede: o cartão fica escondido */ });
-})();
-</script>
 {% endblock %}

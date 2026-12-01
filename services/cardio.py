@@ -212,18 +212,21 @@ def resumo_cardio_semana(user_id, hoje=None, recentes=5):
                              RegistroTreino.data_registro < datetime.combine(fim, datetime.min.time()))
                  .all())
 
-    minutos_por_dia = [0.0] * 7
-    km_total = 0.0
-    for serie in da_semana:
-        dia = serie.registro_ref.data_registro.date()
-        minutos_por_dia[(dia - inicio).days] += serie.duracao_segundos / 60
-        km_total += float(serie.distancia_km or 0)
-    maximo = max(minutos_por_dia) or 1
-
     def _nome(serie):
         reg = serie.registro_ref
         ex = reg.exercicio or reg.exercicio_base
         return ex.nome if ex else 'Cardio'
+
+    minutos_por_dia = [0.0] * 7
+    # o que foi feito em cada dia (tocar na coluna mostra), na ordem do registro
+    sessoes_por_dia = [[] for _ in range(7)]
+    km_total = 0.0
+    for serie in sorted(da_semana, key=lambda s: (s.registro_ref.data_registro, s.id)):
+        dia = serie.registro_ref.data_registro.date()
+        minutos_por_dia[(dia - inicio).days] += serie.duracao_segundos / 60
+        sessoes_por_dia[(dia - inicio).days].append({'nome': _nome(serie), 'resumo': resumo_serie_cardio(serie)})
+        km_total += float(serie.distancia_km or 0)
+    maximo = max(minutos_por_dia) or 1
 
     return {
         'minutos': round(sum(minutos_por_dia)),
@@ -231,7 +234,8 @@ def resumo_cardio_semana(user_id, hoje=None, recentes=5):
         'sessoes': len(da_semana),
         'dias': [
             {'rotulo': DIAS_SEMANA_CURTOS[i], 'minutos': round(m),
-             'pct': round(m / maximo * 100), 'hoje': inicio + timedelta(days=i) == hoje}
+             'pct': round(m / maximo * 100), 'hoje': inicio + timedelta(days=i) == hoje,
+             'data': inicio + timedelta(days=i), 'sessoes': sessoes_por_dia[i]}
             for i, m in enumerate(minutos_por_dia)
         ],
         'recentes': [

@@ -77,10 +77,10 @@ class TestProgressoAtalhos:
             _sessao(u, v, ids['A'], ex, date.today() - timedelta(days=1))
             _com_trial('atalho_aluno')
         _login(client, 'atalho_aluno')
-        # versão simples (padrão): Resumo, Força, Mapa, Volume
+        # versão simples (padrão): Mapa, Músculos, Volume (+ Cardio se houver)
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
-        assert alvos == ['estResumo', 'recordesPessoais', 'mapaMuscular', 'evolucaoVolume']
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
         for alvo in alvos:
             assert f'id="{alvo}"' in html
         # com as análises avançadas ligadas: todas as seções
