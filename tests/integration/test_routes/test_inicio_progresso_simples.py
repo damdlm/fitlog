@@ -32,14 +32,30 @@ class TestEstatisticas:
                      'id="seletor1RM"', 'id="atividade"', 'estDetalhesSwitch', 'data-fl-pref-estatisticas',
                      'Mostrar análises avançadas', 'data-aba="forca"'):
             assert fora not in html, fora
-        for dentro in ('id="barraPeriodo"', 'id="mapaMuscular"', 'id="volumeMusculo"', 'id="evolucaoVolume"',
-                       'data-dias="custom">Personalizado', 'data-aba="fadiga"', 'est-card mb-3 mm-simples'):
+        for dentro in ('id="mapaMuscular"', 'id="volumeMusculo"', 'id="evolucaoVolume"',
+                       'data-aba="fadiga"', 'est-card mb-3 mm-simples'):
             assert dentro in html, dentro
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
         assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
         # Compartilhar (imagem do volume por músculo) mora no cartão dele
         card = html.split('id="volumeMusculo"', 1)[1].split('card-body', 1)[0]
         assert 'id="btnCompartilharEstatisticas"' in card
+
+    def test_filtros_de_periodo_so_no_volume_e_na_evolucao(self, client, app):
+        html = self._html(client, app, 'est_filtros')
+        # o filtro de período mora dentro do Volume por músculo (não no topo)
+        topo, resto = html.split('id="cardioSemana"' if 'id="cardioSemana"' in html else 'id="mapaMuscular"', 1)
+        assert 'id="barraPeriodo"' not in topo
+        volume = html.split('id="volumeMusculo"', 1)[1].split('id="evolucaoVolume"', 1)[0]
+        evolucao = html.split('id="filtroPeriodoEvolucao"', 1)[1].split('</div>', 1)[0]
+        global_ = volume.split('id="filtroPeriodoGlobal"', 1)[1].split('</div>', 1)[0]
+        for filtro in (global_, evolucao):
+            assert re.findall(r'data-dias="(\w+)">([^<]+)<', filtro) == [
+                ('7', '7 dias'), ('30', '30 dias'), ('90', '90 dias'), ('custom', 'Selecionar')]
+        assert 'id="periodoCustom"' in volume
+        # um filtro não mexe no outro
+        js = html.split('function aplicarPeriodo(novo) {', 1)[1].split('\n    }', 1)[0]
+        assert 'carregarMusculoStats' in js and 'carregarEvolucao' not in js and 'periodoEvolucao' not in js
 
     def test_rota_da_preferencia_nao_existe_mais(self, client, app):
         with app.app_context():

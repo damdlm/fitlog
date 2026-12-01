@@ -409,7 +409,7 @@
         }
     }
 
-    /* ===== Filtro de período (vale pra página inteira) ===== */
+    /* ===== Filtros de período (Volume por músculo e Evolução do volume, cada um o seu) ===== */
     .est-periodo-bar {
         margin-bottom: 14px;
     }
@@ -431,13 +431,13 @@
     .est-evolucao-periodo {
         margin-bottom: 10px;
     }
-    /* No celular as 5 opções cabem numa linha só. */
+    /* No celular as 4 opções cabem numa linha só. */
     @media (max-width: 575.98px) {
         .est-periodo-filtro { gap: 5px; }
         .est-periodo-filtro .est-pill { padding: 5px 10px; font-size: 0.76rem; }
         /* O card do gráfico é mais estreito que a página: um pouco mais justo. */
-        .est-evolucao-periodo .est-periodo-filtro { gap: 4px; }
-        .est-evolucao-periodo .est-periodo-filtro .est-pill { padding: 4px 8px; font-size: 0.72rem; }
+        .est-evolucao-periodo .est-periodo-filtro, #barraPeriodo .est-periodo-filtro { gap: 4px; }
+        .est-evolucao-periodo .est-periodo-filtro .est-pill, #barraPeriodo .est-periodo-filtro .est-pill { padding: 4px 8px; font-size: 0.72rem; }
 
         /* Período personalizado (filtro da página e do gráfico): data + "até"
            + data + Aplicar numa linha só. Os dois campos dividem o espaço que
@@ -693,23 +693,6 @@
 <button type="button" class="rt-tour-ajuda" id="btnTourEstatisticas" data-tour-pagina>Tutorial</button>
 {% endif %}
 
-<!-- Filtro de período: vale pra todas as seções abaixo -->
-<div class="est-periodo-bar" id="barraPeriodo">
-    <div class="est-periodo-filtro" id="filtroPeriodoGlobal">
-        <button type="button" class="est-pill" data-dias="7">7 dias</button>
-        <button type="button" class="est-pill active" data-dias="30">30 dias</button>
-        <button type="button" class="est-pill" data-dias="90">90 dias</button>
-        <button type="button" class="est-pill" data-dias="tudo">Tudo</button>
-        <button type="button" class="est-pill" data-dias="custom">Personalizado</button>
-    </div>
-    <div class="est-periodo-custom" id="periodoCustom" style="display: none;">
-        <input aria-label="Data inicial do período" type="date" class="form-control form-control-sm" id="periodoInicio">
-        <span class="text-muted" style="font-size: 0.82rem;">até</span>
-        <input aria-label="Data final do período" type="date" class="form-control form-control-sm" id="periodoFim">
-        <button type="button" class="btn btn-sm btn-primary" id="periodoAplicar">Aplicar</button>
-    </div>
-</div>
-
 <!-- P5: atalhos para as seções, na ordem em que aparecem -->
 <nav class="est-atalhos is-simples" aria-label="Ir para a seção">
     {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
@@ -844,6 +827,21 @@
         {% endif %}
     </div>
     <div class="card-body">
+        <!-- Período só do volume por músculo -->
+        <div class="est-periodo-bar" id="barraPeriodo">
+            <div class="est-periodo-filtro" id="filtroPeriodoGlobal">
+                <button type="button" class="est-pill" data-dias="7">7 dias</button>
+                <button type="button" class="est-pill active" data-dias="30">30 dias</button>
+                <button type="button" class="est-pill" data-dias="90">90 dias</button>
+                <button type="button" class="est-pill" data-dias="custom">Selecionar</button>
+            </div>
+            <div class="est-periodo-custom" id="periodoCustom" style="display: none;">
+                <input aria-label="Data inicial do período" type="date" class="form-control form-control-sm" id="periodoInicio">
+                <span class="text-muted" style="font-size: 0.82rem;">até</span>
+                <input aria-label="Data final do período" type="date" class="form-control form-control-sm" id="periodoFim">
+                <button type="button" class="btn btn-sm btn-primary" id="periodoAplicar">Aplicar</button>
+            </div>
+        </div>
         <div class="row g-3">
             <div class="col-lg-6">
                 <canvas id="calMuscleChart" height="240"></canvas>
@@ -875,14 +873,13 @@
         </div>
     </div>
     <div class="card-body" id="evolucaoCard">
-        <!-- Período só deste gráfico (segue o filtro da página até você mexer aqui) -->
+        <!-- Período só deste gráfico -->
         <div class="est-evolucao-periodo">
             <div class="est-periodo-filtro" id="filtroPeriodoEvolucao">
                 <button type="button" class="est-pill" data-dias="7">7 dias</button>
                 <button type="button" class="est-pill active" data-dias="30">30 dias</button>
                 <button type="button" class="est-pill" data-dias="90">90 dias</button>
-                <button type="button" class="est-pill" data-dias="tudo">Tudo</button>
-                <button type="button" class="est-pill" data-dias="custom">Personalizado</button>
+                <button type="button" class="est-pill" data-dias="custom">Selecionar</button>
             </div>
             <div class="est-periodo-custom" id="periodoEvolucaoCustom" style="display: none;">
                 <input aria-label="Data inicial da evolução" type="date" class="form-control form-control-sm" id="periodoEvolucaoInicio">
@@ -1004,16 +1001,15 @@
         return url + (url.indexOf('?') === -1 ? '?' : '&') + 'aluno_id=' + ALUNO_ALVO;
     }
 
-    // ===== Filtro de período (vale pra página inteira) =====
-    // Cada seção lê periodoAtual.query (dias=N | tudo=1 | inicio=..&fim=..) e
-    // manda pra sua API. reqPeriodo sobe a cada troca de período: respostas
-    // que chegam atrasadas (do período anterior) são descartadas.
+    // ===== Filtros de período =====
+    // periodoAtual: o do Volume por músculo; periodoEvolucao: o da Evolução
+    // do volume. Cada um tem 7, 30, 90 dias ou Selecionar (datas), e um não
+    // mexe no outro. query: dias=N | inicio=..&fim=... reqPeriodo sobe a cada
+    // troca: respostas atrasadas (do período anterior) são descartadas.
     let periodoAtual = {
         chave: '30', query: 'dias=30', frase: 'nos últimos 30 dias',
         parenteses: '(últimos 30 dias)', rotuloKpi: '30 dias'
     };
-    // O gráfico de evolução tem filtro próprio: começa igual ao da página,
-    // acompanha quando a página muda e pode ser trocado só nele.
     let periodoEvolucao = periodoAtual;
     let reqPeriodo = 0;
     let reqEvolucao = 0;
@@ -1021,9 +1017,6 @@
     function formatarDataBR(iso) { return iso.split('-').reverse().join('/'); }
 
     function periodoDoBotao(dias) {
-        if (dias === 'tudo') {
-            return { chave: 'tudo', query: 'tudo=1', frase: 'em todo o histórico', parenteses: '(todo o histórico)', rotuloKpi: 'total' };
-        }
         return { chave: String(dias), query: `dias=${dias}`, frase: `nos últimos ${dias} dias`, parenteses: `(últimos ${dias} dias)`, rotuloKpi: `${dias} dias` };
     }
 
@@ -1047,7 +1040,7 @@
         };
     }
 
-    // Ao abrir o "Personalizado", sugere o mês corrente inteiro. Só preenche
+    // Ao abrir o "Selecionar", sugere o mês corrente inteiro. Só preenche
     // se os campos estiverem vazios, pra não apagar datas que a pessoa já
     // escolheu ou aplicou antes.
     function sugerirMesCorrente(idInicio, idFim) {
@@ -1063,11 +1056,6 @@
         periodoAtual = novo;
         reqPeriodo++;
         carregarMusculoStats(periodoAtual.query);
-        carregarMapaMuscular();
-        periodoEvolucao = novo;
-        sincronizarFiltroEvolucao();
-        carregarEvolucao(treinoEvolucao, codigoTreinoEvolucao, null);
-        carregarDesempenho();
     }
 
     // Pr4: "Desempenho por Treino" (só na visão do professor) segue o
@@ -1077,7 +1065,8 @@
         const caixa = document.getElementById('estDesempenhoTreino');
         if (!caixa) return;
         const sel = document.getElementById('estFiltroVersaoSel');
-        let url = caixa.dataset.url + '?parcial=1&' + periodoAtual.query;
+        // últimos 30 dias (o filtro de período agora é só do Volume por músculo)
+        let url = caixa.dataset.url + '?parcial=1&dias=30';
         if (sel) url += '&versao=' + encodeURIComponent(sel.value);
         const minha = ++reqDesempenho;
         caixa.style.opacity = '0.55';
@@ -1094,19 +1083,6 @@
         if (e.target && e.target.id === 'estFiltroVersao') { e.preventDefault(); carregarDesempenho(); }
     });
 
-    // Marca no filtro do gráfico o botão do período que ele está usando
-    // (e preenche as datas quando o período é personalizado).
-    function sincronizarFiltroEvolucao() {
-        document.querySelectorAll('#filtroPeriodoEvolucao .est-pill').forEach(b => {
-            b.classList.toggle('active', b.dataset.dias === periodoEvolucao.chave);
-        });
-        const caixa = document.getElementById('periodoEvolucaoCustom');
-        caixa.style.display = periodoEvolucao.chave === 'custom' ? 'flex' : 'none';
-        if (periodoEvolucao.chave === 'custom') {
-            document.getElementById('periodoEvolucaoInicio').value = periodoEvolucao.inicio;
-            document.getElementById('periodoEvolucaoFim').value = periodoEvolucao.fim;
-        }
-    }
 
     // ===== Volume/Ranking por Músculo (com filtro de período) =====
     let calMuscleChart = null;

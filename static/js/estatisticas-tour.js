@@ -3,8 +3,8 @@
  * (templates/aluno/estatisticas.html). Usa o motor static/js/fl-tour-core.js
  * (Driver.js local) e o tema css/registrar-treino-tour.css.
  *
- * Passeio único ("pagina"): filtro de período, mapa muscular, volume por
- * músculo (e compartilhar) e evolução do volume. Seções sem dados ficam de fora
+ * Passeio único ("pagina"): mapa muscular, volume por músculo (com o
+ * período e o compartilhar) e evolução do volume. Seções sem dados ficam de fora
  * (o motor ignora passos cujo elemento não está visível).
  */
 (function () {
@@ -15,15 +15,6 @@
 
     function passos() {
         return [
-            {
-                element: '#barraPeriodo',
-                popover: {
-                    title: 'Escolha o período',
-                    description: 'Este filtro vale para as seções de baixo: 7 dias, 30 dias e outros intervalos, '
-                        + 'ou um período <b>personalizado</b> com data inicial e final.',
-                    side: 'bottom', align: 'center'
-                }
-            },
             {
                 element: '#mapaMuscular .card-header',
                 popover: {
@@ -37,7 +28,8 @@
                 element: '#volumeMusculo .card-header',
                 popover: {
                     title: 'Volume por músculo',
-                    description: 'Mostra como o seu volume se divide entre os grupos musculares, '
+                    description: 'Mostra como o seu volume se divide entre os grupos musculares no período escolhido '
+                        + '(7, 30 ou 90 dias, ou <b>Selecionar</b> as datas), '
                         + 'em gráfico e em ranking. Ajuda a ver o que está sendo pouco trabalhado. '
                         + 'O botão <b>Compartilhar</b> gera uma imagem com esse resumo.',
                     side: 'top', align: 'center'
@@ -55,7 +47,7 @@
                 element: '#filtroPeriodoEvolucao',
                 popover: {
                     title: 'Período do gráfico',
-                    description: 'Este gráfico tem o seu próprio período, separado do filtro do topo.',
+                    description: 'Este gráfico tem o seu próprio período: 7, 30 ou 90 dias, ou <b>Selecionar</b> as datas.',
                     side: 'bottom', align: 'start'
                 }
             },
@@ -78,7 +70,7 @@
 
     function init() {
         tour.ligarBotao('btnTourEstatisticas', 'pagina');
-        if (document.getElementById('barraPeriodo')) {
+        if (document.getElementById('mapaMuscular')) {
             // Espera o loader/transição e os gráficos carregarem.
             tour.iniciarAposAtraso('pagina', 1600);
         }
