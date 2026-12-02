@@ -2,26 +2,42 @@
  * fitlog-share.js
  * ---------------------------------------------------------------
  * Imagens de compartilhar (1080x1920, formato de story) nos temas Rock,
- * Tech e Claro. O servidor monta a arte em HTML/CSS
+ * Tech e Light. O servidor monta a arte em HTML/CSS
  * (routes/compartilhar_routes.py + services/arte_compartilhar.py, modelo
- * templates/compartilhar/arte.html) e o próprio navegador desenha o PNG:
- * a arte abre num quadro invisível (iframe, isolado do CSS do site) e a
- * SnapDOM (static/vendor/snapdom, carregada dentro do quadro) captura.
+ * templates/compartilhar/arte.html) e o próprio navegador desenha a imagem
+ * (JPEG): a arte abre num quadro invisível (iframe, isolado do CSS do site)
+ * e a SnapDOM (static/vendor/snapdom, carregada dentro do quadro) captura.
  * O modal mostra a prévia, o seletor de tema e baixar/compartilhar.
+ *
+ * Velocidade:
+ * - o modal abre na hora, com "carregando", e a prévia entra quando fica pronta;
+ * - depois do primeiro tema, os outros são gerados por trás (trocar é instantâneo);
+ * - com a página parada, baixa antes os arquivos da arte (script, fontes, logo e
+ *   fundo do tema salvo), listados em data-recursos/data-fundos da tag <script>
+ *   (templates/compartilhar/_script.html). Não baixa com "economia de dados".
  *
  * Usado por: templates/calendar/calendario.html
  * (FitLogShare.compartilharCalendario) e templates/aluno/estatisticas.html
  * (compartilharEstatisticas, compartilharEvolucao, compartilharMapa,
  * compartilharCardio). Cada função devolve uma Promise: resolve quando a
- * prévia abre e rejeita se a imagem não pôde ser gerada (a tela avisa).
+ * prévia abre e rejeita se a imagem não pôde ser gerada (o modal fecha e a
+ * tela avisa).
  */
 (function () {
     'use strict';
 
-    const TEMAS = [['rock', 'Rock'], ['tech', 'Tech'], ['claro', 'Claro']];
+    // a chave 'claro' continua igual (tema salvo no aparelho, arquivo do fundo, servidor)
+    const TEMAS = [['rock', 'Rock'], ['tech', 'Tech'], ['claro', 'Light']];
     const CHAVE_TEMA = 'fitlog:share:tema';
+    const FORMATO = { format: 'jpg', quality: 0.92, dpr: 1, scale: 1 };
+    const TIPO_ARQUIVO = 'image/jpeg';
+    // retângulo escuro 9:16 enquanto a primeira prévia não chega (data: -- a CSP libera)
+    const VAZIO = 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><rect width="1080" height="1920" fill="#222"/></svg>');
+    const SCRIPT = document.currentScript;
     let modalEl = null;
-    let atual = null; // { tipo, dados, nomeArquivo, tema, cache: { tema: { blob, url (data:) } } }
+    // { tipo, dados, nomeArquivo, tema, cache: { tema: { blob, url (data:) } }, pendentes: { tema: Promise } }
+    let atual = null;
 
     function temaSalvo() {
         try {
@@ -36,10 +52,26 @@
     }
 
     // iPhone/iPad (todo navegador lá é WebKit) e Safari: a primeira captura
-    // às vezes sai sem a fonte ou sem uma imagem -- captura duas vezes.
+    // às vezes sai sem a fonte ou sem uma imagem -- desenha uma vez antes.
     const WEBKIT = /iPad|iPhone|iPod/.test(navigator.userAgent)
         || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
         || (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Android/.test(navigator.userAgent));
+
+    // Baixa antes (cache do navegador) os arquivos que a arte usa.
+    function preCarregar() {
+        if (!SCRIPT || !window.fetch) return;
+        const conexao = navigator.connection || {};
+        if (conexao.saveData || /(^|-)2g$/.test(conexao.effectiveType || '')) return;
+        let fundos = {};
+        try { fundos = JSON.parse(SCRIPT.dataset.fundos || '{}'); } catch (e) { /* sem fundos */ }
+        const urls = (SCRIPT.dataset.recursos || '').split(' ').filter(Boolean);
+        if (fundos[temaSalvo()]) urls.push(fundos[temaSalvo()]);
+        urls.forEach(function (url) {
+            fetch(url, { credentials: 'same-origin', priority: 'low' }).catch(function () { /* tenta de novo no uso */ });
+        });
+    }
+    if (document.readyState === 'complete') setTimeout(preCarregar, 1500);
+    else window.addEventListener('load', function () { setTimeout(preCarregar, 1500); });
 
     function aguardarImagens(doc) {
         return Promise.all(Array.prototype.map.call(doc.images, function (img) {
@@ -48,7 +80,7 @@
         }));
     }
 
-    // Desenha o HTML da arte num quadro invisível e devolve o PNG (Blob).
+    // Desenha o HTML da arte num quadro invisível e devolve a imagem (Blob JPEG).
     function desenhar(html) {
         const quadro = document.createElement('iframe');
         quadro.setAttribute('aria-hidden', 'true');
@@ -71,9 +103,9 @@
             await aguardarImagens(doc);
             const arte = doc.querySelector('.arte');
             const opcoes = { dpr: 1, scale: 1, embedFonts: true };
-            if (WEBKIT) await (await win.snapdom(arte, opcoes)).toBlob({ format: 'png', dpr: 1, scale: 1 });
+            if (WEBKIT) await (await win.snapdom(arte, opcoes)).toCanvas({ dpr: 1, scale: 1 });
             const captura = await win.snapdom(arte, opcoes);
-            return captura.toBlob({ format: 'png', dpr: 1, scale: 1 });
+            return captura.toBlob(FORMATO);
         }).finally(function () {
             quadro.remove();
         });
@@ -97,6 +129,30 @@
                 leitor.readAsDataURL(blob);
             });
         });
+    }
+
+    // Imagem do tema para o pedido aberto: do cache, da geração em andamento ou nova.
+    function gerar(pedido, tema) {
+        if (pedido.cache[tema]) return Promise.resolve(pedido.cache[tema]);
+        if (!pedido.pendentes[tema]) {
+            pedido.pendentes[tema] = buscarImagem(pedido.tipo, pedido.dados, tema).then(function (imagem) {
+                pedido.cache[tema] = imagem;
+                return imagem;
+            }).finally(function () {
+                delete pedido.pendentes[tema];
+            });
+        }
+        return pedido.pendentes[tema];
+    }
+
+    // Depois do primeiro tema, gera os outros um por vez (para se o modal fechar).
+    function gerarRestantes(pedido) {
+        TEMAS.map(t => t[0]).filter(t => !pedido.cache[t]).reduce(function (fila, tema) {
+            return fila.then(function () {
+                if (pedido !== atual) return null;
+                return gerar(pedido, tema).catch(function () { /* tenta de novo ao tocar no tema */ });
+            });
+        }, Promise.resolve());
     }
 
     function liberar() {
@@ -154,10 +210,18 @@
         });
     }
 
+    // Sem imagem pronta: esconde baixar/compartilhar e mostra o carregando.
+    function aguardando(sim) {
+        modalEl.querySelector('#fitlogShareCarregando').hidden = !sim;
+        modalEl.querySelector('#fitlogShareBaixar').disabled = sim;
+        modalEl.querySelector('#fitlogShareNativo').disabled = sim;
+    }
+
     function exibir(tema) {
         const imagem = atual.cache[tema];
         atual.tema = tema;
         marcarTema(tema);
+        aguardando(false);
         modalEl.querySelector('#fitlogSharePreview').src = imagem.url;
 
         modalEl.querySelector('#fitlogShareBaixar').onclick = function () {
@@ -172,7 +236,7 @@
         // Web Share com arquivo (celular): o File fica pronto antes do toque,
         // senão o iOS recusa o share fora do gesto do usuário.
         const btnNativo = modalEl.querySelector('#fitlogShareNativo');
-        const arquivo = new File([imagem.blob], atual.nomeArquivo, { type: 'image/png' });
+        const arquivo = new File([imagem.blob], atual.nomeArquivo, { type: TIPO_ARQUIVO });
         if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
             btnNativo.style.display = 'inline-block';
             btnNativo.onclick = function () {
@@ -191,43 +255,55 @@
         salvarTema(tema);
         const erro = modalEl.querySelector('#fitlogShareErro');
         erro.hidden = true;
-        if (atual.cache[tema]) { exibir(tema); return; }
-        const carregando = modalEl.querySelector('#fitlogShareCarregando');
         const pedido = atual;
+        pedido.escolhido = tema;
+        if (pedido.cache[tema]) { exibir(tema); return; }
         marcarTema(tema);
-        carregando.hidden = false;
-        buscarImagem(pedido.tipo, pedido.dados, tema)
-            .then(function (imagem) {
-                if (pedido !== atual) return; // modal já fechou
-                atual.cache[tema] = imagem;
-                exibir(tema);
+        aguardando(true);
+        gerar(pedido, tema)
+            .then(function () {
+                // só mostra se ainda é o tema escolhido (o aluno pode ter tocado em outro)
+                if (pedido === atual && pedido.escolhido === tema) exibir(tema);
             })
             .catch(function () {
-                if (pedido !== atual) return;
+                if (pedido !== atual || pedido.escolhido !== tema) return;
                 erro.hidden = false;
-                marcarTema(atual.tema);
-            })
-            .finally(function () { carregando.hidden = true; });
+                if (pedido.cache[pedido.tema]) exibir(pedido.tema);
+                else aguardando(false);
+            });
     }
 
     function abrir(tipo, dados, nomeArquivo) {
         const tema = temaSalvo();
-        return buscarImagem(tipo, dados, tema).then(function (imagem) {
-            liberar();
-            atual = { tipo: tipo, dados: dados, nomeArquivo: nomeArquivo, tema: tema, cache: {} };
-            atual.cache[tema] = imagem;
-            const modal = garantirModal();
-            modal.querySelector('#fitlogShareErro').hidden = true;
-            exibir(tema);
-            if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(modal).show();
+        liberar();
+        const pedido = { tipo: tipo, dados: dados, nomeArquivo: nomeArquivo, tema: tema, escolhido: tema, cache: {}, pendentes: {} };
+        atual = pedido;
+        const modal = garantirModal();
+        modal.querySelector('#fitlogShareErro').hidden = true;
+        modal.querySelector('#fitlogSharePreview').src = VAZIO;
+        modal.querySelector('#fitlogShareNativo').style.display = 'none';
+        marcarTema(tema);
+        aguardando(true);
+        const instancia = window.bootstrap ? bootstrap.Modal.getOrCreateInstance(modal) : null;
+        if (instancia) instancia.show();
+        return gerar(pedido, tema).then(function () {
+            if (pedido !== atual) return; // fechou antes de ficar pronta
+            if (pedido.escolhido === tema) exibir(tema);
+            gerarRestantes(pedido);
+        }, function (falha) {
+            if (pedido === atual) {
+                liberar();
+                if (instancia) instancia.hide();
+            }
+            throw falha;
         });
     }
 
     window.FitLogShare = {
-        compartilharCalendario: d => abrir('calendario', d, 'meu-mes-fitlog.png'),
-        compartilharEstatisticas: d => abrir('estatisticas', d, 'volume-por-musculo-fitlog.png'),
-        compartilharEvolucao: d => abrir('evolucao', d, 'evolucao-do-volume-fitlog.png'),
-        compartilharMapa: d => abrir('mapa', d, 'mapa-muscular-fitlog.png'),
-        compartilharCardio: d => abrir('cardio', d, 'cardio-da-semana-fitlog.png')
+        compartilharCalendario: d => abrir('calendario', d, 'meu-mes-fitlog.jpg'),
+        compartilharEstatisticas: d => abrir('estatisticas', d, 'volume-por-musculo-fitlog.jpg'),
+        compartilharEvolucao: d => abrir('evolucao', d, 'evolucao-do-volume-fitlog.jpg'),
+        compartilharMapa: d => abrir('mapa', d, 'mapa-muscular-fitlog.jpg'),
+        compartilharCardio: d => abrir('cardio', d, 'cardio-da-semana-fitlog.jpg')
     };
 })();

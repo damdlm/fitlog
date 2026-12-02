@@ -5,7 +5,6 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy import func, or_
 from .base_service import BaseService   # ← importação direta
-from services.cardio import MODO_CARGA, MODOS_REGISTRO
 import logging
 
 logger = logging.getLogger(__name__)
@@ -65,7 +64,6 @@ class ExercicioService(BaseService):
                     ex.musculo_nome = ex.musculo_ref.nome_exibicao if ex.musculo_ref else 'N/A'
                     ex.musculo = ex.musculo_nome
                     ex.observacao_treino = None
-                    ex.meta_treino = (None, None, None)  # avulso: fora da ficha, sem meta
                     ex.descricao_completa = (ex.descricao or '').strip()
                     ex.musculos_secundarios_lista = []
                     ex.avulso = True
@@ -79,9 +77,8 @@ class ExercicioService(BaseService):
                 for ex in ex_base:
                     ex.tipo = 'base'
                     ex.prefixo = 'b_'
-                    ex.musculo = ex.musculo_principal or 'N/A'
+                    ex.musculo = ex.grupo_muscular or 'N/A'
                     ex.observacao_treino = None
-                    ex.meta_treino = (None, None, None)  # avulso: fora da ficha, sem meta
                     ex.descricao_completa = (ex.instrucao_pt or '').strip()
                     ex.musculos_secundarios_lista = ex.musculos_secundarios or []
                     ex.avulso = True
@@ -114,8 +111,8 @@ class ExercicioService(BaseService):
                     exercicio_base.tipo = 'base'
                     exercicio_base.prefixo = 'b_'
                     exercicio_base.is_custom = False
-                    # músculo principal = alvo do catálogo (ver ExercicioSistema.musculo_principal)
-                    exercicio_base.musculo = exercicio_base.musculo_principal or 'Não especificado'
+                    # grupo_muscular já vem pronto como texto em exercicios_sistema
+                    exercicio_base.musculo = exercicio_base.grupo_muscular or 'Não especificado'
                     db.session.expunge(exercicio_base)
                     return exercicio_base
 
@@ -195,8 +192,8 @@ class ExercicioService(BaseService):
                     ex.tipo = 'base'
                     ex.prefixo = 'b_'
                     ex.is_custom = False
-                    # musculo_nome já é property (= musculo_principal); só setamos "musculo"
-                    ex.musculo = ex.musculo_principal or 'Não especificado'
+                    # musculo_nome já é property (= grupo_muscular); só setamos "musculo"
+                    ex.musculo = ex.grupo_muscular or 'Não especificado'
                     set_committed_value(ex, 'registros', registros_base_map.get(ex.id, []))
                     db.session.expunge(ex)
 
@@ -316,7 +313,7 @@ class ExercicioService(BaseService):
                         ex.is_custom = False
                         ex.treino_id = base_map.get(ex.id, "")
                         ex.treino_ref = treinos_by_id.get(ex.treino_id)
-                        ex.musculo = ex.musculo_principal or 'Não especificado'
+                        ex.musculo = ex.grupo_muscular or 'Não especificado'
                         db.session.expunge(ex)
                         exercicios.append(ex)
 
@@ -377,7 +374,7 @@ class ExercicioService(BaseService):
     # =============================================
     
     @staticmethod
-    def criar_exercicio_customizado(user_id, nome, musculo_nome, descricao='', modo_registro=None):
+    def criar_exercicio_customizado(user_id, nome, musculo_nome, descricao=''):
         """
         Cria um novo exercício customizado para o usuário.
 
@@ -404,8 +401,7 @@ class ExercicioService(BaseService):
                 usuario_id=user_id,
                 nome=nome,
                 descricao=descricao,
-                musculo_id=musculo.id,
-                modo_registro=modo_registro if modo_registro in MODOS_REGISTRO else MODO_CARGA,
+                musculo_id=musculo.id
             )
             db.session.add(exercicio)
             db.session.flush()
@@ -454,7 +450,6 @@ class ExercicioService(BaseService):
                 usuario_id=aluno.id,
                 nome=exercicio_professor.nome,
                 descricao=exercicio_professor.descricao,
-                modo_registro=exercicio_professor.modo_registro or MODO_CARGA,
                 musculo_id=musculo.id,
                 copiado_de_professor_id=professor_id,
                 copiado_de_exercicio_id=exercicio_professor.id
@@ -501,7 +496,6 @@ class ExercicioService(BaseService):
                 continue
             copia.nome = exercicio_professor.nome
             copia.descricao = exercicio_professor.descricao
-            copia.modo_registro = exercicio_professor.modo_registro or MODO_CARGA
             copia.musculo_id = exercicio_professor.musculo_id
 
     @staticmethod
@@ -536,8 +530,6 @@ class ExercicioService(BaseService):
                 exercicio.descricao = kwargs['descricao']
             if 'musculo_id' in kwargs:
                 exercicio.musculo_id = kwargs['musculo_id']
-            if kwargs.get('modo_registro') in MODOS_REGISTRO:
-                exercicio.modo_registro = kwargs['modo_registro']
 
             ExercicioService._propagar_edicao_para_alunos(exercicio)
 
@@ -678,26 +670,13 @@ class ExercicioService(BaseService):
 
             series_ordenadas = sorted(ultimo_registro.series, key=lambda s: (s.ordem or 0))
 
-            return [ExercicioService._serie_para_dict(s) for s in series_ordenadas]
+            return [
+                {'carga': float(s.carga), 'repeticoes': s.repeticoes}
+                for s in series_ordenadas
+            ]
         except Exception:
             logger.exception("Erro ao buscar última sessão de séries")
             return []
-
-    @staticmethod
-    def _serie_para_dict(s):
-        """Série do histórico para a tela de registro. Cardio
-        (services/cardio.py) tem carga/repetições vazias e tempo/distância/
-        intensidade -- float(None) aqui derrubava o histórico de TODOS os
-        exercícios da tela (a exceção era engolida e voltava {})."""
-        if s.duracao_segundos is None:
-            return {'carga': float(s.carga) if s.carga is not None else None, 'repeticoes': s.repeticoes}
-        return {
-            'carga': None,
-            'repeticoes': None,
-            'duracao_segundos': s.duracao_segundos,
-            'distancia_km': float(s.distancia_km) if s.distancia_km is not None else None,
-            'intensidade': s.intensidade,
-        }
 
     @staticmethod
     def get_ultima_sessao_series_em_lote(exercicios, versao_id, user_id=None):
@@ -773,71 +752,13 @@ class ExercicioService(BaseService):
                 )
                 if series_do_registro:
                     resultado[f"{ex.prefixo}{ex.id}"] = [
-                        ExercicioService._serie_para_dict(s) for s in series_do_registro
+                        {'carga': float(s.carga), 'repeticoes': s.repeticoes}
+                        for s in series_do_registro
                     ]
 
             return resultado
         except Exception:
             logger.exception("Erro ao buscar última sessão de séries em lote")
-            return {}
-
-    @staticmethod
-    def get_recordes_em_lote(exercicios, user_id=None):
-        """Maior carga e maior número de repetições já registrados pelo
-        usuário em cada exercício, em TODAS as fichas (não só a ativa, ao
-        contrário da "última vez"). Usado pelo aviso de valor digitado
-        errado na tela de registrar treino (static/js/modules/
-        valor-suspeito.js): um número muito fora do recorde vira a
-        referência do próximo treino e um recorde falso no ranking.
-
-        Séries de cardio (duracao_segundos preenchido) ficam de fora.
-        Uma consulta agregada só, para todos os exercícios.
-
-        Retorna {f"{prefixo}{id}": {'carga': float|None, 'reps': int|None}};
-        exercício nunca registrado não aparece.
-        """
-        try:
-            from models import HistoricoTreino
-
-            if user_id is None:
-                user_id = BaseService.get_current_user_id()
-            if not user_id:
-                return {}
-            usuario_ids = [ex.id for ex in exercicios if ex.tipo == 'usuario']
-            base_ids = [ex.id for ex in exercicios if ex.tipo == 'base']
-            if not usuario_ids and not base_ids:
-                return {}
-
-            condicoes = []
-            if usuario_ids:
-                condicoes.append(RegistroTreino.exercicio_usuario_id.in_(usuario_ids))
-            if base_ids:
-                condicoes.append(RegistroTreino.exercicio_base_id.in_(base_ids))
-            linhas = (
-                db.session.query(
-                    RegistroTreino.exercicio_usuario_id,
-                    RegistroTreino.exercicio_base_id,
-                    func.max(HistoricoTreino.carga),
-                    func.max(HistoricoTreino.repeticoes),
-                )
-                .join(HistoricoTreino, HistoricoTreino.registro_id == RegistroTreino.id)
-                .filter(RegistroTreino.user_id == user_id)
-                .filter(or_(*condicoes))
-                .filter(HistoricoTreino.duracao_segundos.is_(None))
-                .group_by(RegistroTreino.exercicio_usuario_id, RegistroTreino.exercicio_base_id)
-                .all()
-            )
-            resultado = {}
-            for usuario_id, base_id, carga, reps in linhas:
-                chave = f"u_{usuario_id}" if usuario_id is not None else f"b_{base_id}"
-                atual = resultado.setdefault(chave, {'carga': None, 'reps': None})
-                if carga is not None:
-                    atual['carga'] = max(float(carga), atual['carga'] or 0.0)
-                if reps is not None:
-                    atual['reps'] = max(int(reps), atual['reps'] or 0)
-            return resultado
-        except Exception:
-            logger.exception("Erro ao buscar recordes em lote")
             return {}
     
     # =============================================
@@ -946,11 +867,9 @@ class ExercicioService(BaseService):
             
             for r in registros:
                 for s in r.series:
-                    if s.carga is None:  # cardio (services/cardio.py): sem carga/repetições
-                        continue
                     total_series += 1
                     soma_cargas += float(s.carga)
-                    soma_repeticoes += s.repeticoes or 0
+                    soma_repeticoes += s.repeticoes
                     
                     if float(s.carga) > maior_carga:
                         maior_carga = float(s.carga)

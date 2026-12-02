@@ -3098,7 +3098,7 @@
     atualizarGrafico('todos');
 </script>
 {% endif %}
-<script src="{{ static_v('js/fitlog-share.js') }}"></script>
+{% include 'compartilhar/_script.html' %}
 <script src="{{ static_v('vendor/driverjs/driver.js.iife.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
 {# data-contexto: o professor vê o calendário de um aluno (sem editar). #}

@@ -1,0 +1,7 @@
+{#- Script das imagens de compartilhar (static/js/fitlog-share.js), usado em
+    aluno/estatisticas.html e calendar/calendario.html. data-recursos e
+    data-fundos: arquivos que a arte usa, baixados antes com a página parada
+    (mesmas URLs versionadas que services/arte_compartilhar.py coloca na arte). -#}
+<script src="{{ static_v('js/fitlog-share.js') }}"
+        data-recursos="{{ static_v('vendor/snapdom/snapdom.js') }} {{ static_v('vendor/inter/inter-latin-wght-normal.woff2') }} {{ static_v('vendor/dejavu-mono/DejaVuSansMono-latin.woff2') }} {{ static_v('img/compartilhar/logo.webp') }}"
+        data-fundos='{"rock": "{{ static_v('img/compartilhar/fundo-rock.webp') }}", "tech": "{{ static_v('img/compartilhar/fundo-tech.webp') }}", "claro": "{{ static_v('img/compartilhar/fundo-claro.webp') }}"}'></script>

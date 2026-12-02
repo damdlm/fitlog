@@ -7,7 +7,6 @@ from sqlalchemy.orm.attributes import set_committed_value
 from .base_service import BaseService
 from .exercicio_service import ExercicioService
 from utils.date_utils import converter_periodo_para_data
-from utils.format_utils import data_atual
 import logging
 from datetime import datetime, timezone
 
@@ -212,23 +211,20 @@ class VersaoService(BaseService):
             base_ids = []
             ordem_map = {}
             observacao_map = {}
-            meta_map = {}  # T4: (series, reps_min, reps_max) da ficha
             
             for idx, ve in enumerate(ve_list):
                 if ve.exercicio_usuario_id is not None:
                     usuario_ids.append(ve.exercicio_usuario_id)
                     ordem_map[('usuario', ve.exercicio_usuario_id)] = idx
                     observacao_map[('usuario', ve.exercicio_usuario_id)] = ve.observacao
-                    meta_map[('usuario', ve.exercicio_usuario_id)] = (ve.meta_series, ve.meta_reps_min, ve.meta_reps_max)
                 elif ve.exercicio_base_id is not None:
                     base_ids.append(ve.exercicio_base_id)
                     ordem_map[('base', ve.exercicio_base_id)] = idx
                     observacao_map[('base', ve.exercicio_base_id)] = ve.observacao
-                    meta_map[('base', ve.exercicio_base_id)] = (ve.meta_series, ve.meta_reps_min, ve.meta_reps_max)
             
             exercicios = []
 
-            # "musculo_nome" é property real (baseada em musculo_principal) — atribuir aqui
+            # "musculo_nome" é property real (baseada em grupo_muscular) — atribuir aqui
             # dentro de uma leitura marca o objeto como sujo e o autoflush da
             # próxima query tenta gravar isso no catálogo global, disputando
             # locks com outras requisições (ver correção equivalente em
@@ -260,7 +256,6 @@ class VersaoService(BaseService):
                         ex.musculo_nome = ex.musculo_ref.nome_exibicao if ex.musculo_ref else 'N/A'
                         ex.musculo = ex.musculo_nome
                         ex.observacao_treino = observacao_map.get(('usuario', ex.id))
-                        ex.meta_treino = meta_map.get(('usuario', ex.id), (None, None, None))
                         # Normalizado com ex_base abaixo para o tooltip da tela de
                         # registrar treino: descricao_completa junta o texto livre
                         # cadastrado; exercícios de usuário não têm músculos
@@ -291,10 +286,9 @@ class VersaoService(BaseService):
                     for ex in ex_base:
                         ex.tipo = 'base'
                         ex.prefixo = 'b_'
-                        # musculo_nome já é property (= musculo_principal)
-                        ex.musculo = ex.musculo_principal or 'N/A'
+                        # musculo_nome já é property (= grupo_muscular)
+                        ex.musculo = ex.grupo_muscular or 'N/A'
                         ex.observacao_treino = observacao_map.get(('base', ex.id))
-                        ex.meta_treino = meta_map.get(('base', ex.id), (None, None, None))
                         # instrucao_pt é o texto livre de descrição do exercício
                         # (equivalente ao "descricao" de ExercicioUsuario);
                         # musculos_secundarios já vem como lista no JSON.
@@ -414,7 +408,7 @@ class VersaoService(BaseService):
                     for ex in ex_base:
                         ex.tipo = 'base'
                         ex.prefixo = 'b_'
-                        ex.musculo = ex.musculo_principal or 'N/A'
+                        ex.musculo = ex.grupo_muscular or 'N/A'
                         set_committed_value(ex, 'registros', registros_base_map.get(ex.id, []))
                         db.session.expunge(ex)
                         t_id = treino_id_por_ve.get(('base', ex.id))
@@ -432,8 +426,7 @@ class VersaoService(BaseService):
 
     @staticmethod
     @staticmethod
-    def adicionar_exercicios_a_treino_versao(treino_versao_id, usuarios_ids, bases_ids, observacoes=None, ordem_chaves=None,
-                                             metas=None):
+    def adicionar_exercicios_a_treino_versao(treino_versao_id, usuarios_ids, bases_ids, observacoes=None, ordem_chaves=None):
         """
         Substitui todos os exercícios de um treino na versão.
 
@@ -451,7 +444,6 @@ class VersaoService(BaseService):
         usuarios_ids = usuarios_ids or []
         bases_ids = bases_ids or []
         observacoes = observacoes or {}
-        metas = metas or {}  # T4: {chave: (series, reps_min, reps_max)} já validado (parse_meta_form)
         
       #  if not usuarios_ids and not bases_ids:
       #      raise ValueError("Pelo menos um exercício é obrigatório")
@@ -465,21 +457,6 @@ class VersaoService(BaseService):
             # sorted é estável: quem não está em ordem_chaves fica no fim
             itens.sort(key=lambda it: posicao.get(f"{it[0]}_{it[1]}", len(posicao)))
 
-        if metas:
-            # Cardio registra tempo e distância: meta de séries × reps não vale.
-            from models import ExercicioSistema, ExercicioUsuario
-            com_meta = {}
-            for chave in metas:
-                t, _, i = chave.partition('_')
-                if i.isdigit():
-                    com_meta.setdefault(t, []).append(int(i))
-            cardio = set()
-            for t, modelo in (('b', ExercicioSistema), ('u', ExercicioUsuario)):
-                if com_meta.get(t):
-                    cardio |= {f"{t}_{i}" for (i,) in db.session.query(modelo.id).filter(
-                        modelo.id.in_(com_meta[t]), modelo.modo_registro == 'tempo')}
-            metas = {k: v for k, v in metas.items() if k not in cardio}
-
         for ordem, (tipo, ex_id) in enumerate(itens):
             obs = (observacoes.get(f"{tipo}_{ex_id}") or '').strip()[:60] or None
             ve = VersaoExercicio()
@@ -488,7 +465,6 @@ class VersaoService(BaseService):
             ve.exercicio_base_id = ex_id if tipo == 'b' else None
             ve.ordem = ordem
             ve.observacao = obs
-            ve.meta_series, ve.meta_reps_min, ve.meta_reps_max = metas.get(f"{tipo}_{ex_id}", (None, None, None))
             db.session.add(ve)
         
         db.session.flush()
@@ -642,7 +618,7 @@ class VersaoService(BaseService):
 
         descricao = (descricao or '').strip()
         if not descricao:
-            raise ValueError("Descrição da ficha é obrigatória.")
+            raise ValueError("Descrição da versão é obrigatória.")
         if len(descricao) > 200:
             raise ValueError("Descrição deve ter no máximo 200 caracteres.")
 
@@ -651,12 +627,12 @@ class VersaoService(BaseService):
         versao_atual = VersaoService.get_ativa(user_id=user_id)
         if versao_atual:
             raise ValueError(
-                f"Já existe uma ficha ativa (v{versao_atual.numero_versao} - "
+                f"Já existe uma versão ativa (v{versao_atual.numero_versao} - "
                 f"{versao_atual.descricao}). Finalize-a antes de criar outra."
             )
 
         try:
-            data_inicio = data_atual()
+            data_inicio = datetime.now(timezone.utc).date()
             ultima_versao = db.session.query(func.max(VersaoGlobal.numero_versao)) \
                 .filter_by(user_id=user_id).scalar() or 0
             nova_versao = VersaoGlobal(
@@ -675,129 +651,7 @@ class VersaoService(BaseService):
         except Exception:
             db.session.rollback()
             logger.exception(f"Erro ao criar versão livre para usuário {user_id}")
-            raise ValueError("Não foi possível criar a ficha.")
-
-    # ------------------------------------------------------------------
-    # Fichas prontas (lote 6c, E2) -- modelos em data/fichas_prontas.py
-    # ------------------------------------------------------------------
-    @staticmethod
-    def _catalogo_dos_modelos(com_nome=False):
-        """id_original -> id (ou (id, nome)) dos exercícios usados pelos
-        modelos, numa consulta só. Cardio fica de fora (os modelos não
-        usam, mas o catálogo pode mudar)."""
-        from models import ExercicioSistema
-        from data.fichas_prontas import FICHAS_PRONTAS
-        ids = {e[0] for f in FICHAS_PRONTAS for t in f['treinos'] for e in t['exercicios']}
-        linhas = db.session.query(
-            ExercicioSistema.id_original, ExercicioSistema.id, ExercicioSistema.nome
-        ).filter(
-            ExercicioSistema.id_original.in_(ids),
-            ExercicioSistema.modo_registro != 'tempo',
-        ).all()
-        return {o: ((i, n) if com_nome else i) for o, i, n in linhas}
-
-    @staticmethod
-    def fichas_prontas_para_tela():
-        """Modelos com o nome de cada exercício e a meta formatada, para a
-        prévia ("Ver exercícios"). Exercício fora do catálogo não aparece;
-        modelo sem nenhum exercício válido também não."""
-        from data.fichas_prontas import FICHAS_PRONTAS
-        from utils.meta_treino import formatar_meta
-        catalogo = VersaoService._catalogo_dos_modelos(com_nome=True)
-        fichas = []
-        for modelo in FICHAS_PRONTAS:
-            treinos = []
-            for treino in modelo['treinos']:
-                exercicios = [
-                    {'nome': catalogo[o][1], 'meta': formatar_meta(s, rmin, rmax)}
-                    for o, s, rmin, rmax in treino['exercicios'] if o in catalogo
-                ]
-                if exercicios:
-                    treinos.append({
-                        'codigo': VersaoService._CODIGOS_AUTO[len(treinos)],
-                        'nome': treino['nome'],
-                        'exercicios': exercicios,
-                    })
-            if treinos:
-                fichas.append({
-                    'slug': modelo['slug'], 'nome': modelo['nome'],
-                    'detalhe': modelo['detalhe'], 'resumo': modelo['resumo'],
-                    'treinos': treinos,
-                })
-        return fichas
-
-    @staticmethod
-    def criar_de_modelo(slug, user_id):
-        """Cria a ficha ativa do usuário a partir de um modelo pronto:
-        ficha, treinos (A, B, C...), exercícios e metas, tudo numa
-        transação só (ou nada fica criado). Mesmas regras de create_livre:
-        início hoje (Brasília) e só sem ficha ativa. Devolve a ficha."""
-        from data.fichas_prontas import FICHAS_POR_SLUG
-        from utils.meta_treino import normalizar_meta
-
-        if not user_id:
-            raise ValueError("Usuário não autenticado.")
-        modelo = FICHAS_POR_SLUG.get(slug or '')
-        if not modelo:
-            raise ValueError("Ficha pronta não encontrada.")
-
-        versao_atual = VersaoService.get_ativa(user_id=user_id)
-        if versao_atual:
-            raise ValueError(
-                f"Já existe uma ficha ativa (v{versao_atual.numero_versao} - "
-                f"{versao_atual.descricao}). Finalize-a antes de criar outra."
-            )
-
-        catalogo = VersaoService._catalogo_dos_modelos()
-        treinos = []
-        for treino in modelo['treinos']:
-            itens = [(catalogo[o], s, rmin, rmax) for o, s, rmin, rmax in treino['exercicios'] if o in catalogo]
-            if itens:
-                treinos.append((treino['nome'], itens[:VersaoService.MAX_EXERCICIOS_POR_TREINO]))
-        if not treinos:
-            raise ValueError("Não foi possível montar esta ficha agora. Tente montar do zero.")
-
-        try:
-            ultima_versao = db.session.query(func.max(VersaoGlobal.numero_versao)) \
-                .filter_by(user_id=user_id).scalar() or 0
-            versao = VersaoGlobal(
-                numero_versao=ultima_versao + 1,
-                descricao=modelo['nome'],
-                divisao='LIVRE',
-                data_inicio=data_atual(),
-                data_fim=None,
-                user_id=user_id,
-            )
-            db.session.add(versao)
-            db.session.flush()
-            for ordem, (nome_treino, itens) in enumerate(treinos[:VersaoService.MAX_TREINOS_POR_VERSAO]):
-                tv = TreinoVersao(
-                    versao_id=versao.id,
-                    codigo=VersaoService._CODIGOS_AUTO[ordem],
-                    nome_treino=nome_treino,
-                    descricao_treino='',
-                    ordem=ordem,
-                )
-                db.session.add(tv)
-                db.session.flush()
-                for pos, (ex_id, s, rmin, rmax) in enumerate(itens):
-                    meta_s, meta_min, meta_max = normalizar_meta(s, rmin, rmax)
-                    db.session.add(VersaoExercicio(
-                        treino_versao_id=tv.id, exercicio_base_id=ex_id, ordem=pos,
-                        meta_series=meta_s, meta_reps_min=meta_min, meta_reps_max=meta_max,
-                    ))
-            db.session.commit()
-            logger.info(f"Ficha pronta '{slug}' criada (v{versao.numero_versao}) para usuário {user_id}")
-            return versao
-        except Exception:
-            db.session.rollback()
-            # Dois toques quase juntos (workers diferentes): o banco aceita só
-            # um (numero_versao único por usuário). Quem perdeu vê a ficha
-            # criada pelo outro envio, então avisa isso em vez de "erro".
-            if VersaoService.get_ativa(user_id=user_id):
-                raise ValueError("A ficha já foi criada.")
-            logger.exception(f"Erro ao criar ficha pronta '{slug}' para usuário {user_id}")
-            raise ValueError("Não foi possível criar a ficha.")
+            raise ValueError("Não foi possível criar a versão.")
 
     @staticmethod
     def _get_versao_editavel(versao_id, user_id, permitir_finalizada=False):
@@ -813,9 +667,9 @@ class VersaoService(BaseService):
         independente deste parâmetro."""
         versao = VersaoGlobal.query.filter_by(id=versao_id, user_id=user_id).first()
         if not versao:
-            raise ValueError("Ficha não encontrada.")
+            raise ValueError("Versão não encontrada.")
         if versao.data_fim is not None and not permitir_finalizada:
-            raise ValueError("Esta ficha já foi finalizada e não pode mais ser alterada.")
+            raise ValueError("Esta versão já foi finalizada e não pode mais ser alterada.")
         return versao
 
     @staticmethod
@@ -831,7 +685,7 @@ class VersaoService(BaseService):
 
         nova_descricao = (nova_descricao or '').strip()
         if not nova_descricao:
-            raise ValueError("Descrição da ficha é obrigatória.")
+            raise ValueError("Descrição da versão é obrigatória.")
         if len(nova_descricao) > 200:
             raise ValueError("Descrição deve ter no máximo 200 caracteres.")
 
@@ -847,7 +701,7 @@ class VersaoService(BaseService):
 
     @staticmethod
     def adicionar_treino_livre(versao_id, nome_treino, descricao_treino, user_id=None,
-                                permitir_finalizada=False, exercicios_raw=None, observacoes=None, metas=None):
+                                permitir_finalizada=False, exercicios_raw=None, observacoes=None):
         """
         Adiciona um novo treino à versão "livre", sem pedir letra/código
         do usuário: o código (A, B, C...) é escolhido automaticamente pelo
@@ -881,7 +735,7 @@ class VersaoService(BaseService):
         treinos_atuais = TreinoVersao.query.filter_by(versao_id=versao_id).count()
         if treinos_atuais >= VersaoService.MAX_TREINOS_POR_VERSAO:
             raise ValueError(
-                f"Limite de {VersaoService.MAX_TREINOS_POR_VERSAO} treinos por ficha atingido."
+                f"Limite de {VersaoService.MAX_TREINOS_POR_VERSAO} treinos por versão atingido."
             )
 
         codigos_em_uso = {
@@ -920,7 +774,7 @@ class VersaoService(BaseService):
                 db.session.flush()  # garante treino_versao.id antes de associar exercícios
                 VersaoService.adicionar_exercicios_a_treino_versao(
                     treino_versao.id, usuarios_ids_validos, bases_ids_validos, observacoes=observacoes,
-                    ordem_chaves=VersaoService.chaves_na_ordem_enviada(exercicios_raw), metas=metas,
+                    ordem_chaves=VersaoService.chaves_na_ordem_enviada(exercicios_raw),
                 )
             db.session.commit()
             logger.info(
@@ -948,12 +802,12 @@ class VersaoService(BaseService):
             id=treino_versao_id, versao_id=versao_id
         ).first()
         if not treino_versao:
-            raise ValueError("Treino não encontrado nesta ficha.")
+            raise ValueError("Treino não encontrado nesta versão.")
         return versao, treino_versao
 
     @staticmethod
     def salvar_treino_livre(versao_id, treino_versao_id, nome_treino, descricao_treino,
-                             exercicios_raw, user_id=None, observacoes=None, permitir_finalizada=False, metas=None):
+                             exercicios_raw, user_id=None, observacoes=None, permitir_finalizada=False):
         """Atualiza nome/descrição de um treino da versão e substitui a
         lista de exercícios associados (mesma semântica de
         adicionar_exercicios_a_treino_versao: a lista enviada substitui a
@@ -997,7 +851,7 @@ class VersaoService(BaseService):
             treino_versao.descricao_treino = descricao_treino
             VersaoService.adicionar_exercicios_a_treino_versao(
                 treino_versao.id, usuarios_ids_validos, bases_ids_validos, observacoes=observacoes,
-                ordem_chaves=VersaoService.chaves_na_ordem_enviada(exercicios_raw), metas=metas,
+                ordem_chaves=VersaoService.chaves_na_ordem_enviada(exercicios_raw),
             )
             db.session.commit()
             logger.info(f"Treino {treino_versao.id} (versão {versao_id}) salvo via cadastro livre")
@@ -1067,7 +921,7 @@ class VersaoService(BaseService):
 
         treinos = TreinoVersao.query.filter_by(versao_id=versao_id).all()
         if not treinos:
-            raise ValueError("Adicione pelo menos um treino antes de finalizar a ficha.")
+            raise ValueError("Adicione pelo menos um treino antes de finalizar a versão.")
 
         treinos_sem_exercicio = [
             t.codigo for t in treinos if not t.exercicios
@@ -1079,14 +933,14 @@ class VersaoService(BaseService):
             )
 
         try:
-            versao.data_fim = data_atual()
+            versao.data_fim = datetime.now(timezone.utc).date()
             db.session.commit()
             logger.info(f"Versão {versao_id} finalizada (cadastro livre) pelo usuário {user_id}")
             return versao
         except Exception:
             db.session.rollback()
             logger.exception(f"Erro ao finalizar versão {versao_id}")
-            raise ValueError("Não foi possível finalizar a ficha.")
+            raise ValueError("Não foi possível finalizar a versão.")
 
     @staticmethod
     def clonar_versao(versao_id, user_id=None):
@@ -1105,17 +959,17 @@ class VersaoService(BaseService):
 
         origem = VersaoGlobal.query.filter_by(id=versao_id, user_id=user_id).first()
         if not origem:
-            raise ValueError("Ficha não encontrada.")
+            raise ValueError("Versão não encontrada.")
 
         versao_atual = VersaoService.get_ativa(user_id=user_id)
         if versao_atual:
             raise ValueError(
-                f"Já existe uma ficha ativa (v{versao_atual.numero_versao} - "
+                f"Já existe uma versão ativa (v{versao_atual.numero_versao} - "
                 f"{versao_atual.descricao}). Finalize-a antes de clonar outra."
             )
 
         try:
-            data_inicio = data_atual()
+            data_inicio = datetime.now(timezone.utc).date()
             ultima_versao = db.session.query(func.max(VersaoGlobal.numero_versao)) \
                 .filter_by(user_id=user_id).scalar() or 0
 
@@ -1157,9 +1011,6 @@ class VersaoService(BaseService):
                         exercicio_base_id=ve.exercicio_base_id,
                         ordem=ve.ordem,
                         observacao=ve.observacao,
-                        meta_series=ve.meta_series,
-                        meta_reps_min=ve.meta_reps_min,
-                        meta_reps_max=ve.meta_reps_max,
                     ))
 
             db.session.commit()
@@ -1171,7 +1022,7 @@ class VersaoService(BaseService):
         except Exception:
             db.session.rollback()
             logger.exception(f"Erro ao clonar versão {versao_id}")
-            raise ValueError("Não foi possível clonar a ficha.")
+            raise ValueError("Não foi possível clonar a versão.")
 
     @staticmethod
     def clonar_versao_de_professor(versao_id, professor_id, aluno_id, validade_meses='__manter__'):
@@ -1207,7 +1058,7 @@ class VersaoService(BaseService):
 
         origem = VersaoGlobal.query.filter_by(id=versao_id, user_id=professor_id).first()
         if not origem:
-            raise ValueError("Ficha não encontrada.")
+            raise ValueError("Versão não encontrada.")
 
         if validade_meses == '__manter__':
             validade_meses = origem.validade_meses
@@ -1217,12 +1068,12 @@ class VersaoService(BaseService):
         versao_atual_aluno = VersaoService.get_ativa(user_id=aluno_id)
         if versao_atual_aluno:
             raise ValueError(
-                f"O aluno já tem uma ficha ativa (v{versao_atual_aluno.numero_versao} - "
+                f"O aluno já tem uma versão ativa (v{versao_atual_aluno.numero_versao} - "
                 f"{versao_atual_aluno.descricao}). Finalize-a antes de clonar outra."
             )
 
         try:
-            data_inicio = data_atual()
+            data_inicio = datetime.now(timezone.utc).date()
             ultima_versao = db.session.query(func.max(VersaoGlobal.numero_versao)) \
                 .filter_by(user_id=aluno_id).scalar() or 0
 
@@ -1277,9 +1128,6 @@ class VersaoService(BaseService):
                         exercicio_base_id=ve.exercicio_base_id,
                         ordem=ve.ordem,
                         observacao=ve.observacao,
-                        meta_series=ve.meta_series,
-                        meta_reps_min=ve.meta_reps_min,
-                        meta_reps_max=ve.meta_reps_max,
                     ))
 
             db.session.commit()
@@ -1296,7 +1144,7 @@ class VersaoService(BaseService):
             logger.exception(
                 f"Erro ao clonar versão {versao_id} do professor {professor_id} para o aluno {aluno_id}"
             )
-            raise ValueError("Não foi possível clonar a ficha para o aluno.")
+            raise ValueError("Não foi possível clonar a versão para o aluno.")
 
     @staticmethod
     def _resolver_exercicio_do_aluno(exercicio_professor_id, professor_id, aluno_id, cache):
@@ -1403,7 +1251,7 @@ class VersaoService(BaseService):
                     numero_versao=ultima_versao + 1,
                     descricao=origem.descricao[:200],
                     divisao='LIVRE',
-                    data_inicio=data_atual(),
+                    data_inicio=datetime.now(timezone.utc).date(),
                     data_fim=None,
                     user_id=aluno_id,
                     validade_meses=origem.validade_meses,
@@ -1456,9 +1304,6 @@ class VersaoService(BaseService):
                             exercicio_base_id=ve.exercicio_base_id,
                             ordem=ve.ordem,
                             observacao=ve.observacao,
-                            meta_series=ve.meta_series,  # T4: a meta vem junto
-                            meta_reps_min=ve.meta_reps_min,
-                            meta_reps_max=ve.meta_reps_max,
                         ))
 
             logger.info(
@@ -1486,17 +1331,17 @@ class VersaoService(BaseService):
 
         versao = VersaoGlobal.query.filter_by(id=versao_id, user_id=user_id).first()
         if not versao:
-            raise ValueError("Ficha não encontrada.")
+            raise ValueError("Versão não encontrada.")
 
         if versao.data_fim is None:
-            raise ValueError("Não é possível excluir a ficha ativa. Finalize-a primeiro.")
+            raise ValueError("Não é possível excluir a versão ativa. Finalize-a primeiro.")
 
         tem_registros = db.session.query(RegistroTreino.id).filter_by(
             versao_id=versao_id
         ).first() is not None
         if tem_registros:
             raise ValueError(
-                "Esta ficha tem treinos já registrados e não pode ser excluída, "
+                "Esta versão tem treinos já registrados e não pode ser excluída, "
                 "para não perder seu histórico."
             )
 
@@ -1508,7 +1353,7 @@ class VersaoService(BaseService):
         except Exception:
             db.session.rollback()
             logger.exception(f"Erro ao excluir versão {versao_id}")
-            raise ValueError("Não foi possível excluir a ficha.")
+            raise ValueError("Não foi possível excluir a versão.")
 
     # Quantos dias antes do vencimento o alerta de expiração dispara
     # (ver alertar_expiracoes). Uma janela só, não é obrigatório rodar o
@@ -1572,8 +1417,8 @@ class VersaoService(BaseService):
                     destinatario_id=dono.id,
                     remetente_id=None,
                     tipo='versao_expirando',
-                    titulo='Sua ficha de treino está expirando',
-                    mensagem=f"Sua ficha v{versao.numero_versao} ({versao.descricao}) {prazo_txt}.",
+                    titulo='Sua versão de treino está expirando',
+                    mensagem=f"Sua versão v{versao.numero_versao} ({versao.descricao}) {prazo_txt}.",
                     url=url_versao,
                     chave_agrupamento=f"versao_expirando:{versao.id}",
                 )
@@ -1587,8 +1432,8 @@ class VersaoService(BaseService):
                         destinatario_id=professor.id,
                         remetente_id=None,
                         tipo='versao_expirando',
-                        titulo='Ficha de um aluno está expirando',
-                        mensagem=f"A ficha v{versao.numero_versao} de {nome_dono} {prazo_txt}.",
+                        titulo='Versão de um aluno está expirando',
+                        mensagem=f"A versão v{versao.numero_versao} de {nome_dono} {prazo_txt}.",
                         url=f"/professor/aluno/{dono.id}/versao/{versao.id}",
                         chave_agrupamento=f"versao_expirando_professor:{versao.id}",
                     )

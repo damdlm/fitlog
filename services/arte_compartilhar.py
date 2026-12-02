@@ -539,6 +539,7 @@ def _url_estatico(caminho_relativo):
 FONTE_INTER = 'vendor/inter/inter-latin-wght-normal.woff2'
 FONTE_MONO = 'vendor/dejavu-mono/DejaVuSansMono-latin.woff2'
 SCRIPT_CAPTURA = 'vendor/snapdom/snapdom.js'
+LOGO = 'img/compartilhar/logo.webp'
 
 
 def montar_html(tipo, dados, tema, embutir=True):
@@ -555,9 +556,9 @@ def montar_html(tipo, dados, tema, embutir=True):
     ctx = CONTEXTOS[tipo](dados if isinstance(dados, dict) else {}, tema)
     fundo = f'img/compartilhar/fundo-{tema}.webp'
     if embutir:
-        ctx.update(fundo=_data_uri(fundo), logo=_data_uri('img/compartilhar/logo.png'))
+        ctx.update(fundo=_data_uri(fundo), logo=_data_uri(LOGO))
     else:
-        ctx.update(fundo=_url_estatico(fundo), logo=_url_estatico('img/compartilhar/logo.png'),
+        ctx.update(fundo=_url_estatico(fundo), logo=_url_estatico(LOGO),
                    fonte_inter=_url_estatico(FONTE_INTER), fonte_mono=_url_estatico(FONTE_MONO),
                    script_captura=_url_estatico(SCRIPT_CAPTURA))
     return render_template('compartilhar/arte.html', **ctx)

@@ -1632,7 +1632,7 @@ window.CARDIO_SEMANA = {
         return window.CARDIO_SEMANA ? Object.assign({}, window.CARDIO_SEMANA) : null;
     }, d => FitLogShare.compartilharCardio(d));
 </script>
-<script src="{{ static_v('js/fitlog-share.js') }}"></script>
+{% include 'compartilhar/_script.html' %}
 {% if not aluno_alvo %}
 <script src="{{ static_v('vendor/driverjs/driver.js.iife.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
