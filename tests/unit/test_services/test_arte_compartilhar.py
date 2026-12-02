@@ -189,7 +189,7 @@ class TestHtmlEPng:
         with app.test_request_context():
             html = A.montar_html(tipo, DADOS[tipo], tema)
         assert f'class="arte {tema}"' in html
-        assert 'data:image/webp;base64,' in html and 'data:image/png;base64,' in html
+        assert html.count('data:image/webp;base64,') == 2   # fundo e logo embutidos
         assert 'http://' not in html.replace('http://www.w3.org', '')   # nada externo
 
     def test_html_para_o_navegador_usa_urls_e_snapdom(self, app):

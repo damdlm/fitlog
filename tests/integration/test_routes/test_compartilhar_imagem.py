@@ -32,7 +32,7 @@ def test_arte_em_html_para_o_navegador_desenhar(auth_client):
     html = resposta.get_data(as_text=True)
     assert 'class="arte tech"' in html and 'Cardio · &lt;b&gt;Ana&lt;/b&gt;' in html
     # fundo, logo, fontes e SnapDOM pelo próprio site (cache do navegador), sem worker de blob:
-    for caminho in ('/static/img/compartilhar/fundo-tech.webp', '/static/img/compartilhar/logo.png',
+    for caminho in ('/static/img/compartilhar/fundo-tech.webp', '/static/img/compartilhar/logo.webp',
                     '/static/vendor/inter/inter-latin-wght-normal.woff2', '/static/vendor/dejavu-mono/DejaVuSansMono-latin.woff2',
                     '/static/vendor/snapdom/snapdom.js'):
         assert caminho in html, caminho
@@ -70,3 +70,13 @@ def test_telas_usam_o_novo_compartilhar():
     est = open('templates/aluno/estatisticas.html', encoding='utf-8').read()
     assert 'graficoEvolucaoParaImagem' not in est
     assert 'barras: g.barras.map(ds => ({ rotulo: ds.label, valores: (ds.valoresReais || ds.data).map(Number) }))' in est
+
+
+def test_script_de_compartilhar_lista_arquivos_para_baixar_antes(auth_client):
+    """As telas incluem compartilhar/_script.html: o fitlog-share.js baixa antes
+    (página parada) os mesmos arquivos que a arte usa."""
+    html = auth_client.get('/calendar/calendario').get_data(as_text=True)
+    assert '/static/js/fitlog-share.js' in html and 'data-recursos="' in html
+    for caminho in ('/static/vendor/snapdom/snapdom.js', '/static/img/compartilhar/logo.webp',
+                    '/static/img/compartilhar/fundo-rock.webp', '/static/img/compartilhar/fundo-claro.webp'):
+        assert caminho in html, caminho
