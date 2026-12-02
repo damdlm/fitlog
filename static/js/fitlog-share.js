@@ -245,8 +245,7 @@
         return { pct: pct, texto: (pct > 0 ? '+' : '') + pct + '%' };
     }
 
-    function desenharEvolucao(ctx, evo, topo, opcoes) {
-        opcoes = opcoes || {};
+    function desenharEvolucao(ctx, evo, topo) {
         if (!evo || !evo.volumes || evo.volumes.length < 2) return;
         const rodapeY = H - 96;
         const disponivel = rodapeY - topo - 50;
@@ -264,11 +263,9 @@
         ctx.textBaseline = 'alphabetic';
         ctx.font = '700 40px Arial, sans-serif';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(opcoes.titulo || 'Acompanhe sua evolução', x0, y + 38);
+        ctx.fillText('Acompanhe sua evolução', x0, y + 38);
 
-        // A imagem da Evolução não mostra a variação: o último ponto costuma ser
-        // a semana em andamento e daria uma queda que não existe.
-        const variacao = opcoes.semVariacao ? null : formatarVariacao(volumes[0], volumes[n - 1]);
+        const variacao = formatarVariacao(volumes[0], volumes[n - 1]);
         if (variacao) {
             ctx.textAlign = 'right';
             ctx.font = '700 44px Arial, sans-serif';
@@ -282,7 +279,7 @@
         ctx.fillText(evo.subtitulo || '', x0, y + 72);
 
         const topoPlot = y + 96;
-        const altPlot = Math.min(opcoes.altMax || 300, disponivel - ALT_FIXA);
+        const altPlot = Math.min(300, disponivel - ALT_FIXA);
         const baseY = topoPlot + altPlot;
         const px0 = x0 + 14, pw = larg - 28;
         const xi = function (i) { return px0 + (n === 1 ? 0 : i * pw / (n - 1)); };
@@ -599,23 +596,42 @@
     // ---------------------------------------------------------------
     // EVOLUÇÃO DO VOLUME
     // ---------------------------------------------------------------
+    // Painel com fundo levemente claro e título dentro. Devolve o y do conteúdo.
+    function painel(ctx, titulo, y, altura) {
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        arredondar(ctx, 64, y, W - 128, altura, 28);
+        ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.font = '700 36px Arial, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(titulo, 100, y + 64);
+        return y + 100;
+    }
+
+    // dados.grafico: o gráfico da tela (barras de carga média por treino +
+    // linha do volume total) já desenhado num canvas com cores para o fundo
+    // escuro -- ver graficoEvolucaoParaImagem em estatisticas.html.
     async function compartilharEvolucao(dados) {
         const arte = novaArte(), ctx = arte.ctx;
         const topo = await desenharCabecalho(ctx, dados.nomeUsuario);
         let y = desenharTitulo(ctx, 'Evolução do volume', dados.treino + ' · ' + dados.modo + ' · ' + dados.periodo, topo);
 
-        const n = dados.volumes.length;
         const porTreino = dados.modo === 'por treino';
         y = desenharTiles(ctx, [
             { valor: dados.volumeTotalFormatado, rotulo: 'kg levantados' },
             { valor: dados.maiorFormatado, rotulo: porTreino ? 'kg na maior rodada' : 'kg na maior semana' },
-            { valor: n, rotulo: porTreino ? 'rodadas' : 'semanas' }
+            { valor: dados.pontos, rotulo: porTreino ? 'rodadas' : 'semanas' }
         ], y + 10);
 
-        desenharEvolucao(ctx, {
-            volumes: dados.volumes, cargas: dados.cargas, labels: dados.labels,
-            subtitulo: 'Linha laranja: volume total · tracejada: carga média'
-        }, y + 40, { titulo: 'Volume total e carga média', altMax: 760, semVariacao: true });
+        const yPainel = y + 40;
+        const altPainel = H - 96 - 40 - yPainel;
+        const conteudo = painel(ctx, 'Carga média e volume total', yPainel, altPainel);
+        const g = dados.grafico;
+        if (g) {
+            const largura = W - 128 - 48;
+            const altura = Math.min(altPainel - (conteudo - yPainel) - 30, g.height * largura / g.width);
+            ctx.drawImage(g, 64 + 24, conteudo + 6, largura, altura);
+        }
         desenharRodape(ctx);
         abrirPreview(arte.canvas, 'evolucao-do-volume-fitlog.png');
     }
