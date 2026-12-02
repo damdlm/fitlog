@@ -144,7 +144,7 @@ class TestContextos:
 class TestGraficos:
     def test_evolucao_escala_raiz_e_poucos_pontos(self):
         svg = A.svg_evolucao(['a', 'b'], [[50, 2], [8, 0]], [100, 200], 'tech', raiz=True, linhas_grade=5)
-        assert 'stroke-dasharray' in svg and 'DejaVu Sans Mono' in svg
+        assert 'stroke-dasharray' in svg and 'FL Mono, DejaVu Sans Mono' in svg
         assert all(f'>{v}<' in svg for v in ('100', '50', '25', '10'))   # marcas redondas na escala raiz
         assert A.svg_evolucao(['só um'], [[1]], [1], 'rock') == ''
 
@@ -191,6 +191,12 @@ class TestHtmlEPng:
         assert f'class="arte {tema}"' in html
         assert 'data:image/webp;base64,' in html and 'data:image/png;base64,' in html
         assert 'http://' not in html.replace('http://www.w3.org', '')   # nada externo
+
+    def test_html_para_o_navegador_usa_urls_e_snapdom(self, app):
+        with app.test_request_context():
+            html = A.montar_html('calendario', DADOS['calendario'], 'claro', embutir=False)
+        assert 'data:image/webp' not in html and '/static/img/compartilhar/fundo-claro.webp' in html
+        assert 'vendor/snapdom/snapdom.js' in html and 'FL Mono' in html
 
     def test_tipo_desconhecido(self, app):
         with app.test_request_context(), pytest.raises(ValueError):

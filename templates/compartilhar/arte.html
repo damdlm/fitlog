@@ -6,7 +6,10 @@
     contexto). Renderizada pelo Chromium do serviço de imagens -- por isso
     tudo aqui é HTML/CSS estático: nada de script nem recurso externo. -#}
 <style>
-    @font-face { font-family: "FL Inter"; font-weight: 100 900; src: local("Inter"), local("Inter Variable"); }
+    @font-face { font-family: "FL Inter"; font-weight: 100 900; font-display: block;
+                 src: {% if fonte_inter %}url("{{ fonte_inter }}") format("woff2"), {% endif %}local("Inter"), local("Inter Variable"); }
+    @font-face { font-family: "FL Mono"; font-display: block;
+                 src: {% if fonte_mono %}url("{{ fonte_mono }}") format("woff2"), {% endif %}local("DejaVu Sans Mono"); }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 1080px; height: 1920px; overflow: hidden; }
     body { font-family: "FL Inter", Inter, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -121,12 +124,12 @@
     .tech .escuro { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 50%, rgba(0,0,0,.62), rgba(0,0,0,.38)); }
     .tech .logo { filter: drop-shadow(0 0 18px rgba(242,140,51,.55)); }
     .tech .eyebrow, .tech .rodape span, .tech .cal .sem, .tech .painel-cab small, .tech .legenda, .tech .rotulo {
-        font-family: "DejaVu Sans Mono", "FL Inter", monospace; letter-spacing: .02em; }
+        font-family: "FL Mono", "DejaVu Sans Mono", "FL Inter", monospace; letter-spacing: .02em; }
     .tech .eyebrow { color: #FFB066; font-size: 28px; text-shadow: 0 0 12px rgba(242,140,51,.6); }
     .tech .traco { width: 520px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #FFD2A3, #F28C33 55%, rgba(242,140,51,0));
                    box-shadow: 0 0 12px rgba(242,140,51,.95), 0 0 30px rgba(242,140,51,.5); }
     .tech .subtitulo { color: rgba(255,255,255,.82); }
-    .tech .selo { background: rgba(0,0,0,.85); border: 2px solid #F28C33; color: #FFD2A3; font-family: "DejaVu Sans Mono", monospace; font-size: 27px;
+    .tech .selo { background: rgba(0,0,0,.85); border: 2px solid #F28C33; color: #FFD2A3; font-family: "FL Mono", "DejaVu Sans Mono", monospace; font-size: 27px;
                   box-shadow: 0 0 16px rgba(242,140,51,.7), inset 0 0 12px rgba(242,140,51,.35); }
     .tech .card { background: linear-gradient(165deg, rgba(10,9,9,.95), rgba(2,2,2,.97)); border: 2px solid rgba(255,150,60,.9);
                   box-shadow: 0 0 14px rgba(242,140,51,.55), 0 0 40px rgba(242,140,51,.18), inset 0 0 26px rgba(242,140,51,.10); }
@@ -143,13 +146,13 @@
     .tech .cal .dia { color: rgba(255,255,255,.38); background: transparent; border: 1.5px solid rgba(242,140,51,.18); }
     .tech .cal .dia.treinou { background: rgba(242,140,51,.12); color: #FFD2A3; border: 3px solid #FF9A3C;
                               box-shadow: 0 0 12px rgba(242,140,51,.9), inset 0 0 10px rgba(242,140,51,.5); }
-    .tech .leg { font-family: "DejaVu Sans Mono", monospace; font-size: 22px; }
+    .tech .leg { font-family: "FL Mono", "DejaVu Sans Mono", monospace; font-size: 22px; }
     .tech .leg .linha { background: #fff; box-shadow: 0 0 8px #fff; }
     .tech .leg .barra { background: linear-gradient(#FFE0BD, #F28C33); box-shadow: 0 0 10px rgba(242,140,51,.8); }
     .tech .lista .item + .item { border-top: 1px dashed rgba(242,140,51,.25); }
-    .tech .lista .marcador { background: transparent; border: 2px solid #F28C33; box-shadow: 0 0 10px rgba(242,140,51,.6); font-family: "DejaVu Sans Mono", monospace; }
+    .tech .lista .marcador { background: transparent; border: 2px solid #F28C33; box-shadow: 0 0 10px rgba(242,140,51,.6); font-family: "FL Mono", "DejaVu Sans Mono", monospace; }
     .tech .lista .trilho i { box-shadow: 0 0 12px rgba(242,140,51,.9); background: linear-gradient(90deg, #F28C33, #FFE0BD); }
-    .tech .lista .val, .tech .lista .nota { font-family: "DejaVu Sans Mono", monospace; font-size: 25px; }
+    .tech .lista .val, .tech .lista .nota { font-family: "FL Mono", "DejaVu Sans Mono", monospace; font-size: 25px; }
     .tech .rodape span { color: rgba(255,200,150,.8); font-size: 22px; }
     .tech .rodape b { text-shadow: 0 0 14px rgba(242,140,51,.7); }
 
@@ -257,5 +260,11 @@
 
     <div class="z rodape"><span>Feito com FitLog · {{ selo }}</span><b>fitlog.vip</b></div>
 </div>
+{% if script_captura %}
+{#- A CSP do site não libera worker de blob: -- sem Worker a SnapDOM usa o
+    caminho normal (o mesmo que ela já usava depois de o worker ser barrado). -#}
+<script>window.Worker = undefined;</script>
+<script src="{{ script_captura }}"></script>
+{% endif %}
 </body>
 </html>

@@ -2,11 +2,12 @@
  * fitlog-share.js
  * ---------------------------------------------------------------
  * Imagens de compartilhar (1080x1920, formato de story) nos temas Rock,
- * Tech e Claro. A arte é montada e desenhada no servidor
- * (routes/compartilhar_routes.py + services/arte_compartilhar.py, com o
- * serviço de imagens em render_service/): aqui só vão os dados que a tela
- * já tem, e o modal mostra a prévia, o seletor de tema e os botões de
- * baixar/compartilhar.
+ * Tech e Claro. O servidor monta a arte em HTML/CSS
+ * (routes/compartilhar_routes.py + services/arte_compartilhar.py, modelo
+ * templates/compartilhar/arte.html) e o próprio navegador desenha o PNG:
+ * a arte abre num quadro invisível (iframe, isolado do CSS do site) e a
+ * SnapDOM (static/vendor/snapdom, carregada dentro do quadro) captura.
+ * O modal mostra a prévia, o seletor de tema e baixar/compartilhar.
  *
  * Usado por: templates/calendar/calendario.html
  * (FitLogShare.compartilharCalendario) e templates/aluno/estatisticas.html
@@ -34,16 +35,60 @@
         try { window.localStorage.setItem(CHAVE_TEMA, tema); } catch (e) { /* sem storage */ }
     }
 
+    // iPhone/iPad (todo navegador lá é WebKit) e Safari: a primeira captura
+    // às vezes sai sem a fonte ou sem uma imagem -- captura duas vezes.
+    const WEBKIT = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+        || (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Android/.test(navigator.userAgent));
+
+    function aguardarImagens(doc) {
+        return Promise.all(Array.prototype.map.call(doc.images, function (img) {
+            if (img.complete) return img.decode ? img.decode().catch(function () {}) : null;
+            return new Promise(function (ok) { img.onload = img.onerror = ok; });
+        }));
+    }
+
+    // Desenha o HTML da arte num quadro invisível e devolve o PNG (Blob).
+    function desenhar(html) {
+        const quadro = document.createElement('iframe');
+        quadro.setAttribute('aria-hidden', 'true');
+        quadro.tabIndex = -1;
+        quadro.style.cssText = 'position:fixed; left:-12000px; top:0; width:1080px; height:1920px; border:0; pointer-events:none;';
+        const carregou = new Promise(function (ok, erro) {
+            quadro.onload = ok;
+            setTimeout(function () { erro(new Error('quadro não carregou')); }, 20000);
+        });
+        quadro.srcdoc = html;
+        document.body.appendChild(quadro);
+        return carregou.then(async function () {
+            const win = quadro.contentWindow;
+            const doc = quadro.contentDocument;
+            if (!win.snapdom) throw new Error('SnapDOM indisponível');
+            await Promise.all([
+                doc.fonts.load('800 60px "FL Inter"'), doc.fonts.load('400 30px "FL Inter"'), doc.fonts.load('400 30px "FL Mono"')
+            ]).catch(function () {});
+            await doc.fonts.ready;
+            await aguardarImagens(doc);
+            const arte = doc.querySelector('.arte');
+            const opcoes = { dpr: 1, scale: 1, embedFonts: true };
+            if (WEBKIT) await (await win.snapdom(arte, opcoes)).toBlob({ format: 'png', dpr: 1, scale: 1 });
+            const captura = await win.snapdom(arte, opcoes);
+            return captura.toBlob({ format: 'png', dpr: 1, scale: 1 });
+        }).finally(function () {
+            quadro.remove();
+        });
+    }
+
     function buscarImagem(tipo, dados, tema) {
-        return fetch('/compartilhar/imagem/' + encodeURIComponent(tipo) + '?tema=' + encodeURIComponent(tema), {
+        return fetch('/compartilhar/arte/' + encodeURIComponent(tipo) + '?tema=' + encodeURIComponent(tema), {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'image/png' },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'text/html' },
             body: JSON.stringify(dados)
         }).then(function (resposta) {
             if (!resposta.ok) throw new Error('HTTP ' + resposta.status);
-            return resposta.blob();
-        }).then(function (blob) {
+            return resposta.text();
+        }).then(desenhar).then(function (blob) {
             // data: (e não blob:) -- a CSP do site só libera data: em img-src
             return new Promise(function (resolve, reject) {
                 const leitor = new FileReader();

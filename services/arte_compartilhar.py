@@ -21,7 +21,7 @@ from functools import lru_cache
 from xml.etree import ElementTree
 
 import requests
-from flask import current_app, render_template
+from flask import current_app, render_template, url_for
 from markupsafe import Markup, escape
 
 logger = logging.getLogger(__name__)
@@ -189,7 +189,7 @@ def svg_evolucao(labels, series, volumes, tema, largura=908, altura=196, raiz=Fa
     divisoes = linhas_grade - 1
     max_c = _teto(max(max(s) for s in series) * 1.08) if raiz else _teto_divisivel(max(max(s) for s in series) * 1.08, divisoes)
     max_v = _teto_divisivel(max(volumes) * 1.08, divisoes)
-    fonte = ' font-family="DejaVu Sans Mono, monospace"' if cores.get('mono') else ''
+    fonte = ' font-family="FL Mono, DejaVu Sans Mono, monospace"' if cores.get('mono') else ''
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{largura}" height="{altura}" viewBox="0 0 {largura} {altura}"{fonte}>',
          '<defs><linearGradient id="gBarra" x1="0" y1="0" x2="0" y2="1">'
          f'<stop offset="0" stop-color="{cores["barra"][0]}"/><stop offset="1" stop-color="{cores["barra"][1]}"/></linearGradient>'
@@ -257,7 +257,7 @@ def svg_colunas(rotulos, valores, tema, destaque=None, largura=908, altura=300):
     passo = largura / n
     bw = min(78, passo * 0.56)
     raio = 10 if cores.get('brilho') else 4
-    fonte = ' font-family="DejaVu Sans Mono, monospace"' if cores.get('mono') else ''
+    fonte = ' font-family="FL Mono, DejaVu Sans Mono, monospace"' if cores.get('mono') else ''
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{largura}" height="{altura}" viewBox="0 0 {largura} {altura}"{fonte}>',
          '<defs><linearGradient id="gColuna" x1="0" y1="0" x2="0" y2="1">'
          f'<stop offset="0" stop-color="{cores["barra"][0]}"/><stop offset="1" stop-color="{cores["barra"][1]}"/></linearGradient>'
@@ -530,14 +530,36 @@ def _data_uri(caminho_relativo):
     return _ler_estatico(os.path.join(current_app.static_folder, caminho_relativo))
 
 
-def montar_html(tipo, dados, tema):
-    """HTML completo e autocontido (fundo e logo embutidos) da arte."""
+def _url_estatico(caminho_relativo):
+    """URL versionada do arquivo estático (static_v do app; url_for se não houver)."""
+    static_v = current_app.jinja_env.globals.get('static_v')
+    return static_v(caminho_relativo) if static_v else url_for('static', filename=caminho_relativo)
+
+
+FONTE_INTER = 'vendor/inter/inter-latin-wght-normal.woff2'
+FONTE_MONO = 'vendor/dejavu-mono/DejaVuSansMono-latin.woff2'
+SCRIPT_CAPTURA = 'vendor/snapdom/snapdom.js'
+
+
+def montar_html(tipo, dados, tema, embutir=True):
+    """HTML completo da arte.
+
+    embutir=True (serviço de imagens): fundo e logo embutidos (data:), sem
+    script -- o Chromium do serviço desenha sem acessar a rede.
+    embutir=False (celular do aluno): fundo, logo e fontes por URL do
+    próprio site (ficam no cache do navegador) e o script de captura, que
+    roda dentro do quadro invisível montado por static/js/fitlog-share.js."""
     if tipo not in CONTEXTOS:
         raise ValueError(f'tipo de arte desconhecido: {tipo}')
     tema = tema_valido(tema)
     ctx = CONTEXTOS[tipo](dados if isinstance(dados, dict) else {}, tema)
-    ctx['fundo'] = _data_uri(f'img/compartilhar/fundo-{tema}.webp')
-    ctx['logo'] = _data_uri('img/compartilhar/logo.png')
+    fundo = f'img/compartilhar/fundo-{tema}.webp'
+    if embutir:
+        ctx.update(fundo=_data_uri(fundo), logo=_data_uri('img/compartilhar/logo.png'))
+    else:
+        ctx.update(fundo=_url_estatico(fundo), logo=_url_estatico('img/compartilhar/logo.png'),
+                   fonte_inter=_url_estatico(FONTE_INTER), fonte_mono=_url_estatico(FONTE_MONO),
+                   script_captura=_url_estatico(SCRIPT_CAPTURA))
     return render_template('compartilhar/arte.html', **ctx)
 
 

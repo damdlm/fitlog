@@ -1,7 +1,9 @@
-"""Imagens de compartilhar (PNG) -- montadas em services/arte_compartilhar.py
-e desenhadas pelo serviço de imagens (render_service/).
+"""Imagens de compartilhar -- montadas em services/arte_compartilhar.py.
 
-POST /compartilhar/imagem/<tipo>?tema=rock|tech|claro
+POST /compartilhar/arte/<tipo>?tema=rock|tech|claro   -> HTML da arte; o
+    celular do aluno desenha o PNG (static/js/fitlog-share.js + SnapDOM).
+POST /compartilhar/imagem/<tipo>?tema=...             -> PNG pronto, pelo
+    serviço de imagens (render_service/), se RENDER_URL estiver configurada.
 corpo: os dados que a tela já monta (os mesmos de FitLogShare.compartilharX).
 """
 import logging
@@ -21,14 +23,34 @@ compartilhar_bp = Blueprint('compartilhar', __name__)
 TAMANHO_MAXIMO_CORPO = 700 * 1024
 
 
-@compartilhar_bp.route('/imagem/<tipo>', methods=['POST'])
-@login_required
-@limiter.limit('40 per minute', key_func=lambda: f'arte-compartilhar-{current_user.id}')
-def imagem(tipo):
+def _validar(tipo):
     if tipo not in arte.TIPOS:
         return jsonify(erro='Imagem desconhecida.'), 404
     if (request.content_length or 0) > TAMANHO_MAXIMO_CORPO:
         return jsonify(erro='Dados grandes demais para a imagem.'), 413
+    return None
+
+
+@compartilhar_bp.route('/arte/<tipo>', methods=['POST'])
+@login_required
+@limiter.limit('60 per minute', key_func=lambda: f'arte-compartilhar-html-{current_user.id}')
+def arte_html(tipo):
+    erro = _validar(tipo)
+    if erro:
+        return erro
+    html = arte.montar_html(tipo, corpo_json_objeto(), arte.tema_valido(request.args.get('tema')), embutir=False)
+    resposta = Response(html, mimetype='text/html')
+    resposta.headers['Cache-Control'] = 'no-store'
+    return resposta
+
+
+@compartilhar_bp.route('/imagem/<tipo>', methods=['POST'])
+@login_required
+@limiter.limit('40 per minute', key_func=lambda: f'arte-compartilhar-{current_user.id}')
+def imagem(tipo):
+    erro = _validar(tipo)
+    if erro:
+        return erro
     tema = arte.tema_valido(request.args.get('tema'))
     try:
         png = arte.gerar_png(tipo, corpo_json_objeto(), tema)

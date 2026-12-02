@@ -26,6 +26,21 @@ Antes: Bootstrap CSS/JS e Bootstrap Icons vinham do CDN externo
   da página pública do professor (`pagina_publica_embed.html`) para gerar a
   imagem 1080x1920 que o botão Compartilhar do modal envia.
 
+- `snapdom/` — SnapDOM **3.9.0** (MIT), `dist/snapdom.js` + `LICENSE`, do pacote npm
+  `@zumer/snapdom@3.9.0`. Desenha no navegador as imagens de compartilhar
+  (calendário e estatísticas): é carregada dentro do quadro invisível com a arte
+  (`templates/compartilhar/arte.html`, via `static/js/fitlog-share.js`). Global:
+  `window.snapdom`.
+
+- `inter/` — fonte Inter (variável, pesos 100–900, subconjunto latino) **5.3.0**
+  (SIL OFL 1.1), `inter-latin-wght-normal.woff2` + `LICENSE`, do pacote npm
+  `@fontsource-variable/inter@5.3.0`. Fonte das imagens de compartilhar.
+
+- `dejavu-mono/` — DejaVu Sans Mono (licença Bitstream Vera / domínio público nas
+  mudanças do DejaVu), `DejaVuSansMono-latin.woff2` (subconjunto latino gerado com
+  fontTools a partir do pacote `fonts-dejavu-core`) + `LICENSE`. Fonte "digital" do
+  tema Tech nas imagens de compartilhar.
+
 - `driverjs/` — Driver.js **1.10.0** (MIT), `driver.js.iife.js` + `driver.css` + `LICENSE`,
   extraídos do pacote npm `driver.js@1.10.0` (pasta `dist/`). Usado no product tour da
   tela Registrar Treino (`static/js/registrar-treino-tour.js`). Global exposto:
