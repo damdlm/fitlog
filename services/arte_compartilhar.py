@@ -11,7 +11,7 @@ limitado em tamanho, escapado pelo Jinja e -- no caso dos desenhos do mapa
 muscular -- reconstruído só com tags/atributos permitidos.
 
 Regra de conteúdo: nada de número inventado -- se o dado não veio, o
-elemento some.
+elemento some. 
 """
 import base64
 import logging
