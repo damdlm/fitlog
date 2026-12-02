@@ -49,8 +49,9 @@ class TestEstatisticas:
 
     def test_imagens_de_compartilhar_de_cada_secao(self):
         js = open('static/js/fitlog-share.js', encoding='utf-8').read()
-        for f in ('compartilharEstatisticas', 'compartilharEvolucao', 'compartilharMapa', 'compartilharCardio'):
-            assert f'{f}: {f}' in js, f
+        for f, tipo in (('compartilharEstatisticas', 'estatisticas'), ('compartilharEvolucao', 'evolucao'),
+                        ('compartilharMapa', 'mapa'), ('compartilharCardio', 'cardio')):
+            assert f"{f}: d => abrir('{tipo}', d," in js, f
         mapa = open('static/js/modules/mapa-muscular.js', encoding='utf-8').read()
         assert 'window.FitLogMapaMuscular = { carregar: carregar, paraCompartilhar: paraCompartilhar };' in mapa
 

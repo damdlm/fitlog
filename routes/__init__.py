@@ -16,6 +16,7 @@ from .billing_routes import billing_bp
 from .privacidade_routes import privacidade_bp
 from .notificacao_routes import notificacao_bp
 from .financeiro_routes import financeiro_bp
+from .compartilhar_routes import compartilhar_bp
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ def register_all_routes(app):
         (privacidade_bp, '/privacidade'),
         (notificacao_bp, ''),
         (financeiro_bp, '/admin/financeiro'),
+        (compartilhar_bp, '/compartilhar'),
     ]
     
     for blueprint, url_prefix in blueprints:

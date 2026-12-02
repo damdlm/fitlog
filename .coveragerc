@@ -6,6 +6,7 @@ relative_files = True
 branch = True
 omit =
     tests/*
+    render_service/*
     migrations/*
     venv/*
     .venv/*

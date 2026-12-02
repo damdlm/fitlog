@@ -1429,26 +1429,6 @@ window.CARDIO_SEMANA = {
         };
     }
 
-    // A imagem de compartilhar desenha o gráfico da tela num canvas fora da
-    // página, no tamanho da arte e com cores para o fundo escuro.
-    function graficoEvolucaoParaImagem(g, largura, altura) {
-        const canvas = document.createElement('canvas');
-        canvas.width = largura;
-        canvas.height = altura;
-        const barras = g.barras.map(ds => Object.assign({}, ds, {
-            data: ds.data.slice(),
-            valoresReais: ds.valoresReais ? ds.valoresReais.slice() : undefined,
-            maxBarThickness: Math.round((ds.maxBarThickness || 28) * 2.2),
-            borderRadius: 8,
-            order: 1  // barras atrás; a linha do volume (order 0) por cima
-        }));
-        const est = { texto: 'rgba(255,255,255,0.8)', rotulo: 'rgba(255,255,255,0.55)', grade: 'rgba(255,255,255,0.08)',
-                      linha: '#ffffff', fonte: 24, fonteRotulo: 22, ticks: 6, ticksX: 10, padTop: 70,
-                      caixaLegenda: 24, larguraLinha: 4, ponto: 7, tela: false };
-        const chart = new Chart(canvas, configEvolucao(g.labels.slice(), barras, g.volumes.slice(), g.escalaRaiz, est));
-        return { canvas: canvas, chart: chart };
-    }
-
     function trocarModoEvolucao(modo, botao) {
         modoEvolucao = modo;
         document.querySelectorAll('#filtrosModoEvolucao .est-pill').forEach(b => b.classList.remove('active'));
@@ -1624,21 +1604,22 @@ window.CARDIO_SEMANA = {
     // Evolução do volume (treino, período e modo do gráfico)
     ligarCompartilhar('btnCompartilharEvolucao', function () {
         if (!ultimaEvolucao || !ultimaEvolucao.grafico) return null;
-        const d = ultimaEvolucao.data;
-        const volumes = (d.volumes || []).map(Number);
+        const g = ultimaEvolucao.grafico;
         const caixa = document.getElementById('evolucaoTreinoDesc');
-        const grafico = graficoEvolucaoParaImagem(ultimaEvolucao.grafico, 952, 1000);
+        // dados crus do gráfico (a imagem é desenhada no servidor);
+        // valoresReais = carga em kg antes da escala raiz da tela
         return {
             treino: ultimaEvolucao.codigo ? caixa.querySelector('strong').textContent : 'Todos os treinos',
             periodo: ultimaEvolucao.periodo.frase,
             modo: ultimaEvolucao.modo === 'treino' ? 'por treino' : 'por semana',
-            grafico: grafico.canvas,
-            pontos: volumes.length,
-            volumeTotalFormatado: FitLogUtils.formatarKg(volumes.reduce((a, b) => a + b, 0), { abreviar: true, semUnidade: true, casas: 0 }),
-            maiorFormatado: FitLogUtils.formatarKg(Math.max(0, ...volumes), { abreviar: true, semUnidade: true, casas: 0 }),
-            liberar: () => grafico.chart.destroy()
+            grafico: {
+                labels: g.labels,
+                volumes: (g.volumes || []).map(Number),
+                escalaRaiz: !!g.escalaRaiz,
+                barras: g.barras.map(ds => ({ rotulo: ds.label, valores: (ds.valoresReais || ds.data).map(Number) }))
+            }
         };
-    }, d => FitLogShare.compartilharEvolucao(d).finally(d.liberar));
+    }, d => FitLogShare.compartilharEvolucao(d));
 
     // Mapa muscular (aba e semana que estão na tela)
     ligarCompartilhar('btnCompartilharMapa', function () {

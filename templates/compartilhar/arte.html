@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+{#- Arte de compartilhar 1080x1920 (services/arte_compartilhar.py monta o
+    contexto). Renderizada pelo Chromium do serviço de imagens -- por isso
+    tudo aqui é HTML/CSS estático: nada de script nem recurso externo. -#}
+<style>
+    @font-face { font-family: "FL Inter"; font-weight: 100 900; src: local("Inter"), local("Inter Variable"); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; }
+    body { font-family: "FL Inter", Inter, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+    .arte { position: relative; width: 1080px; height: 1920px; overflow: hidden; color: #fff;
+            background: #070707 url("{{ fundo }}") center / 1080px 1920px no-repeat; }
+    .z { position: absolute; }
+
+    /* ---------- topo ---------- */
+    .logo { left: 76px; top: 64px; height: 190px; }
+    .selo { right: 64px; top: 104px; height: 70px; padding: 0 30px; border-radius: 999px; display: flex; align-items: center;
+            font-size: 30px; font-weight: 700; letter-spacing: .02em; }
+    .eyebrow { left: 88px; top: 292px; font-size: 32px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+    .titulo { left: 82px; top: calc(466px - 1.05em); font-weight: 800; letter-spacing: -.035em; line-height: 1.05;
+              white-space: nowrap; max-width: 930px; overflow: hidden; text-overflow: ellipsis; }
+    .traco { left: 88px; top: 472px; width: 300px; height: 9px; border-radius: 9px;
+             background: linear-gradient(90deg, #F28C33, #FFA040 75%, rgba(255,160,64,0)); }
+    .subtitulo { left: 88px; top: 498px; font-size: 33px; font-weight: 400; }
+
+    /* ---------- cartões ---------- */
+    .kpis { left: 52px; top: 578px; width: 976px; display: grid; grid-template-columns: 523px 1fr; grid-template-rows: 232px 200px; gap: 24px 26px; }
+    .card { position: relative; border-radius: 30px; }
+    .kpi .rotulo { position: absolute; left: 38px; top: 30px; font-size: 32px; font-weight: 500; }
+    .kpi .valor { position: absolute; left: 36px; top: 78px; font-size: 76px; font-weight: 800; line-height: 1; letter-spacing: -.02em; white-space: nowrap; }
+    .kpi .valor small { font-size: 36px; font-weight: 600; letter-spacing: 0; margin-left: 10px; }
+    .kpi .legenda { position: absolute; left: 38px; bottom: 26px; font-size: 27px; max-width: 330px; line-height: 1.2; white-space: nowrap; }
+    .kpi .canto { position: absolute; right: 36px; top: 40px; width: 74px; height: 74px; }
+    .kpi .anel { position: absolute; right: 38px; top: 50%; transform: translateY(-50%); width: 150px; height: 150px; }
+    .kpis .card:nth-child(n+3) .rotulo { top: 24px; }
+    .kpis .card:nth-child(n+3) .valor { top: 68px; font-size: 68px; }
+    .kpis .card:nth-child(n+3) .canto { top: 30px; width: 66px; height: 66px; }
+    .kpis .card:nth-child(2) .legenda, .kpis .card:nth-child(4) .legenda { max-width: 330px; }
+
+    /* ---------- painéis ---------- */
+    .paineis { left: 52px; top: 1058px; width: 976px; bottom: 112px; display: flex; flex-direction: column; gap: 24px; }
+    .painel { flex: 1 1 auto; padding: 24px 34px 20px; display: flex; flex-direction: column; min-height: 0; }
+    .painel.p-grafico { flex: 0 0 auto; }
+    .cal.seis { row-gap: 4px; }
+    .cal.seis .dia { width: 40px; height: 40px; font-size: 21px; }
+    .painel-cab { display: flex; align-items: center; gap: 18px; font-size: 35px; font-weight: 700; }
+    .painel-cab svg { width: 46px; height: 46px; flex: 0 0 auto; }
+    .painel-cab small { margin-left: auto; font-size: 24px; font-weight: 500; }
+    .painel-corpo { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; margin-top: 8px; }
+    .cal .sem { text-align: center; font-size: 24px; font-weight: 700; letter-spacing: .06em; padding-bottom: 4px; }
+    .cal .dia { justify-self: center; width: 47px; height: 47px; border-radius: 50%; display: grid; place-items: center;
+                font-size: 25px; font-weight: 600; }
+    .arte .cal .dia.treinou { color: #fff; font-weight: 800; background: linear-gradient(145deg, #FFB066, #F28C33 55%, #D9661A);
+                        box-shadow: 0 0 18px rgba(242,140,51,.55); }
+
+    .grafico svg { display: block; margin: 0 auto; font-family: "FL Inter", Inter, Arial, sans-serif; }
+    .leg { display: flex; justify-content: center; gap: 40px; font-size: 25px; margin-top: 2px; }
+    .leg span { display: inline-flex; align-items: center; gap: 12px; }
+    .leg .barra { width: 24px; height: 24px; border-radius: 5px; background: linear-gradient(#FFB066, #E8751A); }
+    .leg .linha { width: 46px; height: 4px; border-radius: 4px; position: relative; }
+    .leg .linha::after { content: ""; position: absolute; left: 15px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: inherit; }
+
+    .rodape { left: 88px; right: 70px; bottom: 44px; display: flex; justify-content: space-between; align-items: center; font-size: 26px; }
+    .rodape b { font-size: 38px; font-weight: 800; font-style: italic; letter-spacing: -.02em; }
+
+    .paineis.sem-kpis { top: 578px; }
+    .painel.fixo { flex: 0 0 auto; }
+    .kpi.compacto .valor { font-size: 46px; top: 96px; max-width: 320px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; }
+    .kpis .card:nth-child(n+3).compacto .valor { font-size: 48px; top: 78px; max-width: 280px; }
+    .kpi.compacto .valor small { font-size: 30px; }
+
+    .corpos { display: flex; justify-content: center; gap: 70px; padding: 10px 0 4px; }
+    .corpos img { height: 560px; width: auto; }
+    .leg .quadrado { width: 24px; height: 24px; border-radius: 6px; }
+
+    .lista { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+    .p-lista .painel-corpo { justify-content: flex-start; }
+    .lista .item { display: grid; grid-template-columns: 44px 1fr auto auto; align-items: center; column-gap: 20px; font-size: 28px; padding: 7px 0; }
+    .lista .item + .item { border-top: 1px solid rgba(255,255,255,.08); }
+    .lista .quadro { width: 34px; height: 34px; border-radius: 9px; }
+    .lista .marcador { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 24px;
+                       background: rgba(242,140,51,.16); color: #FFB066; }
+    .lista .nome { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lista .val { font-weight: 700; white-space: nowrap; }
+    .lista .nota { font-size: 24px; font-weight: 700; white-space: nowrap; min-width: 92px; text-align: right; opacity: .8; }
+    .lista .nota.sobe { color: #2fd17a; opacity: 1; }
+    .lista .nota.desce { color: #ff6b5a; opacity: 1; }
+    .lista.com-barras .item { grid-template-columns: 44px 1fr auto auto; grid-template-rows: auto 10px; row-gap: 6px; padding: 4px 0 7px; }
+    .lista.com-barras .marcador { width: 40px; height: 40px; font-size: 22px; }
+    .lista .trilho { grid-column: 2 / 5; height: 10px; border-radius: 10px; background: rgba(255,255,255,.08); overflow: hidden; }
+    .lista .trilho i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #E0701E, #FFB066); }
+    .nota-rodape { margin-top: 14px; font-size: 26px; line-height: 1.35; color: #2fd17a; font-weight: 600; }
+
+    /* ---------- tema ROCK: grunge, cartões grafite, laranja chapado ---------- */
+    .rock .logo { filter: drop-shadow(0 6px 14px rgba(0,0,0,.85)); }
+    .rock .eyebrow, .rock .titulo, .rock .subtitulo { text-shadow: 0 2px 14px rgba(0,0,0,.9); }
+    .rock .titulo { font-weight: 900; letter-spacing: -.03em; }
+    .rock .traco { height: 14px; width: 330px; border-radius: 40% 60% 55% 45% / 60% 40% 60% 40%; transform: skewX(-18deg) rotate(-1.5deg);
+                   background: linear-gradient(90deg, #F28C33 0%, #E0701E 70%, rgba(224,112,30,0)); }
+    .rock .selo { background: rgba(14,14,14,.92); border: 2px solid rgba(255,255,255,.35); color: #fff; }
+    .rock .card { background: linear-gradient(165deg, rgba(34,33,32,.93), rgba(14,14,14,.95)); border: 1.5px solid rgba(255,255,255,.14);
+                  box-shadow: 0 14px 30px -12px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.06); }
+    .rock .rotulo { color: rgba(255,255,255,.9); }
+    .rock .legenda, .rock .painel-cab small { color: rgba(255,255,255,.66); }
+    .rock .subtitulo { color: rgba(255,255,255,.9); }
+    .rock .cal .sem { color: rgba(255,255,255,.8); }
+    .rock .cal .dia { color: rgba(255,255,255,.55); background: rgba(255,255,255,.07); }
+    .rock .cal .dia.treinou { background: #F28C33; box-shadow: none; border-radius: 12px; }
+    .rock .leg .linha { background: #fff; }
+    .rock .leg .barra { background: #F28C33; }
+    .rock .lista .marcador { background: #F28C33; color: #111; border-radius: 6px; }
+    .rock .lista .trilho i { background: #F28C33; border-radius: 3px; }
+    .rock .lista .trilho { border-radius: 3px; }
+    .rock .rodape span { color: rgba(255,255,255,.78); }
+
+    /* ---------- tema TECH: neon/digital, preto profundo ---------- */
+    .tech .escuro { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 50%, rgba(0,0,0,.62), rgba(0,0,0,.38)); }
+    .tech .logo { filter: drop-shadow(0 0 18px rgba(242,140,51,.55)); }
+    .tech .eyebrow, .tech .rodape span, .tech .cal .sem, .tech .painel-cab small, .tech .legenda, .tech .rotulo {
+        font-family: "DejaVu Sans Mono", "FL Inter", monospace; letter-spacing: .02em; }
+    .tech .eyebrow { color: #FFB066; font-size: 28px; text-shadow: 0 0 12px rgba(242,140,51,.6); }
+    .tech .traco { width: 520px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #FFD2A3, #F28C33 55%, rgba(242,140,51,0));
+                   box-shadow: 0 0 12px rgba(242,140,51,.95), 0 0 30px rgba(242,140,51,.5); }
+    .tech .subtitulo { color: rgba(255,255,255,.82); }
+    .tech .selo { background: rgba(0,0,0,.85); border: 2px solid #F28C33; color: #FFD2A3; font-family: "DejaVu Sans Mono", monospace; font-size: 27px;
+                  box-shadow: 0 0 16px rgba(242,140,51,.7), inset 0 0 12px rgba(242,140,51,.35); }
+    .tech .card { background: linear-gradient(165deg, rgba(10,9,9,.95), rgba(2,2,2,.97)); border: 2px solid rgba(255,150,60,.9);
+                  box-shadow: 0 0 14px rgba(242,140,51,.55), 0 0 40px rgba(242,140,51,.18), inset 0 0 26px rgba(242,140,51,.10); }
+    .tech .card::before, .tech .card::after { content: ""; position: absolute; width: 34px; height: 34px; border: 4px solid #FFD2A3; pointer-events: none; }
+    .tech .card::before { top: -6px; left: -6px; border-right: 0; border-bottom: 0; border-top-left-radius: 30px; }
+    .tech .card::after { bottom: -6px; right: -6px; border-left: 0; border-top: 0; border-bottom-right-radius: 30px; }
+    .tech .rotulo { color: #FFC48A; font-size: 28px; text-transform: uppercase; }
+    .tech .valor { text-shadow: 0 0 18px rgba(242,140,51,.45); }
+    .tech .legenda { color: rgba(255,255,255,.62); font-size: 23px; }
+    .tech .painel-cab { text-transform: uppercase; letter-spacing: .03em; font-size: 31px; }
+    .tech .painel-cab svg { filter: drop-shadow(0 0 6px rgba(242,140,51,.9)); }
+    .tech .canto svg { filter: drop-shadow(0 0 10px rgba(242,140,51,.9)); }
+    .tech .cal .sem { color: #FFB066; }
+    .tech .cal .dia { color: rgba(255,255,255,.38); background: transparent; border: 1.5px solid rgba(242,140,51,.18); }
+    .tech .cal .dia.treinou { background: rgba(242,140,51,.12); color: #FFD2A3; border: 3px solid #FF9A3C;
+                              box-shadow: 0 0 12px rgba(242,140,51,.9), inset 0 0 10px rgba(242,140,51,.5); }
+    .tech .leg { font-family: "DejaVu Sans Mono", monospace; font-size: 22px; }
+    .tech .leg .linha { background: #fff; box-shadow: 0 0 8px #fff; }
+    .tech .leg .barra { background: linear-gradient(#FFE0BD, #F28C33); box-shadow: 0 0 10px rgba(242,140,51,.8); }
+    .tech .lista .item + .item { border-top: 1px dashed rgba(242,140,51,.25); }
+    .tech .lista .marcador { background: transparent; border: 2px solid #F28C33; box-shadow: 0 0 10px rgba(242,140,51,.6); font-family: "DejaVu Sans Mono", monospace; }
+    .tech .lista .trilho i { box-shadow: 0 0 12px rgba(242,140,51,.9); background: linear-gradient(90deg, #F28C33, #FFE0BD); }
+    .tech .lista .val, .tech .lista .nota { font-family: "DejaVu Sans Mono", monospace; font-size: 25px; }
+    .tech .rodape span { color: rgba(255,200,150,.8); font-size: 22px; }
+    .tech .rodape b { text-shadow: 0 0 14px rgba(242,140,51,.7); }
+
+    /* ---------- tema claro ---------- */
+    .claro { color: #15181d; }
+    .claro .logo { filter: drop-shadow(0 6px 14px rgba(90,50,20,.22)); }
+    .claro .selo { background: #F28C33; color: #fff; box-shadow: 0 8px 22px -6px rgba(242,140,51,.7); }
+    .claro .card { background: rgba(255,255,255,.90); box-shadow: 0 18px 40px -18px rgba(70,45,20,.28), 0 0 0 1.5px rgba(242,140,51,.16); }
+    .claro .legenda, .claro .painel-cab small { color: #5b616a; }
+    .claro .subtitulo { color: #3b4048; }
+    .claro .cal .sem { color: #E0701E; }
+    .claro .cal .dia { color: #8b9098; background: #f3f1ee; }
+    .claro .leg .linha { background: #1f2329; }
+    .claro .lista .item + .item { border-top-color: #efe9e3; }
+    .claro .lista .trilho { background: #f1ece6; }
+    .claro .lista .marcador { background: #ffe9d6; color: #C85A16; }
+    .claro .lista .nota.sobe, .claro .nota-rodape { color: #17985a; }
+    .claro .rodape span { color: #fff; font-weight: 600; text-shadow: 0 1px 6px rgba(120,50,0,.45); }
+</style>
+</head>
+<body>
+{% macro icone(nome) -%}
+{%- if nome == 'fogo' -%}
+<svg viewBox="0 0 24 24"><path fill="#F28C33" d="M12 2.5c.8 3.2 5.5 5.3 5.5 10.8a5.5 5.5 0 0 1-11 0c0-2.4 1.2-4 2.4-5 .1 2.2 1.1 3.3 2.2 3.3 0-3.2-.9-5.6.9-9.1z"/></svg>
+{%- elif nome == 'halter' -%}
+<svg viewBox="0 0 24 24"><g fill="#F28C33"><rect x="1" y="9.5" width="2.6" height="5" rx="1"/><rect x="4" y="6.5" width="3.4" height="11" rx="1.2"/><rect x="7.4" y="10.8" width="9.2" height="2.4"/><rect x="16.6" y="6.5" width="3.4" height="11" rx="1.2"/><rect x="20.4" y="9.5" width="2.6" height="5" rx="1"/></g></svg>
+{%- elif nome == 'grafico' -%}
+<svg viewBox="0 0 24 24"><g fill="#F28C33"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></g></svg>
+{%- elif nome == 'ondas' -%}
+<svg viewBox="0 0 24 24"><g stroke="#F28C33" stroke-width="2.1" stroke-linecap="round"><path d="M2 10.5v3M5.5 8v8M9 5v14M12.5 8.5v7M16 6v12M19.5 9v6M22.5 11v2"/></g></svg>
+{%- elif nome == 'coracao' -%}
+<svg viewBox="0 0 24 24"><path fill="#F28C33" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/><path d="M5 12h3l1.6-3 2.4 6 1.8-3.5H19" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+{%- elif nome == 'corpo' -%}
+<svg viewBox="0 0 24 24"><g fill="#F28C33"><circle cx="12" cy="4" r="2.4"/><path d="M8.2 7.5h7.6l2.7 6.5-1.9.8-2-4.3-.6 4.3 1 8.2h-2.4L12 15.6 11.4 23H9l1-8.2-.6-4.3-2 4.3-1.9-.8z"/></g></svg>
+{%- else -%}
+<svg viewBox="0 0 24 24"><g fill="none" stroke="#F28C33" stroke-width="2"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.5h17M8 3v4M16 3v4" stroke-linecap="round"/></g><g fill="#F28C33"><rect x="7" y="12" width="2.6" height="2.6" rx=".6"/><rect x="10.7" y="12" width="2.6" height="2.6" rx=".6"/><rect x="14.4" y="12" width="2.6" height="2.6" rx=".6"/><rect x="7" y="15.8" width="2.6" height="2.6" rx=".6"/><rect x="10.7" y="15.8" width="2.6" height="2.6" rx=".6"/></g></svg>
+{%- endif -%}
+{%- endmacro %}
+{% macro anel(p) -%}
+{%- set r = 64 -%}{%- set c = 2 * 3.14159 * r -%}
+<svg viewBox="0 0 150 150"><defs><linearGradient id="gAnel" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB02E"/><stop offset="1" stop-color="#E8650F"/></linearGradient></defs>
+<circle cx="75" cy="75" r="{{ r }}" fill="none" stroke="{{ '#f1e6dc' if tema == 'claro' else '#3d281b' }}" stroke-width="20"/>
+<circle cx="75" cy="75" r="{{ r }}" fill="none" stroke="url(#gAnel)" stroke-width="20" stroke-linecap="round"
+        stroke-dasharray="{{ '%.1f'|format(c * p) }} {{ '%.1f'|format(c) }}" transform="rotate(-90 75 75)"/></svg>
+{%- endmacro %}
+<div class="arte {{ tema }}">
+    {% if tema == 'tech' %}<div class="escuro"></div>{% endif %}
+    <img class="z logo" src="{{ logo }}" alt="">
+    <div class="z selo">{{ selo }}</div>
+    <div class="z eyebrow">{{ eyebrow }}</div>
+    <div class="z titulo" style="font-size: {{ tamanho_titulo|default(128) }}px">{{ titulo }}</div>
+    <div class="z traco"></div>
+    {% if subtitulo %}<div class="z subtitulo">{{ subtitulo }}</div>{% endif %}
+
+    <div class="z kpis">
+        {% for k in kpis %}
+        <div class="card kpi{% if k.compacto %} compacto{% endif %}">
+            <div class="rotulo">{{ k.rotulo }}</div>
+            <div class="valor">{{ k.valor }}{% if k.unidade %}<small>{{ k.unidade }}</small>{% endif %}</div>
+            {% if k.legenda %}<div class="legenda">{{ k.legenda }}</div>{% endif %}
+            {% if k.anel is defined %}<div class="anel">{{ anel(k.anel) }}</div>
+            {% elif k.icone %}<div class="canto">{{ icone(k.icone) }}</div>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="z paineis{% if not kpis %} sem-kpis{% endif %}">
+        {% for p in paineis %}
+        <div class="card painel p-{{ p.tipo }}{% if p.fixo %} fixo{% endif %}">
+            <div class="painel-cab">{{ icone(p.icone) }}{{ p.titulo }}{% if p.subtitulo %}<small>{{ p.subtitulo }}</small>{% endif %}</div>
+            <div class="painel-corpo">
+            {% if p.tipo == 'calendario' %}
+                <div class="cal{% if p.semanas|length > 5 %} seis{% endif %}">
+                    {% for s in ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] %}<div class="sem">{{ s }}</div>{% endfor %}
+                    {% for semana in p.semanas %}{% for d in semana %}
+                    {% if d %}<div class="dia{% if d.treinou %} treinou{% endif %}">{{ d.numero }}</div>{% else %}<div></div>{% endif %}
+                    {% endfor %}{% endfor %}
+                </div>
+            {% elif p.tipo == 'grafico' %}
+                <div class="grafico">{{ p.svg }}</div>
+                <div class="leg">{% for tipo, cor, texto in p.legenda %}<span><i class="{{ tipo }}"{% if cor %} style="background: {{ cor }}"{% endif %}></i>{{ texto }}</span>{% endfor %}</div>
+            {% elif p.tipo == 'svg' %}
+                <div class="grafico">{{ p.svg }}</div>
+            {% elif p.tipo == 'mapa' %}
+                <div class="corpos">{% for c in p.corpos %}<img src="{{ c }}" alt="">{% endfor %}</div>
+                {% if p.legenda %}<div class="leg">{% for tipo, cor, texto in p.legenda %}<span><i class="{{ tipo }}" style="background: {{ cor }}"></i>{{ texto }}</span>{% endfor %}</div>{% endif %}
+            {% elif p.tipo == 'lista' %}
+                <div class="lista{% if p.barras %} com-barras{% endif %}">
+                {% for it in p.itens %}
+                    <div class="item">
+                        {% if it.marcador %}<span class="marcador">{{ it.marcador }}</span>{% else %}<span class="quadro" style="background: {{ it.cor }}"></span>{% endif %}
+                        <span class="nome">{{ it.nome }}</span>
+                        <span class="val">{{ it.valor }}</span>
+                        {% if it.nota %}<span class="nota {{ it.classe }}">{{ it.nota }}</span>{% endif %}
+                        {% if p.barras %}<span class="trilho"><i style="width: {{ '%.1f'|format((it.barra or 0) * 100) }}%"></i></span>{% endif %}
+                    </div>
+                {% endfor %}
+                </div>
+                {% if p.nota_rodape %}<p class="nota-rodape">{{ p.nota_rodape }}</p>{% endif %}
+            {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="z rodape"><span>Feito com FitLog · {{ selo }}</span><b>fitlog.vip</b></div>
+</div>
+</body>
+</html>
