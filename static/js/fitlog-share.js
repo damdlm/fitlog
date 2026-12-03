@@ -164,7 +164,8 @@
             '.fl-share-pontos { display: flex; justify-content: center; gap: 7px; }' +
             '.fl-share-pontos i { width: 7px; height: 7px; border-radius: 50%; background: rgba(160,160,160,.45);' +
             ' transition: background .2s, transform .2s; }' +
-            '.fl-share-pontos i.ativo { background: #F28C33; transform: scale(1.25); }';
+            '.fl-share-pontos i.ativo { background: #F28C33; transform: scale(1.25); }' +
+            '#fitlogShareTemas .fl-share-tema-ativo { background: #F28C33; border-color: #F28C33; color: #fff; }';
         document.head.appendChild(estilo);
     }
 
@@ -180,21 +181,32 @@
         opcoes = opcoes || {};
         // previas: tema -> Promise do quadro aberto; cache/pendentes: JPEG por tema
         const estado = { tema: temaSalvo(), previas: {}, cache: {}, pendentes: {}, vivo: true };
+        // Carrossel infinito: uma cópia do último tema antes do primeiro e do
+        // primeiro depois do último. Ao parar numa cópia, pula (sem animação)
+        // para o slide de verdade -- do último volta ao primeiro e vice-versa.
+        // A cópia mostra a mesma prévia (mesmo HTML, sem nova chamada ao
+        // servidor); o JPEG sai sempre do slide de verdade.
+        const htmlSlide = (t, copia) =>
+            '<div class="fl-share-slide" data-tema="' + t[0] + '"' + (copia ? ' data-copia="1" aria-hidden="true"' : '') +
+                ' role="group" aria-label="Tema ' + t[1] + '">' +
+                '<div class="fl-share-quadro">' +
+                    '<iframe title="Prévia da imagem no tema ' + t[1] + '" tabindex="-1" aria-hidden="true"></iframe>' +
+                    '<div class="fl-share-carregando" role="status" aria-label="Carregando a prévia">' + ATOMO + '</div>' +
+                    '<p class="fl-share-falha" hidden>Não consegui gerar esse tema agora. Toque para tentar de novo.</p>' +
+                '</div>' +
+            '</div>';
         raiz.innerHTML =
             '<div class="fl-share-trilho" tabindex="0" aria-roledescription="carrossel" aria-label="Temas da imagem">' +
-            TEMAS.map(t =>
-                '<div class="fl-share-slide" data-tema="' + t[0] + '" role="group" aria-label="Tema ' + t[1] + '">' +
-                    '<div class="fl-share-quadro">' +
-                        '<iframe title="Prévia da imagem no tema ' + t[1] + '" tabindex="-1" aria-hidden="true"></iframe>' +
-                        '<div class="fl-share-carregando" role="status" aria-label="Carregando a prévia">' + ATOMO + '</div>' +
-                        '<p class="fl-share-falha" hidden>Não consegui gerar esse tema agora. Toque para tentar de novo.</p>' +
-                    '</div>' +
-                '</div>').join('') +
+            htmlSlide(TEMAS[TEMAS.length - 1], true) + TEMAS.map(t => htmlSlide(t, false)).join('') + htmlSlide(TEMAS[0], true) +
             '</div>' +
             '<div class="fl-share-pontos" aria-hidden="true">' + TEMAS.map(() => '<i></i>').join('') + '</div>';
         const trilho = raiz.querySelector('.fl-share-trilho');
         const chaves = TEMAS.map(t => t[0]);
-        const slide = tema => raiz.querySelector('.fl-share-slide[data-tema="' + tema + '"]');
+        // slide de verdade do tema; slides() inclui as cópias
+        const slide = tema => raiz.querySelector('.fl-share-slide[data-tema="' + tema + '"]:not([data-copia])');
+        const slides = tema => raiz.querySelectorAll('.fl-share-slide[data-tema="' + tema + '"]');
+        // posição no trilho: 0 = cópia do último, 1..n = temas, n+1 = cópia do primeiro
+        const temaNaPosicao = i => i <= 0 ? chaves[chaves.length - 1] : (i > chaves.length ? chaves[0] : chaves[i - 1]);
         let ultimoToque = 0;
         let timerCaptura = null;
 
@@ -206,11 +218,12 @@
         }
 
         function mostrar(tema, situacao) {
-            const s = slide(tema);
-            s.classList.toggle('pronto', situacao === 'pronta');
-            s.dataset.falhou = situacao === 'falhou' ? '1' : '';
-            s.querySelector('.fl-share-carregando').hidden = situacao !== 'carregando';
-            s.querySelector('.fl-share-falha').hidden = situacao !== 'falhou';
+            slides(tema).forEach(function (s) {
+                s.classList.toggle('pronto', situacao === 'pronta');
+                s.dataset.falhou = situacao === 'falhou' ? '1' : '';
+                s.querySelector('.fl-share-carregando').hidden = situacao !== 'carregando';
+                s.querySelector('.fl-share-falha').hidden = situacao !== 'falhou';
+            });
         }
 
         // Prévia: a arte aberta no quadro do slide.
@@ -218,7 +231,10 @@
             if (!estado.previas[tema]) {
                 mostrar(tema, 'carregando');
                 const quadro = slide(tema).querySelector('iframe');
+                const copias = Array.from(slides(tema)).filter(s => s.dataset.copia).map(s => s.querySelector('iframe'));
                 estado.previas[tema] = buscarHtml(tipo, dados, tema).then(function (html) {
+                    // a cópia (carrossel infinito) carrega o mesmo HTML, sem esperar por ela
+                    copias.forEach(function (q) { abrirNoQuadro(q, html).catch(function () {}); });
                     return abrirNoQuadro(quadro, html);
                 }).then(function () {
                     mostrar(tema, 'pronta');
@@ -280,11 +296,16 @@
             agendarCapturas();
         }
 
+        // rolagem pedida por toque no tema: os botões não piscam nos temas do meio
+        let rolandoAte = null;
         function irPara(tema, suave) {
             const i = chaves.indexOf(tema);
             if (i < 0) return;
             ultimoToque = performance.now();
-            if (trilho.clientWidth) trilho.scrollTo({ left: i * trilho.clientWidth, behavior: suave ? 'smooth' : 'auto' });
+            if (trilho.clientWidth) {
+                rolandoAte = suave ? tema : null;
+                trilho.scrollTo({ left: (i + 1) * trilho.clientWidth, behavior: suave ? 'smooth' : 'auto' });
+            }
             definir(tema);
         }
 
@@ -299,28 +320,45 @@
             largura = w;
             const q = raiz.querySelector('.fl-share-quadro');
             if (q && q.clientWidth) raiz.style.setProperty('--fl-share-escala', String(q.clientWidth / 1080));
-            trilho.scrollTo({ left: chaves.indexOf(estado.tema) * w, behavior: 'auto' });
+            trilho.scrollTo({ left: (chaves.indexOf(estado.tema) + 1) * w, behavior: 'auto' });
         }
         if (window.ResizeObserver) new ResizeObserver(posicionar).observe(trilho);
         else window.addEventListener('resize', posicionar);
 
-        // arrastou: o slide mais visível vira o tema
+        // Arrastando: o tema muda junto com o dedo (botões e bolinhas na hora,
+        // a cada quadro); o pesado (JPEG) espera o carrossel assentar. Ao parar
+        // numa cópia, pula para o slide de verdade.
         let espera = null;
+        let quadroPendente = 0;
+        function assentar() {
+            rolandoAte = null;
+            if (!largura || trilho.clientWidth !== largura) return;  // reposicionando (posicionar)
+            const i = Math.round(trilho.scrollLeft / largura);
+            if (i <= 0) trilho.scrollLeft = chaves.length * largura;
+            else if (i > chaves.length) trilho.scrollLeft = largura;
+            const tema = temaNaPosicao(i);
+            if (tema !== estado.tema) definir(tema);
+        }
         trilho.addEventListener('scroll', function () {
             ultimoToque = performance.now();
+            if (!quadroPendente) {
+                quadroPendente = requestAnimationFrame(function () {
+                    quadroPendente = 0;
+                    if (rolandoAte || !largura || trilho.clientWidth !== largura) return;
+                    const tema = temaNaPosicao(Math.round(trilho.scrollLeft / largura));
+                    if (tema !== estado.tema) definir(tema);
+                });
+            }
             clearTimeout(espera);
-            espera = setTimeout(function () {
-                if (trilho.clientWidth !== largura) return;  // reposicionando (posicionar)
-                const i = Math.round(trilho.scrollLeft / Math.max(1, trilho.clientWidth));
-                const tema = chaves[Math.min(chaves.length - 1, Math.max(0, i))];
-                if (tema !== estado.tema) definir(tema);
-            }, 90);
+            espera = setTimeout(assentar, 120);
         }, { passive: true });
         trilho.addEventListener('pointerdown', function () { ultimoToque = performance.now(); }, { passive: true });
         trilho.addEventListener('keydown', function (evento) {
             const passo = evento.key === 'ArrowRight' ? 1 : evento.key === 'ArrowLeft' ? -1 : 0;
-            const i = chaves.indexOf(estado.tema) + passo;
-            if (passo && i >= 0 && i < chaves.length) { evento.preventDefault(); irPara(chaves[i], true); }
+            if (!passo || !largura) return;
+            evento.preventDefault();
+            // anda um slide (passando pela cópia nas pontas: o assentar pula para o de verdade)
+            trilho.scrollTo({ left: (chaves.indexOf(estado.tema) + 1 + passo) * largura, behavior: 'smooth' });
         });
         raiz.addEventListener('click', function (evento) {
             const falha = evento.target.closest('.fl-share-falha');
@@ -411,7 +449,7 @@
     function marcarTema(tema) {
         modalEl.querySelectorAll('#fitlogShareTemas [data-tema]').forEach(function (botao) {
             const ativo = botao.dataset.tema === tema;
-            botao.classList.toggle('btn-warning', ativo);
+            botao.classList.toggle('fl-share-tema-ativo', ativo);
             botao.classList.toggle('btn-outline-light', !ativo);
             botao.setAttribute('aria-pressed', ativo ? 'true' : 'false');
         });

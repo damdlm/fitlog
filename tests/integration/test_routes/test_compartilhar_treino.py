@@ -77,6 +77,15 @@ class TestImagem:
         assert 'estado.previas[tema] = buscarHtml(tipo, dados, tema).then(function (html) {' in js
         assert 'estado.pendentes[tema] = previa(tema).then(capturar).then(function (imagem) {' in js
         assert 'const OCIOSO_MS = 1200;' in js and 'if (!proximo && parado >= OCIOSO_MS)' in js
+        # carrossel infinito: cópia do último antes do primeiro e do primeiro
+        # depois do último; ao parar numa cópia, pula para o slide de verdade
+        assert 'htmlSlide(TEMAS[TEMAS.length - 1], true) + TEMAS.map(t => htmlSlide(t, false)).join(\'\') + htmlSlide(TEMAS[0], true)' in js
+        assert 'if (i <= 0) trilho.scrollLeft = chaves.length * largura;' in js
+        assert 'else if (i > chaves.length) trilho.scrollLeft = largura;' in js
+        # o tema acompanha o dedo (a cada quadro), sem esperar o carrossel parar
+        assert 'quadroPendente = requestAnimationFrame(function () {' in js
+        # botão do tema ativo em laranja (não o amarelo do Bootstrap)
+        assert "#fitlogShareTemas .fl-share-tema-ativo { background: #F28C33;" in js and 'btn-warning' not in js
         # ordem Light, Tech, Rock; abre no último tema usado e, na primeira vez, no Light
         assert "const TEMAS = [['claro', 'Light'], ['tech', 'Tech'], ['rock', 'Rock']];" in js
         assert 'const estado = { tema: temaSalvo(),' in js
