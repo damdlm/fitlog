@@ -6,7 +6,9 @@
     (próximo da ficha) com o botão de começar, a semana em dias e os
     últimos treinos. Evolução e mapa muscular ficam nas Estatísticas. -#}
 <style>
-    .ini { display: grid; gap: 14px; }
+    /* minmax(0, 1fr): a coluna não cresce além da tela por causa de um texto
+       que não quebra (ex.: chip com nome longo de exercício) */
+    .ini { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .ini-ola { font-size: 1.3rem; font-weight: 700; margin: 0; color: var(--fl-c-txt, #2D2D2D); }
     .ini-card { background: var(--fl-c-sup, #fff); border: 1px solid rgba(20, 20, 20, .08); border-radius: 18px; padding: 16px; }
     .ini-card-titulo { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; margin: 0 0 12px; color: var(--fl-c-txt, #2D2D2D); }
