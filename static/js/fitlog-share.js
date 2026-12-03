@@ -5,15 +5,17 @@
  * Tech e Rock (o carrossel abre no último tema usado; na primeira vez, no Light). O servidor monta a arte em HTML/CSS
  * (routes/compartilhar_routes.py + services/arte_compartilhar.py, modelo
  * templates/compartilhar/arte.html) e o próprio navegador desenha a imagem
- * (JPEG): a arte abre num quadro invisível (iframe, isolado do CSS do site)
- * e a SnapDOM (static/vendor/snapdom, carregada dentro do quadro) captura.
+ * (JPEG): a arte abre num quadro (iframe, isolado do CSS do site) e a SnapDOM
+ * (static/vendor/snapdom, carregada dentro do quadro) captura.
  * O modal mostra um carrossel com uma prévia por tema (arrastar troca o
  * tema), o seletor de tema e baixar/compartilhar.
  *
  * Velocidade:
- * - o modal abre na hora; cada slide mostra o átomo de carregamento até a
- *   imagem dele ficar pronta;
- * - o tema visível é gerado primeiro e os outros em seguida (trocar é instantâneo);
+ * - o modal abre na hora, com o átomo de carregamento em cada slide;
+ * - a prévia é a própria arte encolhida no slide (aparece em uma fração de
+ *   segundo); o JPEG, que é o pesado, é desenhado por trás -- o do tema na tela
+ *   logo, os outros só com o carrossel parado -- e baixar/compartilhar
+ *   habilitam quando ele fica pronto;
  * - com a página parada, baixa antes os arquivos da arte (script, fontes, logo e
  *   fundo do tema salvo), listados em data-recursos/data-fundos da tag <script>
  *   (templates/compartilhar/_script.html). Não baixa com "economia de dados".
@@ -78,38 +80,7 @@
         }));
     }
 
-    // Desenha o HTML da arte num quadro invisível e devolve a imagem (Blob JPEG).
-    function desenhar(html) {
-        const quadro = document.createElement('iframe');
-        quadro.setAttribute('aria-hidden', 'true');
-        quadro.tabIndex = -1;
-        quadro.style.cssText = 'position:fixed; left:-12000px; top:0; width:1080px; height:1920px; border:0; pointer-events:none;';
-        const carregou = new Promise(function (ok, erro) {
-            quadro.onload = ok;
-            setTimeout(function () { erro(new Error('quadro não carregou')); }, 20000);
-        });
-        quadro.srcdoc = html;
-        document.body.appendChild(quadro);
-        return carregou.then(async function () {
-            const win = quadro.contentWindow;
-            const doc = quadro.contentDocument;
-            if (!win.snapdom) throw new Error('SnapDOM indisponível');
-            await Promise.all([
-                doc.fonts.load('800 60px "FL Inter"'), doc.fonts.load('400 30px "FL Inter"'), doc.fonts.load('400 30px "FL Mono"')
-            ]).catch(function () {});
-            await doc.fonts.ready;
-            await aguardarImagens(doc);
-            const arte = doc.querySelector('.arte');
-            const opcoes = { dpr: 1, scale: 1, embedFonts: true };
-            if (WEBKIT) await (await win.snapdom(arte, opcoes)).toCanvas({ dpr: 1, scale: 1 });
-            const captura = await win.snapdom(arte, opcoes);
-            return captura.toBlob(FORMATO);
-        }).finally(function () {
-            quadro.remove();
-        });
-    }
-
-    function buscarImagem(tipo, dados, tema) {
+    function buscarHtml(tipo, dados, tema) {
         return fetch('/compartilhar/arte/' + encodeURIComponent(tipo) + '?tema=' + encodeURIComponent(tema), {
             method: 'POST',
             credentials: 'same-origin',
@@ -118,25 +89,59 @@
         }).then(function (resposta) {
             if (!resposta.ok) throw new Error('HTTP ' + resposta.status);
             return resposta.text();
-        }).then(desenhar).then(function (blob) {
-            // data: (e não blob:) -- a CSP do site só libera data: em img-src
-            return new Promise(function (resolve, reject) {
-                const leitor = new FileReader();
-                leitor.onload = () => resolve({ blob: blob, url: leitor.result });
-                leitor.onerror = reject;
-                leitor.readAsDataURL(blob);
-            });
         });
     }
 
+    // Abre o HTML da arte no quadro (iframe 1080x1920, isolado do CSS do site)
+    // e espera fontes e imagens: a partir daí ele já serve de prévia.
+    function abrirNoQuadro(quadro, html) {
+        return new Promise(function (ok, erro) {
+            quadro.onload = ok;
+            setTimeout(function () { erro(new Error('quadro não carregou')); }, 20000);
+            quadro.srcdoc = html;
+        }).then(async function () {
+            const doc = quadro.contentDocument;
+            await Promise.all([
+                doc.fonts.load('800 60px "FL Inter"'), doc.fonts.load('400 30px "FL Inter"'), doc.fonts.load('400 30px "FL Mono"')
+            ]).catch(function () {});
+            await doc.fonts.ready;
+            await aguardarImagens(doc);
+        });
+    }
+
+    // Desenha a arte do quadro (já aberta) como JPEG -- a parte pesada (no
+    // celular, 1 a 3 s com a tela parada), por isso só roda quando preciso.
+    async function capturar(quadro) {
+        const win = quadro.contentWindow;
+        if (!win || !win.snapdom) throw new Error('SnapDOM indisponível');
+        const arte = quadro.contentDocument.querySelector('.arte');
+        const opcoes = { dpr: 1, scale: 1, embedFonts: true };
+        if (WEBKIT) await (await win.snapdom(arte, opcoes)).toCanvas({ dpr: 1, scale: 1 });
+        const blob = await (await win.snapdom(arte, opcoes)).toBlob(FORMATO);
+        // data: (e não blob:) -- a CSP do site só libera data: em img-src
+        const url = await new Promise(function (resolve, reject) {
+            const leitor = new FileReader();
+            leitor.onload = () => resolve(leitor.result);
+            leitor.onerror = reject;
+            leitor.readAsDataURL(blob);
+        });
+        return { blob: blob, url: url };
+    }
+
     // ------------------------------------------------------------------
-    // Carrossel de prévias: um slide por tema. Arrastar para o lado troca o
-    // tema; cada slide mostra o átomo de carregamento (.fl-atom, de
-    // static/css/page-transition.css) até a imagem dele ficar pronta. O tema
-    // visível é gerado primeiro e os outros em seguida, um por vez.
+    // Carrossel de prévias: um slide por tema; arrastar troca o tema. Cada
+    // slide mostra o átomo de carregamento (.fl-atom, de
+    // static/css/page-transition.css) até a prévia aparecer.
+    //
+    // A prévia é a própria arte (HTML) num quadro encolhido -- aparece na
+    // hora. O JPEG (baixar/compartilhar) é desenhado depois, por trás: o do
+    // tema na tela logo que ele assenta; os dos outros só com o carrossel
+    // parado, para não travar o arrastar.
     // ------------------------------------------------------------------
     const ATOMO = '<div class="fl-atom" aria-hidden="true"><div class="fl-dot-orbit"></div>' +
         '<div class="fl-dot-orbit"></div><div class="fl-dot-orbit"></div><div class="fl-dot-orbit"></div></div>';
+    const ASSENTAR_MS = 350;      // tema na tela: espera o arrastar assentar
+    const OCIOSO_MS = 1200;       // outros temas: só depois disso sem mexer no carrossel
 
     function injetarEstilo() {
         if (document.getElementById('fitlogShareEstilo')) return;
@@ -150,10 +155,12 @@
             ' scroll-snap-align: center; scroll-snap-stop: always; }' +
             '.fl-share-quadro { position: relative; height: min(58vh, 560px); aspect-ratio: 9 / 16; border-radius: 14px;' +
             ' overflow: hidden; background: #1c1c1c; box-shadow: 0 10px 30px rgba(0,0,0,.4); }' +
-            '.fl-share-quadro img { display: block; width: 100%; height: 100%; object-fit: cover; }' +
+            '.fl-share-quadro iframe { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; border: 0;' +
+            ' transform: scale(var(--fl-share-escala, .26)); transform-origin: 0 0; pointer-events: none; visibility: hidden; }' +
+            '.fl-share-slide.pronto iframe { visibility: visible; }' +
             '.fl-share-carregando { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }' +
             '.fl-share-falha { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;' +
-            ' margin: 0; padding: 24px; font-size: .85rem; color: #ffb3a8; text-align: center; cursor: pointer; }' +
+            ' margin: 0; padding: 24px; font-size: .85rem; color: #ffb3a8; text-align: center; cursor: pointer; background: #1c1c1c; }' +
             '.fl-share-pontos { display: flex; justify-content: center; gap: 7px; }' +
             '.fl-share-pontos i { width: 7px; height: 7px; border-radius: 50%; background: rgba(160,160,160,.45);' +
             ' transition: background .2s, transform .2s; }' +
@@ -163,21 +170,23 @@
 
     /**
      * Monta o carrossel em `raiz` (elemento vazio, já visível na tela).
-     * opcoes.aoMudar(tema, pronta): chamado quando o tema visível muda ou a
-     * imagem dele fica pronta (pronta = true) ou falha (pronta = false).
-     * Devolve { tema(), irPara(tema), imagem() -> Promise<{ blob, url }>, encerrar() }.
+     * opcoes.aoMudar(tema, pronta): chamado quando o tema visível muda ou o
+     * JPEG dele fica pronto (pronta = true), está sendo preparado (null) ou
+     * falhou (false).
+     * Devolve { tema(), irPara(tema), imagem() -> Promise<{ blob, url }>, pronta(), encerrar() }.
      */
     function criarCarrossel(raiz, tipo, dados, opcoes) {
         injetarEstilo();
         opcoes = opcoes || {};
-        const estado = { tema: temaSalvo(), cache: {}, pendentes: {}, vivo: true };
+        // previas: tema -> Promise do quadro aberto; cache/pendentes: JPEG por tema
+        const estado = { tema: temaSalvo(), previas: {}, cache: {}, pendentes: {}, vivo: true };
         raiz.innerHTML =
             '<div class="fl-share-trilho" tabindex="0" aria-roledescription="carrossel" aria-label="Temas da imagem">' +
             TEMAS.map(t =>
                 '<div class="fl-share-slide" data-tema="' + t[0] + '" role="group" aria-label="Tema ' + t[1] + '">' +
                     '<div class="fl-share-quadro">' +
-                        '<img alt="Prévia da imagem no tema ' + t[1] + '" hidden>' +
-                        '<div class="fl-share-carregando" role="status" aria-label="Gerando a imagem">' + ATOMO + '</div>' +
+                        '<iframe title="Prévia da imagem no tema ' + t[1] + '" tabindex="-1" aria-hidden="true"></iframe>' +
+                        '<div class="fl-share-carregando" role="status" aria-label="Carregando a prévia">' + ATOMO + '</div>' +
                         '<p class="fl-share-falha" hidden>Não consegui gerar esse tema agora. Toque para tentar de novo.</p>' +
                     '</div>' +
                 '</div>').join('') +
@@ -186,32 +195,52 @@
         const trilho = raiz.querySelector('.fl-share-trilho');
         const chaves = TEMAS.map(t => t[0]);
         const slide = tema => raiz.querySelector('.fl-share-slide[data-tema="' + tema + '"]');
+        let ultimoToque = 0;
+        let timerCaptura = null;
 
         function avisar(tema) {
             if (estado.vivo && tema === estado.tema && opcoes.aoMudar) {
-                opcoes.aoMudar(tema, estado.cache[tema] ? true : (estado.pendentes[tema] ? null : false));
+                const falhou = slide(tema).dataset.falhou === '1';
+                opcoes.aoMudar(tema, estado.cache[tema] ? true : (falhou ? false : null));
             }
         }
 
         function mostrar(tema, situacao) {
             const s = slide(tema);
-            s.querySelector('.fl-share-carregando').hidden = situacao !== 'gerando';
+            s.classList.toggle('pronto', situacao === 'pronta');
+            s.dataset.falhou = situacao === 'falhou' ? '1' : '';
+            s.querySelector('.fl-share-carregando').hidden = situacao !== 'carregando';
             s.querySelector('.fl-share-falha').hidden = situacao !== 'falhou';
-            const img = s.querySelector('img');
-            if (situacao === 'pronta') {
-                img.src = estado.cache[tema].url;
-                img.hidden = false;
-            }
         }
 
+        // Prévia: a arte aberta no quadro do slide.
+        function previa(tema) {
+            if (!estado.previas[tema]) {
+                mostrar(tema, 'carregando');
+                const quadro = slide(tema).querySelector('iframe');
+                estado.previas[tema] = buscarHtml(tipo, dados, tema).then(function (html) {
+                    return abrirNoQuadro(quadro, html);
+                }).then(function () {
+                    mostrar(tema, 'pronta');
+                    avisar(tema);
+                    return quadro;
+                }, function (falha) {
+                    delete estado.previas[tema];
+                    mostrar(tema, 'falhou');
+                    avisar(tema);
+                    throw falha;
+                });
+            }
+            return estado.previas[tema];
+        }
+
+        // JPEG do tema (baixar/compartilhar): desenhado a partir da prévia.
         function gerar(tema) {
             if (estado.cache[tema]) return Promise.resolve(estado.cache[tema]);
             if (!estado.pendentes[tema]) {
-                mostrar(tema, 'gerando');
-                estado.pendentes[tema] = buscarImagem(tipo, dados, tema).then(function (imagem) {
+                estado.pendentes[tema] = previa(tema).then(capturar).then(function (imagem) {
                     estado.cache[tema] = imagem;
                     delete estado.pendentes[tema];
-                    mostrar(tema, 'pronta');
                     avisar(tema);
                     return imagem;
                 }, function (falha) {
@@ -224,27 +253,37 @@
             return estado.pendentes[tema];
         }
 
-        // Os outros temas, um por vez, depois do que está na tela.
-        function gerarRestantes() {
-            chaves.filter(t => !estado.cache[t]).reduce(function (fila, tema) {
-                return fila.then(function () {
-                    if (!estado.vivo) return null;
-                    return gerar(tema).catch(function () { /* tenta de novo ao tocar no slide */ });
-                });
-            }, Promise.resolve());
+        // Fila dos JPEGs: o do tema na tela assim que ele assenta; os outros
+        // só com o carrossel parado (cada um trava a tela por um instante).
+        function agendarCapturas() {
+            clearTimeout(timerCaptura);
+            timerCaptura = setTimeout(function () {
+                if (!estado.vivo) return;
+                const parado = performance.now() - ultimoToque;
+                if (parado < ASSENTAR_MS) return agendarCapturas();
+                let proximo = estado.cache[estado.tema] ? null : estado.tema;
+                if (!proximo && parado >= OCIOSO_MS) proximo = chaves.find(t => !estado.cache[t] && slide(t).dataset.falhou !== '1');
+                if (!proximo) {
+                    if (chaves.some(t => !estado.cache[t] && slide(t).dataset.falhou !== '1')) agendarCapturas();
+                    return;
+                }
+                gerar(proximo).catch(function () {}).then(agendarCapturas);
+            }, ASSENTAR_MS);
         }
 
         function definir(tema) {
             if (tema !== estado.tema) salvarTema(tema);
             estado.tema = tema;
             raiz.querySelectorAll('.fl-share-pontos i').forEach((p, i) => p.classList.toggle('ativo', chaves[i] === tema));
-            if (!estado.cache[tema] && !estado.pendentes[tema]) gerar(tema).catch(function () {});
+            previa(tema).catch(function () {});
             avisar(tema);
+            agendarCapturas();
         }
 
         function irPara(tema, suave) {
             const i = chaves.indexOf(tema);
             if (i < 0) return;
+            ultimoToque = performance.now();
             if (trilho.clientWidth) trilho.scrollTo({ left: i * trilho.clientWidth, behavior: suave ? 'smooth' : 'auto' });
             definir(tema);
         }
@@ -252,12 +291,14 @@
         // O modal do Bootstrap só aparece depois da animação do fundo: até lá o
         // carrossel não tem largura e não dá para rolar até o tema salvo. Ao
         // ganhar (ou mudar de) largura -- inclusive girando o celular --, volta
-        // para o slide do tema atual.
+        // para o slide do tema atual e ajusta a escala das prévias.
         let largura = 0;
         function posicionar() {
             const w = trilho.clientWidth;
             if (!w || w === largura) return;
             largura = w;
+            const q = raiz.querySelector('.fl-share-quadro');
+            if (q && q.clientWidth) raiz.style.setProperty('--fl-share-escala', String(q.clientWidth / 1080));
             trilho.scrollTo({ left: chaves.indexOf(estado.tema) * w, behavior: 'auto' });
         }
         if (window.ResizeObserver) new ResizeObserver(posicionar).observe(trilho);
@@ -266,6 +307,7 @@
         // arrastou: o slide mais visível vira o tema
         let espera = null;
         trilho.addEventListener('scroll', function () {
+            ultimoToque = performance.now();
             clearTimeout(espera);
             espera = setTimeout(function () {
                 if (trilho.clientWidth !== largura) return;  // reposicionando (posicionar)
@@ -274,6 +316,7 @@
                 if (tema !== estado.tema) definir(tema);
             }, 90);
         }, { passive: true });
+        trilho.addEventListener('pointerdown', function () { ultimoToque = performance.now(); }, { passive: true });
         trilho.addEventListener('keydown', function (evento) {
             const passo = evento.key === 'ArrowRight' ? 1 : evento.key === 'ArrowLeft' ? -1 : 0;
             const i = chaves.indexOf(estado.tema) + passo;
@@ -281,19 +324,25 @@
         });
         raiz.addEventListener('click', function (evento) {
             const falha = evento.target.closest('.fl-share-falha');
-            if (falha) gerar(falha.closest('.fl-share-slide').dataset.tema).catch(function () {});
+            if (!falha) return;
+            const tema = falha.closest('.fl-share-slide').dataset.tema;
+            delete estado.previas[tema];
+            gerar(tema).catch(function () {});
         });
 
         irPara(estado.tema, false);
         posicionar();
-        gerar(estado.tema).then(gerarRestantes, gerarRestantes);
+        // prévia do tema na tela primeiro; as dos outros logo depois (são leves)
+        previa(estado.tema).catch(function () {}).then(function () {
+            chaves.forEach(function (t) { if (estado.vivo) previa(t).catch(function () {}); });
+        });
 
         return {
             tema: () => estado.tema,
             irPara: tema => irPara(tema, true),
             imagem: () => gerar(estado.tema),
             pronta: () => estado.cache[estado.tema] || null,
-            encerrar: function () { estado.vivo = false; }
+            encerrar: function () { estado.vivo = false; clearTimeout(timerCaptura); }
         };
     }
 
@@ -404,7 +453,6 @@
         // Para telas com modal próprio (resumo do treino, registrar_treino.html):
         // o mesmo carrossel.
         TEMAS: TEMAS.map(t => ({ chave: t[0], nome: t[1] })),
-        criarCarrossel: criarCarrossel,
-        gerarImagem: (tipo, dados, tema) => buscarImagem(tipo, dados, tema)  // Promise<{ blob, url (data:) }>
+        criarCarrossel: criarCarrossel
     };
 })();

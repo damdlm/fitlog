@@ -69,7 +69,14 @@ class TestImagem:
         assert '<div class="fl-atom" aria-hidden="true">' in js        # mesmo átomo da transição de página
         assert 'scroll-snap-type: x mandatory' in js                    # arrastar troca o tema
         assert 'new ResizeObserver(posicionar).observe(trilho)' in js   # abre no tema salvo 
-        assert 'criarCarrossel: criarCarrossel,' in js
+        assert 'criarCarrossel: criarCarrossel' in js
+        # prévia na hora (a própria arte encolhida no slide, sem roubar o
+        # arrastar) e o JPEG por trás: o do tema na tela quando ele assenta,
+        # os outros só com o carrossel parado
+        assert 'transform: scale(var(--fl-share-escala, .26)); transform-origin: 0 0; pointer-events: none;' in js
+        assert 'estado.previas[tema] = buscarHtml(tipo, dados, tema).then(function (html) {' in js
+        assert 'estado.pendentes[tema] = previa(tema).then(capturar).then(function (imagem) {' in js
+        assert 'const OCIOSO_MS = 1200;' in js and 'if (!proximo && parado >= OCIOSO_MS)' in js
         # ordem Light, Tech, Rock; abre no último tema usado e, na primeira vez, no Light
         assert "const TEMAS = [['claro', 'Light'], ['tech', 'Tech'], ['rock', 'Rock']];" in js
         assert 'const estado = { tema: temaSalvo(),' in js
