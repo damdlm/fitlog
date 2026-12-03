@@ -43,7 +43,7 @@ class TestImagem:
         for tema in ('rock', 'tech', 'claro'):
             assert f'aria-checked="{"true" if tema == "rock" else "false"}" data-share-estilo="{tema}"' in bloco
         assert '</span>Light' in bloco
-        assert 'id="resumoPreviaImg"' in html and 'id="resumoPreviaCarregando"' in html
+        assert 'id="resumoCarrossel"' in html                    # carrossel (um slide por tema)
         # o card antigo (html2canvas) saiu
         assert 'html2canvas' not in html and 'id="shareCard"' not in html
 
@@ -51,12 +51,22 @@ class TestImagem:
         html = _html(client, app, 'sh_motor')
         assert '/static/js/fitlog-share.js' in html and 'data-recursos="' in html
         js = _script_resumo(html)
-        assert "window.FitLogShare.gerarImagem('treino', p.dados, tema)" in js
-        assert 'window.FitLogShare.salvarTema(tema);' in js       # mesmo tema do app todo
         assert "const NOME_ARQUIVO = 'fitlog-treino.jpg';" in js
-        # gera já ao abrir (o iOS só compartilha logo após o toque) e depois os outros temas
-        abrir = js[js.index('    function abrir() {'):js.index('    // Imagem (Blob JPEG) do tema escolhido')]
-        assert 'mostrarPrevia(p, tema);' in abrir and 'gerarRestantes(p);' in abrir
+        # o carrossel nasce ao abrir: gera já (o iOS só compartilha logo após o
+        # toque) e o tema escolhido vale para o app todo (fitlog-share.js)
+        abrir = js[js.index('    function abrir() {'):js.index('    // Imagem (Blob JPEG) do tema na tela')]
+        assert "window.FitLogShare.criarCarrossel(raiz, 'treino', dados, {" in abrir
+        assert 'carrossel.imagem().then(function (imagem) { return imagem.blob; });' in js
+        # tocar no tema leva o carrossel até ele
+        assert 'if (carrossel) carrossel.irPara(b.dataset.shareEstilo);' in js
+
+    def test_carrossel_com_atomo(self):
+        with open('static/js/fitlog-share.js', encoding='utf-8') as f:
+            js = f.read()
+        assert '<div class="fl-atom" aria-hidden="true">' in js        # mesmo átomo da transição de página
+        assert 'scroll-snap-type: x mandatory' in js                    # arrastar troca o tema
+        assert 'new ResizeObserver(posicionar).observe(trilho)' in js   # abre no tema salvo
+        assert 'criarCarrossel: criarCarrossel,' in js
 
     def test_dados_da_arte(self, client, app):
         js = _script_resumo(_html(client, app, 'sh_dados'))

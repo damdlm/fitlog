@@ -2408,32 +2408,10 @@
         overflow: hidden;
     }
 
-    /* Prévia da imagem do treino: a arte 1080x1920 (temas Rock/Tech/Light)
-       que o FitLogShare gera (static/js/fitlog-share.js). Retângulo 9:16
-       escuro enquanto a imagem não chega. */
-    .resumo-previa {
-        position: relative;
-        width: min(100%, calc(52vh * 9 / 16));
-        aspect-ratio: 9 / 16;
-        margin: 0 auto;
-        border-radius: 14px;
-        overflow: hidden;
-        background: #222; /* tema: fixo */
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); /* tema: fixo */
-    }
-    .resumo-previa img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .resumo-previa-carregando {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(0, 0, 0, 0.45); /* tema: fixo */
+    /* Carrossel da imagem do treino (um slide por tema, com o átomo até a
+       imagem ficar pronta): FitLogShare.criarCarrossel, static/js/fitlog-share.js */
+    .resumo-carrossel {
+        margin: 0 -1rem;
     }
     .resumo-previa-erro {
         margin: 8px 0 0;
@@ -3631,13 +3609,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content resumo-modal-content">
             <div class="modal-body p-3 p-md-4">
-                <div class="resumo-previa" id="resumoPrevia">
-                    <img id="resumoPreviaImg" alt="Prévia da imagem do treino" hidden>
-                    <div class="resumo-previa-carregando" id="resumoPreviaCarregando">
-                        <span class="spinner-border text-light" role="status"><span class="visually-hidden">Gerando imagem...</span></span>
-                    </div>
-                </div>
-                <p class="resumo-previa-erro" id="resumoPreviaErro" hidden>Não consegui gerar a imagem agora. Toque em um tema para tentar de novo.</p>
+                <div id="resumoCarrossel" class="resumo-carrossel"></div>
 
                 <div class="share-estilos" role="radiogroup" aria-label="Tema da imagem">
                     <button type="button" class="share-estilo-opcao" role="radio" aria-checked="true" data-share-estilo="rock">
@@ -7162,13 +7134,14 @@ function tocarBipe() {
             + '\n\nRegistrado no FitLog';
     }
 
-    // ---- Imagem: a arte do treino nos temas Rock/Tech/Light, a mesma das
-    // estatísticas e do calendário. O servidor monta a arte
+    // ---- Imagem: carrossel com a arte do treino nos temas Rock/Tech/Light,
+    // o mesmo do compartilhar das estatísticas e do calendário.
+    // FitLogShare.criarCarrossel (fitlog-share.js) monta um slide por tema,
+    // com o átomo até a imagem ficar pronta; arrastar troca o tema (e ele
+    // vale para todo compartilhar do app). O servidor monta a arte
     // (POST /compartilhar/arte/treino, services/arte_compartilhar.py) e o
-    // navegador desenha o JPEG (FitLogShare.gerarImagem, fitlog-share.js).
-    // O tema escolhido vale para todo compartilhar do app.
-    // pedido: { dados, tema, cache: { tema: { blob, url } }, pendentes: { tema: Promise } }
-    let pedido = null;
+    // navegador desenha o JPEG.
+    let carrossel = null;
 
     function dadosDaArte(resumo) {
         return {
@@ -7188,93 +7161,37 @@ function tocarBipe() {
         };
     }
 
-    function temaInicial() {
-        return window.FitLogShare ? window.FitLogShare.temaSalvo() : 'rock';
-    }
-
     function marcarTema(tema) {
         document.querySelectorAll('[data-share-estilo]').forEach(function (b) {
             b.setAttribute('aria-checked', b.dataset.shareEstilo === tema ? 'true' : 'false');
         });
     }
 
-    // Imagem do tema: do cache, da geração em andamento ou nova.
-    function gerar(p, tema) {
-        if (p.cache[tema]) return Promise.resolve(p.cache[tema]);
-        if (!window.FitLogShare) return Promise.reject(new Error('FitLogShare indisponível'));
-        if (!p.pendentes[tema]) {
-            p.pendentes[tema] = window.FitLogShare.gerarImagem('treino', p.dados, tema).then(function (imagem) {
-                p.cache[tema] = imagem;
-                return imagem;
-            }).finally(function () {
-                delete p.pendentes[tema];
-            });
-        }
-        return p.pendentes[tema];
-    }
-
-    function mostrarPrevia(p, tema) {
-        const img = document.getElementById('resumoPreviaImg');
-        const carregando = document.getElementById('resumoPreviaCarregando');
-        const erro = document.getElementById('resumoPreviaErro');
-        erro.hidden = true;
-        if (p.cache[tema]) {
-            img.src = p.cache[tema].url;
-            img.hidden = false;
-            carregando.hidden = true;
+    function abrir() {
+        const dados = dadosDaArte(montarResumoTreino());
+        const modalEl = document.getElementById('modalResumoTreino');
+        if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        if (carrossel) carrossel.encerrar();
+        carrossel = null;
+        const raiz = document.getElementById('resumoCarrossel');
+        if (!raiz) return;
+        if (!window.FitLogShare) {
+            raiz.innerHTML = '<p class="resumo-previa-erro">Não consegui carregar a imagem agora.</p>';
             return;
         }
-        carregando.hidden = false;
-        gerar(p, tema).then(function () {
-            // só mostra se ainda é o tema escolhido (o aluno pode ter tocado em outro)
-            if (pedido === p && p.tema === tema) mostrarPrevia(p, tema);
-        }, function () {
-            if (pedido !== p || p.tema !== tema) return;
-            carregando.hidden = true;
-            erro.hidden = false;
+        // Gera já ao abrir, não só no toque em "Compartilhar": o iOS só aceita
+        // navigator.share() logo depois do toque, então a imagem precisa estar
+        // pronta (o aluno costuma olhar o resumo uns segundos antes). O modal
+        // já está na tela (display: block): o carrossel mede a largura.
+        carrossel = window.FitLogShare.criarCarrossel(raiz, 'treino', dados, {
+            aoMudar: function (tema) { marcarTema(tema); }
         });
     }
 
-    function escolherTema(tema) {
-        if (!pedido) return;
-        pedido.tema = tema;
-        if (window.FitLogShare) window.FitLogShare.salvarTema(tema);
-        marcarTema(tema);
-        mostrarPrevia(pedido, tema);
-    }
-
-    // Depois do primeiro, os outros temas são gerados um por vez: trocar fica instantâneo.
-    function gerarRestantes(p) {
-        if (!window.FitLogShare) return;
-        window.FitLogShare.TEMAS.map(function (t) { return t.chave; }).filter(function (t) { return !p.cache[t]; })
-            .reduce(function (fila, tema) {
-                return fila.then(function () {
-                    if (pedido !== p) return null;
-                    return gerar(p, tema).catch(function () { /* tenta de novo ao tocar no tema */ });
-                });
-            }, Promise.resolve());
-    }
-
-    function abrir() {
-        const tema = temaInicial();
-        const p = { dados: dadosDaArte(montarResumoTreino()), tema: tema, cache: {}, pendentes: {} };
-        pedido = p;
-        marcarTema(tema);
-        document.getElementById('resumoPreviaImg').hidden = true;
-        const modalEl = document.getElementById('modalResumoTreino');
-        if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
-
-        // Gera já ao abrir, não só no toque em "Compartilhar": o iOS só aceita
-        // navigator.share() logo depois do toque, então a imagem precisa estar
-        // pronta (o aluno costuma olhar o resumo uns segundos antes).
-        mostrarPrevia(p, tema);
-        gerar(p, tema).then(function () { gerarRestantes(p); }, function () { /* erro já aparece na prévia */ });
-    }
-
-    // Imagem (Blob JPEG) do tema escolhido; espera se ainda está sendo gerada.
+    // Imagem (Blob JPEG) do tema na tela; espera se ainda está sendo gerada.
     function obterImagem() {
-        if (!pedido) return Promise.reject(new Error('resumo não aberto'));
-        return gerar(pedido, pedido.tema).then(function (imagem) { return imagem.blob; });
+        if (!carrossel) return Promise.reject(new Error('resumo não aberto'));
+        return carrossel.imagem().then(function (imagem) { return imagem.blob; });
     }
 
     const NOME_ARQUIVO = 'fitlog-treino.jpg';
@@ -7304,7 +7221,7 @@ function tocarBipe() {
 
         document.querySelectorAll('[data-share-estilo]').forEach(function (b) {
             b.addEventListener('click', function () {
-                escolherTema(b.dataset.shareEstilo);
+                if (carrossel) carrossel.irPara(b.dataset.shareEstilo);
             });
         });
 
