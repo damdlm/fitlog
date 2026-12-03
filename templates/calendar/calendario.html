@@ -1420,6 +1420,97 @@
        Tudo isolado neste media query: celular e tablet (< 992px)
        continuam exatamente como antes.
        ========================================================== */
+    /* Resumo do mês no celular/tablet: três cards como no desktop (fundo do
+       tema, borda fina, ícone em pastilha laranja), compactos e centralizados:
+       ícone em cima, número e rótulo embaixo. Compartilhar redondo, no padrão das
+       estatísticas (.est-compartilhar): contorno e ícone laranja. */
+    @media (max-width: 991.98px) {
+        .calendar-page .month-summary-row {
+            max-width: none;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .calendar-page .month-summary {
+            background: transparent;
+            box-shadow: none;
+            padding: 0;
+            gap: 8px;
+            overflow: visible;
+        }
+        .calendar-page[data-theme="dark"] .month-summary { box-shadow: none; }
+        .calendar-page .month-summary-divider { display: none; }
+        .calendar-page .month-summary-tile {
+            align-items: center;
+            text-align: center;
+            padding: 9px 10px 8px;
+            background: var(--surface);
+            color: var(--text-primary);
+            border: 1px solid rgba(20, 20, 20, 0.07); /* tema: fixo */
+            border-radius: 16px;
+            box-shadow: 0 4px 14px rgba(20, 20, 20, 0.05); /* tema: fixo */
+        }
+        .calendar-page[data-theme="dark"] .month-summary-tile {
+            border-color: rgba(255, 255, 255, 0.07); /* tema: fixo */
+            box-shadow: none;
+        }
+        .calendar-page .month-summary-icon {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.82rem;
+            margin: 0 0 6px;
+            opacity: 1;
+            color: #fff; /* tema: fixo */
+            border-radius: 9px;
+            background: linear-gradient(135deg, var(--fl-accent) 0%, var(--fl-accent-2) 100%);
+            box-shadow: 0 4px 10px rgba(242, 140, 51, 0.28); /* tema: fixo */
+        }
+        .calendar-page .month-summary-value {
+            font-size: 1.12rem;
+            max-width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .calendar-page .month-summary-label {
+            font-size: 0.58rem;
+            letter-spacing: 0.03em;
+            color: var(--text-muted);
+            opacity: 1;
+            margin-top: 2px;
+        }
+        .calendar-page .btn-compartilhar-calendario {
+            width: 40px;
+            height: 40px;
+            min-height: 0;
+            align-self: center;
+            border-radius: 50%;
+            background: transparent;
+            border: 1px solid rgba(242, 140, 51, 0.5); /* tema: fixo */
+            color: var(--fl-c-txt-laranja, #a8560c);
+            font-size: 1rem;
+            box-shadow: none;
+        }
+        .calendar-page .btn-compartilhar-calendario:hover,
+        .calendar-page .btn-compartilhar-calendario:focus-visible {
+            transform: none;
+            background: rgba(242, 140, 51, 0.12); /* tema: fixo */
+            box-shadow: none;
+        }
+    }
+    /* Celulares comuns (até 430px): "129,3 mil" cabe no card */
+    @media (max-width: 430px) {
+        .calendar-page .month-summary-row,
+        .calendar-page .month-summary { gap: 6px; }
+        .calendar-page .month-summary-tile { padding: 8px 7px 7px; }
+        .calendar-page .month-summary-value { font-size: 0.98rem; letter-spacing: -0.03em; }
+        .calendar-page .month-summary-label { font-size: 0.55rem; letter-spacing: 0; }
+        .calendar-page .btn-compartilhar-calendario { width: 38px; height: 38px; }
+    }
+
     @media (min-width: 992px) {
         .calendar-page {
             --cal-accent-soft: rgba(242, 140, 51, 0.13);
