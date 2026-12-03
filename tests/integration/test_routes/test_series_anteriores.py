@@ -68,3 +68,53 @@ class TestSeriesAnteriores:
         # série a mais que da última vez: "—"; sem o detalhe: o resumo de antes
         assert "if (!s || (s[0] == null && s[1] == null)) return '—';" in html
         assert 'if (!detalhe) return anterior;' in html
+
+def _valores(html, chave, tipo, n):
+    """Valores dos campos ocultos carga_<chave>_<i> / reps_<chave>_<i>."""
+    out = []
+    for i in range(1, n + 1):
+        m = re.search(r'name="%s_%s_%d" class="%s-serie-input" data-serie="%d"\s*value="([^"]*)"' % (tipo, chave, i, tipo, i), html)
+        out.append(m.group(1) if m else None)
+    return out
+
+
+def _modo(html, chave):
+    return re.search(r'name="modo_series_%s" class="modo-series-flag" value="(\w+)"' % chave, html).group(1)
+
+
+class TestSeriesPreenchidas:
+    """Séries uma a uma já vêm com o que foi feito em cada série do último
+    treino (e é isso que é salvo se a pessoa não mexer)."""
+
+    def test_ultimo_treino_com_series_diferentes(self, client, app):
+        with app.app_context():
+            user = _criar_usuario('pre_dif')
+            versao, treino_id, ex = _montar_versao_com_treino_e_exercicio(user.id, date.today() - timedelta(days=30))
+            _registrar(user.id, versao.id, treino_id, ex.id, [(60, 12), (60, 10), (60, 8), (40, 9)], dias_atras=1)
+            chave = f'u_{ex.id}'
+        _login(client, 'pre_dif')
+        html = client.get(f'/registrar/registrar-treino?treino={treino_id}').get_data(as_text=True)
+        assert _modo(html, chave) == 'individual'
+        assert _valores(html, chave, 'carga', 4) == ['60.0', '60.0', '60.0', '40.0']
+        assert _valores(html, chave, 'reps', 4) == ['12', '10', '8', '9']
+        assert _valores(html, chave, 'carga', 5)[4] == ''        # 5ª série (a mais): vazia, usa o valor rápido
+
+    def test_ultimo_treino_com_series_iguais_fica_uniforme(self, client, app):
+        with app.app_context():
+            user = _criar_usuario('pre_igual')
+            versao, treino_id, ex = _montar_versao_com_treino_e_exercicio(user.id, date.today() - timedelta(days=30))
+            _registrar(user.id, versao.id, treino_id, ex.id, [(60, 12)] * 3, dias_atras=1)
+            chave = f'u_{ex.id}'
+        _login(client, 'pre_igual')
+        html = client.get(f'/registrar/registrar-treino?treino={treino_id}').get_data(as_text=True)
+        assert _modo(html, chave) == 'uniforme'
+        assert _valores(html, chave, 'carga', 3) == ['', '', '']
+
+    def test_carga_rapida_vale_para_todas_as_series(self, client, app):
+        with app.app_context():
+            user = _criar_usuario('pre_js')
+            _, treino_id, _ = _montar_versao_com_treino_e_exercicio(user.id, date.today() - timedelta(days=30))
+        _login(client, 'pre_js')
+        html = client.get(f'/registrar/registrar-treino?treino={treino_id}').get_data(as_text=True)
+        assert "const classe = campo.classList.contains('carga-input') ? '.carga-serie-input' : '.reps-serie-input';" in html
+        assert 'row.querySelectorAll(classe).forEach(function (o) { o.value = campo.value; });' in html

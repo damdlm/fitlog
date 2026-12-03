@@ -5815,6 +5815,19 @@ function inicializarSeriesNoCard() {
         if (painel && !painel.hidden) desenhar(row, painel);
     }
     const form = document.getElementById('registroForm') || document;
+    // Carga/reps rápidas do card valem para todas as séries: com as séries
+    // uma a uma (ex.: pré-preenchidas com o último treino), mudar o valor
+    // rápido aplica o novo valor a todas -- senão ele não teria efeito.
+    // Vem antes do redesenho, para a tabela aberta já mostrar o valor novo.
+    form.addEventListener('input', function (evt) {
+        const campo = evt.target;
+        if (!campo.classList || !(campo.classList.contains('carga-input') || campo.classList.contains('reps-input'))) return;
+        const row = campo.closest('.exercise-row');
+        const flag = row && row.querySelector('.modo-series-flag');
+        if (!flag || flag.value !== 'individual') return;
+        const classe = campo.classList.contains('carga-input') ? '.carga-serie-input' : '.reps-serie-input';
+        row.querySelectorAll(classe).forEach(function (o) { o.value = campo.value; });
+    });
     form.addEventListener('input', redesenharSeAberto);
     form.addEventListener('change', redesenharSeAberto);
     // Botão "feito" do card (clique, não input/change): redesenha depois

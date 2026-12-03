@@ -27,7 +27,12 @@
             {% set series_atual = registro_atual.series if (registro_atual and registro_atual.series) else [] %}
             {% set cargas_distintas = series_atual|map(attribute='carga')|unique|list %}
             {% set reps_distintas = series_atual|map(attribute='repeticoes')|unique|list %}
-            {% set modo_inicial = 'individual' if (series_atual and (cargas_distintas|length > 1 or reps_distintas|length > 1)) else 'uniforme' %}
+            {#- Sem registro de hoje e o último treino teve séries diferentes (ex.:
+                60×12, 60×10, 60×8): cada série já vem com o que foi feito nela, no
+                modo individual -- o que aparece é o que será salvo se não mexer.
+                Último treino com séries iguais: modo uniforme, como sempre. -#}
+            {% set prefill_ultimo = (not series_atual) and ultimas_detalhe and ((ultimas_detalhe|map('first')|unique|list|length > 1) or (ultimas_detalhe|map('last')|unique|list|length > 1)) %}
+            {% set modo_inicial = 'individual' if ((series_atual and (cargas_distintas|length > 1 or reps_distintas|length > 1)) or prefill_ultimo) else 'uniforme' %}
             
             <div class="exercise-row-wrap">
             {% if ex.avulso %}
@@ -258,10 +263,10 @@
                     {% for n in range(1, max_opcoes + 1) %}
                     <input type="number" step="0.5" min="0"
                            name="carga_{{ chave_ex }}_{{ n }}" class="carga-serie-input" data-serie="{{ n }}"
-                           value="{% if series_atual|length >= n %}{{ series_atual[n-1].carga }}{% endif %}">
+                           value="{% if series_atual|length >= n %}{{ series_atual[n-1].carga }}{% elif prefill_ultimo and ultimas_detalhe|length >= n and ultimas_detalhe[n-1][0] is not none %}{{ ultimas_detalhe[n-1][0] }}{% endif %}">
                     <input type="number" min="0" max="100"
                            name="reps_{{ chave_ex }}_{{ n }}" class="reps-serie-input" data-serie="{{ n }}"
-                           value="{% if series_atual|length >= n %}{{ series_atual[n-1].repeticoes }}{% endif %}">
+                           value="{% if series_atual|length >= n %}{{ series_atual[n-1].repeticoes }}{% elif prefill_ultimo and ultimas_detalhe|length >= n and ultimas_detalhe[n-1][1] is not none %}{{ ultimas_detalhe[n-1][1] }}{% endif %}">
                     {% endfor %}
                 </div>
                 {% endif %}
