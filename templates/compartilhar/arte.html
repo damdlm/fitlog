@@ -15,6 +15,10 @@
     body { font-family: "FL Inter", Inter, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
     .arte { position: relative; width: 1080px; height: 1920px; overflow: hidden; color: #fff;
             background: #070707 url("{{ fundo }}") center / 1080px 1920px no-repeat; }
+    /* Light: o fundo traz a moldura laranja com uma faixa branca de 7px por
+       fora (topo e laterais; embaixo já encosta). Amplia o fundo para a
+       moldura encostar na borda, como no Tech (1,3% na largura, 0,4% na altura). */
+    .arte.claro { background-size: 1094px 1927px; background-position: center bottom; }
     .z { position: absolute; }
 
     /* ---------- topo ---------- */
