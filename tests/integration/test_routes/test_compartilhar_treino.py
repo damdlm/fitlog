@@ -65,7 +65,7 @@ class TestImagem:
             js = f.read()
         assert '<div class="fl-atom" aria-hidden="true">' in js        # mesmo átomo da transição de página
         assert 'scroll-snap-type: x mandatory' in js                    # arrastar troca o tema
-        assert 'new ResizeObserver(posicionar).observe(trilho)' in js   # abre no tema salvo
+        assert 'new ResizeObserver(posicionar).observe(trilho)' in js   # abre no tema salvo 
         assert 'criarCarrossel: criarCarrossel,' in js
 
     def test_dados_da_arte(self, client, app):
