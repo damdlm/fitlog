@@ -67,7 +67,7 @@
     .leg .linha { width: 46px; height: 4px; border-radius: 4px; position: relative; }
     .leg .linha::after { content: ""; position: absolute; left: 15px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: inherit; }
 
-    .rodape { left: 88px; right: 70px; bottom: 44px; display: flex; justify-content: space-between; align-items: center; font-size: 26px; }
+    .rodape { left: 88px; right: 70px; bottom: 44px; display: flex; justify-content: flex-end; align-items: center; font-size: 26px; }
     .rodape b { font-size: 38px; font-weight: 800; font-style: italic; letter-spacing: -.02em; }
 
     .paineis.sem-kpis { top: 578px; }
@@ -106,6 +106,10 @@
     .rock .logo { filter: drop-shadow(0 6px 14px rgba(0,0,0,.85)); }
     .rock .eyebrow, .rock .titulo, .rock .subtitulo { text-shadow: 0 2px 14px rgba(0,0,0,.9); }
     .rock .titulo { font-weight: 900; letter-spacing: -.03em; }
+    /* Rock: quadros mais perto da borda (32px) e mais espaçados (34px) */
+    .rock .kpis { left: 32px; width: 1016px; grid-template-columns: 548px 1fr; gap: 34px; }
+    .rock .paineis { left: 32px; width: 1016px; gap: 34px; }
+    .rock .paineis:not(.sem-kpis) { top: 1078px; bottom: 104px; }
     .rock .traco { height: 14px; width: 330px; border-radius: 40% 60% 55% 45% / 60% 40% 60% 40%; transform: skewX(-18deg) rotate(-1.5deg);
                    background: linear-gradient(90deg, #F28C33 0%, #E0701E 70%, rgba(224,112,30,0)); }
     .rock .selo { background: rgba(14,14,14,.92); border: 2px solid rgba(255,255,255,.35); color: #fff; }
@@ -122,12 +126,11 @@
     .rock .lista .marcador { background: #F28C33; color: #111; border-radius: 6px; }
     .rock .lista .trilho i { background: #F28C33; border-radius: 3px; }
     .rock .lista .trilho { border-radius: 3px; }
-    .rock .rodape span { color: rgba(255,255,255,.78); }
 
     /* ---------- tema TECH: neon/digital, preto profundo ---------- */
     .tech .escuro { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 50%, rgba(0,0,0,.62), rgba(0,0,0,.38)); }
     .tech .logo { filter: drop-shadow(0 0 18px rgba(242,140,51,.55)); }
-    .tech .eyebrow, .tech .rodape span, .tech .cal .sem, .tech .painel-cab small, .tech .legenda, .tech .rotulo {
+    .tech .eyebrow, .tech .cal .sem, .tech .painel-cab small, .tech .legenda, .tech .rotulo {
         font-family: "FL Mono", "DejaVu Sans Mono", "FL Inter", monospace; letter-spacing: .02em; }
     .tech .eyebrow { color: #FFB066; font-size: 28px; text-shadow: 0 0 12px rgba(242,140,51,.6); }
     .tech .traco { width: 520px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #FFD2A3, #F28C33 55%, rgba(242,140,51,0));
@@ -157,7 +160,6 @@
     .tech .lista .marcador { background: transparent; border: 2px solid #F28C33; box-shadow: 0 0 10px rgba(242,140,51,.6); font-family: "FL Mono", "DejaVu Sans Mono", monospace; }
     .tech .lista .trilho i { box-shadow: 0 0 12px rgba(242,140,51,.9); background: linear-gradient(90deg, #F28C33, #FFE0BD); }
     .tech .lista .val, .tech .lista .nota { font-family: "FL Mono", "DejaVu Sans Mono", monospace; font-size: 25px; }
-    .tech .rodape span { color: rgba(255,200,150,.8); font-size: 22px; }
     .tech .rodape b { text-shadow: 0 0 14px rgba(242,140,51,.7); }
 
     /* ---------- tema claro ---------- */
@@ -174,7 +176,6 @@
     .claro .lista .trilho { background: #f1ece6; }
     .claro .lista .marcador { background: #ffe9d6; color: #C85A16; }
     .claro .lista .nota.sobe, .claro .nota-rodape { color: #17985a; }
-    .claro .rodape span { color: #fff; font-weight: 600; text-shadow: 0 1px 6px rgba(120,50,0,.45); }
 </style>
 </head>
 <body>
@@ -266,7 +267,7 @@
         {% endfor %}
     </div>
 
-    <div class="z rodape"><span>Feito com FitLog · {{ selo }}</span><b>fitlog.vip</b></div>
+    <div class="z rodape"><b>fitlog.vip</b></div>
 </div>
 {% if script_captura %}
 {#- A CSP do site não libera worker de blob: -- sem Worker a SnapDOM usa o
