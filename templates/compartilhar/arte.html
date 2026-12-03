@@ -61,8 +61,8 @@
                         box-shadow: 0 0 18px rgba(242,140,51,.55); }
 
     .grafico svg { display: block; margin: 0 auto; font-family: "FL Inter", Inter, Arial, sans-serif; }
-    .leg { display: flex; justify-content: center; gap: 40px; font-size: 25px; margin-top: 2px; }
-    .leg span { display: inline-flex; align-items: center; gap: 12px; }
+    .leg { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 34px; font-size: 25px; margin-top: 2px; }
+    .leg span { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
     .leg .barra { width: 24px; height: 24px; border-radius: 5px; background: linear-gradient(#FFB066, #E8751A); }
     .leg .linha { width: 46px; height: 4px; border-radius: 4px; position: relative; }
     .leg .linha::after { content: ""; position: absolute; left: 15px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: inherit; }

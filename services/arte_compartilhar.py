@@ -402,8 +402,13 @@ def contexto_estatisticas(dados, tema):
     return ctx
 
 
+# Gráfico sozinho abaixo dos KPIs: ocupa o espaço até o rodapé.
+ALTURA_GRAFICO_EVOLUCAO = 520
+
+
 def contexto_evolucao(dados, tema):
-    """Evolução do volume (treino, período e modo do gráfico na tela)."""
+    """Evolução do volume (treino, período e modo do gráfico na tela): KPIs e o
+    gráfico de carga média e volume (a lista por treino saiu: não cabia)."""
     tema = tema_valido(tema)
     cores = CORES[tema]
     frase = _txt(dados.get('periodo'), 60)
@@ -434,27 +439,11 @@ def contexto_evolucao(dados, tema):
         else:
             legenda = [('barra', '', 'Carga média (kg)')]
         ctx['paineis'].append({
-            'tipo': 'grafico', 'titulo': 'Carga média e volume total', 'icone': 'grafico', 'fixo': True,
-            'svg': svg_evolucao(labels, series, volumes, tema, altura=360,
+            'tipo': 'grafico', 'titulo': 'Carga média e volume total', 'icone': 'grafico',
+            'svg': svg_evolucao(labels, series, volumes, tema, altura=ALTURA_GRAFICO_EVOLUCAO,
                                 raiz=bool(grafico.get('escalaRaiz')) and len(series) > 1, linhas_grade=5),
             'legenda': legenda + [('linha', '', 'Volume total (kg)')],
         })
-    itens = []
-    for j, (b, serie) in enumerate(zip(barras, series)):
-        feitos = [v for v in serie if v > 0]
-        if not feitos:
-            continue
-        nota, classe = '', ''
-        if len(feitos) >= 2:
-            delta = feitos[-1] - feitos[0]
-            nota = ('▲ ' if delta >= 0 else '▼ ') + _decimal(abs(delta)) + ' kg'
-            classe = 'sobe' if delta >= 0 else 'desce'
-        itens.append({'cor': cores['series'][j % len(cores['series'])] if len(series) > 1 else '#F28C33',
-                      'nome': _txt(b.get('rotulo'), 30), 'valor': _decimal(sum(feitos) / len(feitos)) + ' kg',
-                      'nota': nota, 'classe': classe})
-    if itens:
-        ctx['paineis'].append({'tipo': 'lista', 'titulo': 'Carga média por treino', 'icone': 'ondas', 'itens': itens[:4],
-                               'subtitulo': 'variação no período'})
     return ctx
 
 

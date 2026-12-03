@@ -108,10 +108,10 @@ class TestContextos:
         ctx = A.contexto_evolucao(DADOS['evolucao'], 'claro')
         assert ctx['kpis'][0]['valor'] == '3' and ctx['kpis'][0]['legenda'] == '2 com treino'
         assert ctx['kpis'][1]['valor'] == '38' and ctx['kpis'][3]['valor'] == 'Todos'
-        grafico, lista = ctx['paineis']
+        grafico, = ctx['paineis']          # só o gráfico: a lista por treino não cabia
         assert [x[2] for x in grafico['legenda']] == ['Treino A', 'Treino B', 'Volume total (kg)']
-        assert lista['itens'][0]['nota'] == '▲ 5,5 kg' and lista['itens'][0]['classe'] == 'sobe'
-        assert lista['itens'][1]['nota'] == '▼ 2 kg' and lista['itens'][1]['classe'] == 'desce'
+        assert not grafico.get('fixo')      # ocupa o espaço até o rodapé
+        assert f'height="{A.ALTURA_GRAFICO_EVOLUCAO}"' in grafico['svg']
 
     def test_evolucao_por_treino_um_treino(self):
         dados = dict(DADOS['evolucao'], modo='por treino', treino='Treino A · Peito',
