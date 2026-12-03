@@ -5651,6 +5651,18 @@ window.FitLogSeries = (function () {
         const repsUnica = (row.querySelector('.reps-input') || {}).value || '';
         const anterior = (ultCarga || ultReps)
             ? (ultCarga ? FitLogUtils.formatarKg(ultCarga) : '—') + ' × ' + (ultReps || '—') : '—';
+        // Cada série do último treino (data-ultimas-detalhe, _linha_exercicio.html):
+        // a linha n mostra a série n de lá; série a mais que da última vez fica "—".
+        // Sem o detalhe (card antigo em cache), todas as linhas mostram o resumo.
+        let detalhe = null;
+        try { detalhe = JSON.parse(row.dataset.ultimasDetalhe || 'null'); } catch (e) { detalhe = null; }
+        if (!Array.isArray(detalhe) || !detalhe.length) detalhe = null;
+        const anteriorDaSerie = function (n) {
+            if (!detalhe) return anterior;
+            const s = detalhe[n - 1];
+            if (!s || (s[0] == null && s[1] == null)) return '—';
+            return (s[0] != null ? FitLogUtils.formatarKg(s[0]) : '—') + ' × ' + (s[1] != null ? s[1] : '—');
+        };
 
         const frag = document.createDocumentFragment();
         const card = el('div', 'mt3-card' + (desativado ? ' is-off' : ''));
@@ -5687,7 +5699,7 @@ window.FitLogSeries = (function () {
 
             const tr = el('tr', feita ? 'is-feita' : '');
             const tdN = el('td'); tdN.appendChild(el('span', 'mt3-num', String(n))); tr.appendChild(tdN);
-            tr.appendChild(el('td', 'mt3-ant', anterior));
+            tr.appendChild(el('td', 'mt3-ant', anteriorDaSerie(n)));
 
             const tdC = el('td');
             const iC = el('input', 'mt3-in mt3-carga');

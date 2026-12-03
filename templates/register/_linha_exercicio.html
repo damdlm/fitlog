@@ -14,6 +14,11 @@
             {% set meta_s, meta_rmin, meta_rmax = ex.meta_treino if ex.meta_treino is defined and ex.meta_treino else (none, none, none) %}
             {% set meta_txt = formatar_meta(meta_s, meta_rmin, meta_rmax) %}
             {% set ultimas_series = ultimas|length if ultimas else (meta_s or 3) %}
+            {#- Cada série do último treino, na ordem (ex.: [[60, 12], [60, 11], [60, 9]]):
+                a coluna "Anterior" da tabela de séries mostra a série correspondente.
+                Séries de cardio ficam de fora. -#}
+            {% set ultimas_detalhe = [] %}
+            {% for s_ult in ultimas if s_ult.get('duracao_segundos') is none %}{% set _ = ultimas_detalhe.append([s_ult.carga, s_ult.repeticoes]) %}{% endfor %}
             {% set series_selecionadas = registro_atual.series|length if (registro_atual and registro_atual.series) else ultimas_series %}
             
             <!-- O select de séries agora vai até 10 -->
@@ -36,6 +41,7 @@
                  data-ultima-carga="{{ ultima_carga }}"
                  data-ultimas-reps="{{ ultimas_reps }}"
                  data-ultimas-series="{{ ultimas_series }}"
+                 data-ultimas-detalhe='{{ ultimas_detalhe|tojson }}'
                  {%- set rec_ex = (recordes or {}).get(chave_ex) %}
                  data-recorde-carga="{{ rec_ex.carga if rec_ex and rec_ex.carga is not none else '' }}"
                  data-recorde-reps="{{ rec_ex.reps if rec_ex and rec_ex.reps is not none else '' }}"
