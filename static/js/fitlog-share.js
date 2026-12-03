@@ -140,8 +140,10 @@
     // ------------------------------------------------------------------
     const ATOMO = '<div class="fl-atom" aria-hidden="true"><div class="fl-dot-orbit"></div>' +
         '<div class="fl-dot-orbit"></div><div class="fl-dot-orbit"></div><div class="fl-dot-orbit"></div></div>';
-    const ASSENTAR_MS = 350;      // tema na tela: espera o arrastar assentar
-    const OCIOSO_MS = 1200;       // outros temas: só depois disso sem mexer no carrossel
+    // Cada JPEG trava a tela por 1 a 2 s no celular: só começa com o
+    // carrossel parado e sem dedo na tela.
+    const ASSENTAR_MS = 700;      // tema na tela: espera isso sem mexer
+    const OCIOSO_MS = 2500;       // outros temas: só depois disso sem mexer
 
     function injetarEstilo() {
         if (document.getElementById('fitlogShareEstilo')) return;
@@ -208,6 +210,7 @@
         // posição no trilho: 0 = cópia do último, 1..n = temas, n+1 = cópia do primeiro
         const temaNaPosicao = i => i <= 0 ? chaves[chaves.length - 1] : (i > chaves.length ? chaves[0] : chaves[i - 1]);
         let ultimoToque = 0;
+        let tocando = false;      // dedo na tela (touchstart..touchend)
         let timerCaptura = null;
 
         function avisar(tema) {
@@ -276,7 +279,7 @@
             timerCaptura = setTimeout(function () {
                 if (!estado.vivo) return;
                 const parado = performance.now() - ultimoToque;
-                if (parado < ASSENTAR_MS) return agendarCapturas();
+                if (tocando || parado < ASSENTAR_MS) return agendarCapturas();
                 let proximo = estado.cache[estado.tema] ? null : estado.tema;
                 if (!proximo && parado >= OCIOSO_MS) proximo = chaves.find(t => !estado.cache[t] && slide(t).dataset.falhou !== '1');
                 if (!proximo) {
@@ -330,12 +333,25 @@
         // numa cópia, pula para o slide de verdade.
         let espera = null;
         let quadroPendente = 0;
+        // Pulo da cópia para o slide de verdade. No iPhone, mudar a rolagem na
+        // mão com o encaixe (scroll-snap) ligado pode deixar o carrossel preso
+        // no encaixe antigo -- o próximo arrastar "volta" em vez de avançar.
+        // Desliga o encaixe, pula e religa no quadro seguinte.
+        function pular(posicao) {
+            trilho.style.scrollSnapType = 'none';
+            trilho.scrollLeft = posicao * largura;
+            void trilho.offsetWidth;
+            requestAnimationFrame(function () { trilho.style.scrollSnapType = ''; });
+        }
         function assentar() {
+            // nunca com o dedo na tela nem com a rolagem ainda andando (embalo)
+            if (tocando) return;
             rolandoAte = null;
             if (!largura || trilho.clientWidth !== largura) return;  // reposicionando (posicionar)
             const i = Math.round(trilho.scrollLeft / largura);
-            if (i <= 0) trilho.scrollLeft = chaves.length * largura;
-            else if (i > chaves.length) trilho.scrollLeft = largura;
+            if (Math.abs(trilho.scrollLeft - i * largura) > 2) return;  // ainda não encaixou
+            if (i <= 0) pular(chaves.length);
+            else if (i > chaves.length) pular(1);
             const tema = temaNaPosicao(i);
             if (tema !== estado.tema) definir(tema);
         }
@@ -350,8 +366,20 @@
                 });
             }
             clearTimeout(espera);
-            espera = setTimeout(assentar, 120);
+            espera = setTimeout(assentar, 150);
         }, { passive: true });
+        // fim da rolagem: o navegador avisa quando oferece (scrollend); senão,
+        // vale o tempo sem rolagem acima
+        if ('onscrollend' in window) trilho.addEventListener('scrollend', function () { clearTimeout(espera); assentar(); });
+        trilho.addEventListener('touchstart', function () { tocando = true; ultimoToque = performance.now(); }, { passive: true });
+        function soltar() {
+            tocando = false;
+            ultimoToque = performance.now();
+            clearTimeout(espera);
+            espera = setTimeout(assentar, 150);
+        }
+        trilho.addEventListener('touchend', soltar, { passive: true });
+        trilho.addEventListener('touchcancel', soltar, { passive: true });
         trilho.addEventListener('pointerdown', function () { ultimoToque = performance.now(); }, { passive: true });
         trilho.addEventListener('keydown', function (evento) {
             const passo = evento.key === 'ArrowRight' ? 1 : evento.key === 'ArrowLeft' ? -1 : 0;

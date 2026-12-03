@@ -76,12 +76,17 @@ class TestImagem:
         assert 'transform: scale(var(--fl-share-escala, .26)); transform-origin: 0 0; pointer-events: none;' in js
         assert 'estado.previas[tema] = buscarHtml(tipo, dados, tema).then(function (html) {' in js
         assert 'estado.pendentes[tema] = previa(tema).then(capturar).then(function (imagem) {' in js
-        assert 'const OCIOSO_MS = 1200;' in js and 'if (!proximo && parado >= OCIOSO_MS)' in js
+        assert 'const ASSENTAR_MS = 700;' in js and 'const OCIOSO_MS = 2500;' in js
+        assert 'if (!proximo && parado >= OCIOSO_MS)' in js and 'if (tocando || parado < ASSENTAR_MS)' in js
         # carrossel infinito: cópia do último antes do primeiro e do primeiro
         # depois do último; ao parar numa cópia, pula para o slide de verdade
         assert 'htmlSlide(TEMAS[TEMAS.length - 1], true) + TEMAS.map(t => htmlSlide(t, false)).join(\'\') + htmlSlide(TEMAS[0], true)' in js
-        assert 'if (i <= 0) trilho.scrollLeft = chaves.length * largura;' in js
-        assert 'else if (i > chaves.length) trilho.scrollLeft = largura;' in js
+        assert 'if (i <= 0) pular(chaves.length);' in js and 'else if (i > chaves.length) pular(1);' in js
+        # iPhone: o pulo desliga o encaixe (scroll-snap) e religa no quadro
+        # seguinte, e nunca acontece com o dedo na tela
+        assert "trilho.style.scrollSnapType = 'none';" in js
+        assert "requestAnimationFrame(function () { trilho.style.scrollSnapType = ''; });" in js
+        assert 'if (tocando) return;' in js and "trilho.addEventListener('touchend', soltar, { passive: true });" in js
         # o tema acompanha o dedo (a cada quadro), sem esperar o carrossel parar
         assert 'quadroPendente = requestAnimationFrame(function () {' in js
         # botão do tema ativo em laranja (não o amarelo do Bootstrap)
