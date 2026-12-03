@@ -2,9 +2,9 @@
 (Compartilhar, Baixar, WhatsApp). Agora também:
 
 - a imagem é a mesma arte das estatísticas e do calendário (dez/2026):
-  temas Rock, Tech e Light, gerada pelo FitLogShare (POST
-  /compartilhar/arte/treino), com o tema lembrado no aparelho para todo o
-  app (localStorage "fitlog:share:tema");
+  carrossel com os temas Light, Tech e Rock (abre no último usado; na
+  primeira vez, no Light), gerada
+  pelo FitLogShare (POST /compartilhar/arte/treino);
 - "Copiar texto do treino", pronto para colar no WhatsApp (também usado
   no link do WhatsApp quando o celular não compartilha arquivo);
 - marca "Recorde" no exercício cuja carga passou do maior já registrado
@@ -12,6 +12,8 @@
 - leitura das séries individuais (modo série a série): carga máxima,
   faixa de repetições e volume somado série por série.
 """
+import re
+
 from tests.integration.test_routes.test_valor_suspeito import (
     _criar_exercicio_base, _criar_usuario, _criar_versao_com_treino, _registro,
 )
@@ -40,8 +42,9 @@ class TestImagem:
     def test_temas_rock_tech_light_no_modal(self, client, app):
         html = _html(client, app, 'sh_temas')
         bloco = html.split('class="share-estilos" role="radiogroup" aria-label="Tema da imagem"')[1].split('class="resumo-modal-actions"')[0]
-        for tema in ('rock', 'tech', 'claro'):
-            assert f'aria-checked="{"true" if tema == "rock" else "false"}" data-share-estilo="{tema}"' in bloco
+        ordem = [m.group(1) for m in re.finditer(r'aria-checked="(?:true|false)" data-share-estilo="(\w+)"', bloco)]
+        assert ordem == ['claro', 'tech', 'rock']                    # Light primeiro
+        assert 'aria-checked="true" data-share-estilo="claro"' in bloco
         assert '</span>Light' in bloco
         assert 'id="resumoCarrossel"' in html                    # carrossel (um slide por tema)
         # o card antigo (html2canvas) saiu
@@ -67,6 +70,11 @@ class TestImagem:
         assert 'scroll-snap-type: x mandatory' in js                    # arrastar troca o tema
         assert 'new ResizeObserver(posicionar).observe(trilho)' in js   # abre no tema salvo 
         assert 'criarCarrossel: criarCarrossel,' in js
+        # ordem Light, Tech, Rock; abre no último tema usado e, na primeira vez, no Light
+        assert "const TEMAS = [['claro', 'Light'], ['tech', 'Tech'], ['rock', 'Rock']];" in js
+        assert 'const estado = { tema: temaSalvo(),' in js
+        assert 'return TEMAS[0][0];   // primeira vez: Light' in js
+        assert 'if (tema !== estado.tema) salvarTema(tema);' in js
 
     def test_dados_da_arte(self, client, app):
         js = _script_resumo(_html(client, app, 'sh_dados'))

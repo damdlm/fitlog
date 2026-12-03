@@ -3612,14 +3612,14 @@
                 <div id="resumoCarrossel" class="resumo-carrossel"></div>
 
                 <div class="share-estilos" role="radiogroup" aria-label="Tema da imagem">
-                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="true" data-share-estilo="rock">
-                        <span class="share-estilo-amostra" style="background:linear-gradient(135deg, #141414 55%, #F28C33 55%)"></span>Rock
+                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="true" data-share-estilo="claro">
+                        <span class="share-estilo-amostra" style="background:#ffffff"></span>Light
                     </button>
                     <button type="button" class="share-estilo-opcao" role="radio" aria-checked="false" data-share-estilo="tech">
                         <span class="share-estilo-amostra" style="background:#050505; border-color:#F28C33"></span>Tech
                     </button>
-                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="false" data-share-estilo="claro">
-                        <span class="share-estilo-amostra" style="background:#ffffff"></span>Light
+                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="false" data-share-estilo="rock">
+                        <span class="share-estilo-amostra" style="background:linear-gradient(135deg, #141414 55%, #F28C33 55%)"></span>Rock
                     </button>
                 </div>
                 <div class="resumo-modal-actions">
@@ -7134,11 +7134,11 @@ function tocarBipe() {
             + '\n\nRegistrado no FitLog';
     }
 
-    // ---- Imagem: carrossel com a arte do treino nos temas Rock/Tech/Light,
+    // ---- Imagem: carrossel com a arte do treino nos temas Light/Tech/Rock,
     // o mesmo do compartilhar das estatísticas e do calendário.
     // FitLogShare.criarCarrossel (fitlog-share.js) monta um slide por tema,
-    // com o átomo até a imagem ficar pronta; arrastar troca o tema (e ele
-    // vale para todo compartilhar do app). O servidor monta a arte
+    // com o átomo até a imagem ficar pronta; arrastar troca o tema. Abre no
+    // último tema usado (na primeira vez, no Light). O servidor monta a arte
     // (POST /compartilhar/arte/treino, services/arte_compartilhar.py) e o
     // navegador desenha o JPEG.
     let carrossel = null;

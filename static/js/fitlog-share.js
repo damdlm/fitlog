@@ -1,8 +1,8 @@
 /**
  * fitlog-share.js
  * ---------------------------------------------------------------
- * Imagens de compartilhar (1080x1920, formato de story) nos temas Rock,
- * Tech e Light. O servidor monta a arte em HTML/CSS
+ * Imagens de compartilhar (1080x1920, formato de story) nos temas Light,
+ * Tech e Rock (o carrossel abre no último tema usado; na primeira vez, no Light). O servidor monta a arte em HTML/CSS
  * (routes/compartilhar_routes.py + services/arte_compartilhar.py, modelo
  * templates/compartilhar/arte.html) e o próprio navegador desenha a imagem
  * (JPEG): a arte abre num quadro invisível (iframe, isolado do CSS do site)
@@ -29,8 +29,9 @@
 (function () {
     'use strict';
 
-    // a chave 'claro' continua igual (tema salvo no aparelho, arquivo do fundo, servidor)
-    const TEMAS = [['rock', 'Rock'], ['tech', 'Tech'], ['claro', 'Light']];
+    // Ordem do carrossel. Abre no último tema usado no aparelho; na primeira
+    // vez, no Light. A chave do Light continua 'claro' (arquivo do fundo e servidor).
+    const TEMAS = [['claro', 'Light'], ['tech', 'Tech'], ['rock', 'Rock']];
     const CHAVE_TEMA = 'fitlog:share:tema';
     const FORMATO = { format: 'jpg', quality: 0.92, dpr: 1, scale: 1 };
     const TIPO_ARQUIVO = 'image/jpeg';
@@ -41,7 +42,7 @@
             const tema = window.localStorage.getItem(CHAVE_TEMA);
             if (TEMAS.some(t => t[0] === tema)) return tema;
         } catch (e) { /* sem storage */ }
-        return TEMAS[0][0];
+        return TEMAS[0][0];   // primeira vez: Light
     }
 
     function salvarTema(tema) {
@@ -234,10 +235,9 @@
         }
 
         function definir(tema) {
-            const mudou = tema !== estado.tema;
+            if (tema !== estado.tema) salvarTema(tema);
             estado.tema = tema;
             raiz.querySelectorAll('.fl-share-pontos i').forEach((p, i) => p.classList.toggle('ativo', chaves[i] === tema));
-            if (mudou) salvarTema(tema);
             if (!estado.cache[tema] && !estado.pendentes[tema]) gerar(tema).catch(function () {});
             avisar(tema);
         }
@@ -402,9 +402,8 @@
         compartilharMapa: d => abrir('mapa', d, 'mapa-muscular-fitlog.jpg'),
         compartilharCardio: d => abrir('cardio', d, 'cardio-da-semana-fitlog.jpg'),
         // Para telas com modal próprio (resumo do treino, registrar_treino.html):
-        // o mesmo carrossel, com o mesmo tema salvo.
+        // o mesmo carrossel.
         TEMAS: TEMAS.map(t => ({ chave: t[0], nome: t[1] })),
-        temaSalvo: temaSalvo,
         criarCarrossel: criarCarrossel,
         gerarImagem: (tipo, dados, tema) => buscarImagem(tipo, dados, tema)  // Promise<{ blob, url (data:) }>
     };

@@ -26,8 +26,8 @@ from markupsafe import Markup, escape
 
 logger = logging.getLogger(__name__)
 
-TEMAS = ('rock', 'tech', 'claro')
-TEMA_PADRAO = 'rock'
+TEMAS = ('claro', 'tech', 'rock')
+TEMA_PADRAO = 'claro'
 TIPOS = ('calendario', 'estatisticas', 'evolucao', 'mapa', 'cardio', 'treino')
 LARGURA, ALTURA = 1080, 1920
 
