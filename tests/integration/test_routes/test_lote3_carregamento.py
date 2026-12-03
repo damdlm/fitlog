@@ -121,7 +121,6 @@ class TestBibliotecasLocais:
         'fullcalendar/main.min.js': '5/vsv56401Wf+RP3yE5/aIKW4wutk4nLY3HjueTXN0rA+DmweMtrYaN6RSjdv31b',
         'fullcalendar/main.min.css': '39yVKLsD9lMelmY+ij49KZgE+Mfk6hjdUPNE8yKHqdMPceLXzhlCJAK81xlD5jDj',
         'fullcalendar/locales/pt-br.js': 'nYTm93SVXbkFBAZDYl7rIdivGWF6TuP6m3X7taeRDE3L5VaeNv4OW34We0UTtUyr',
-        'html2canvas/html2canvas.min.js': 'ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H',
         'sortablejs/Sortable.min.js': 'DgmC6Xe2bSN2WjTDXzWYbUbxyhNP+NNkGDR/g78pCXV7E7rcVTGxVg0uIVCUUcBc',
     }
 

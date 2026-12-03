@@ -274,16 +274,20 @@
 
         // Fila dos JPEGs: o do tema na tela assim que ele assenta; os outros
         // só com o carrossel parado (cada um trava a tela por um instante).
+        // Tema que falhou fica de fora -- inclusive o da tela: tenta de novo
+        // só no toque do aviso (sem isso, repetia a cada 0,7 s e, com o limite
+        // de pedidos do servidor, mantinha o próprio bloqueio).
+        const falhou = t => slide(t).dataset.falhou === '1';
         function agendarCapturas() {
             clearTimeout(timerCaptura);
             timerCaptura = setTimeout(function () {
                 if (!estado.vivo) return;
                 const parado = performance.now() - ultimoToque;
                 if (tocando || parado < ASSENTAR_MS) return agendarCapturas();
-                let proximo = estado.cache[estado.tema] ? null : estado.tema;
-                if (!proximo && parado >= OCIOSO_MS) proximo = chaves.find(t => !estado.cache[t] && slide(t).dataset.falhou !== '1');
+                let proximo = (estado.cache[estado.tema] || falhou(estado.tema)) ? null : estado.tema;
+                if (!proximo && parado >= OCIOSO_MS) proximo = chaves.find(t => !estado.cache[t] && !falhou(t));
                 if (!proximo) {
-                    if (chaves.some(t => !estado.cache[t] && slide(t).dataset.falhou !== '1')) agendarCapturas();
+                    if (chaves.some(t => !estado.cache[t] && !falhou(t))) agendarCapturas();
                     return;
                 }
                 gerar(proximo).catch(function () {}).then(agendarCapturas);
@@ -325,7 +329,8 @@
             if (q && q.clientWidth) raiz.style.setProperty('--fl-share-escala', String(q.clientWidth / 1080));
             trilho.scrollTo({ left: (chaves.indexOf(estado.tema) + 1) * w, behavior: 'auto' });
         }
-        if (window.ResizeObserver) new ResizeObserver(posicionar).observe(trilho);
+        const observador = window.ResizeObserver ? new ResizeObserver(posicionar) : null;
+        if (observador) observador.observe(trilho);
         else window.addEventListener('resize', posicionar);
 
         // Arrastando: o tema muda junto com o dedo (botões e bolinhas na hora,
@@ -400,7 +405,8 @@
         posicionar();
         // prévia do tema na tela primeiro; as dos outros logo depois (são leves)
         previa(estado.tema).catch(function () {}).then(function () {
-            chaves.forEach(function (t) { if (estado.vivo) previa(t).catch(function () {}); });
+            // (tema que acabou de falhar fica com o aviso: tenta de novo só no toque)
+            chaves.forEach(function (t) { if (estado.vivo && !falhou(t)) previa(t).catch(function () {}); });
         });
 
         return {
@@ -408,7 +414,17 @@
             irPara: tema => irPara(tema, true),
             imagem: () => gerar(estado.tema),
             pronta: () => estado.cache[estado.tema] || null,
-            encerrar: function () { estado.vivo = false; clearTimeout(timerCaptura); }
+            // Fechou: para tudo e descarta os quadros (5 prévias de 1080x1920
+            // ficavam na memória até a página recarregar).
+            encerrar: function () {
+                estado.vivo = false;
+                clearTimeout(timerCaptura);
+                clearTimeout(espera);
+                if (quadroPendente) cancelAnimationFrame(quadroPendente);
+                if (observador) observador.disconnect();
+                else window.removeEventListener('resize', posicionar);
+                raiz.innerHTML = '';
+            }
         };
     }
 

@@ -54,10 +54,6 @@ Antes: Bootstrap CSS/JS e Bootstrap Icons vinham do CDN externo
   `locales/pt-br.js` + `LICENSE`, do pacote npm `fullcalendar@5.11.3`. Usado no
   calendário (`templates/calendar/calendario.html`). Global: `window.FullCalendar`.
 
-- `html2canvas/` — html2canvas **1.4.1** (MIT), `html2canvas.min.js` + `LICENSE`,
-  do pacote npm `html2canvas@1.4.1` (pasta `dist/`). Imagem de compartilhar do
-  Registrar Treino.
-
 - `sortablejs/` — SortableJS **1.15.7** (MIT), `Sortable.min.js` + `LICENSE`, do
   pacote npm `sortablejs@1.15.7`. Arrastar para reordenar exercícios nas telas de
   ficha (`cadastrar_treinos.html`, `ver_versao.html`).

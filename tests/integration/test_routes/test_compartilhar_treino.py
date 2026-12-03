@@ -68,7 +68,7 @@ class TestImagem:
             js = f.read()
         assert '<div class="fl-atom" aria-hidden="true">' in js        # mesmo átomo da transição de página
         assert 'scroll-snap-type: x mandatory' in js                    # arrastar troca o tema
-        assert 'new ResizeObserver(posicionar).observe(trilho)' in js   # abre no tema salvo 
+        assert 'new ResizeObserver(posicionar)' in js and 'observador.observe(trilho);' in js   # abre no tema salvo
         assert 'criarCarrossel: criarCarrossel' in js
         # prévia na hora (a própria arte encolhida no slide, sem roubar o
         # arrastar) e o JPEG por trás: o do tema na tela quando ele assenta,
@@ -87,6 +87,13 @@ class TestImagem:
         assert "trilho.style.scrollSnapType = 'none';" in js
         assert "requestAnimationFrame(function () { trilho.style.scrollSnapType = ''; });" in js
         assert 'if (tocando) return;' in js and "trilho.addEventListener('touchend', soltar, { passive: true });" in js
+        # tema que falhou (ex.: limite de pedidos) não é repetido sozinho --
+        # nem o da tela; só no toque do aviso
+        assert 'let proximo = (estado.cache[estado.tema] || falhou(estado.tema)) ? null : estado.tema;' in js
+        assert 'if (estado.vivo && !falhou(t)) previa(t)' in js
+        # fechar descarta os quadros e desliga observador e temporizadores
+        encerrar = js[js.index('            encerrar: function () {'):]
+        assert 'observador.disconnect()' in encerrar and "raiz.innerHTML = '';" in encerrar
         # o tema acompanha o dedo (a cada quadro), sem esperar o carrossel parar
         assert 'quadroPendente = requestAnimationFrame(function () {' in js
         # botão do tema ativo em laranja (não o amarelo do Bootstrap)
@@ -96,6 +103,13 @@ class TestImagem:
         assert 'const estado = { tema: temaSalvo(),' in js
         assert 'return TEMAS[0][0];   // primeira vez: Light' in js
         assert 'if (tema !== estado.tema) salvarTema(tema);' in js
+
+    def test_erro_ao_compartilhar(self, client, app):
+        js = _script_resumo(_html(client, app, 'sh_erro'))
+        # fechar o menu não é erro; iPhone recusando (imagem demorou) pede outro toque
+        assert "if (err && err.name === 'AbortError') return;" in js
+        assert "if (err && err.name === 'NotAllowedError') {" in js
+        assert js.count("avisarFalhaCompartilhar(err, '") == 2             # Compartilhar e WhatsApp
 
     def test_dados_da_arte(self, client, app):
         js = _script_resumo(_html(client, app, 'sh_dados'))

@@ -3601,7 +3601,6 @@
 <!-- Dados para o card de resumo/compartilhamento (preenchidos pelo servidor) -->
 <div id="fitlogShareData"
      data-user="{{ (current_user.nome_completo or current_user.username) }}"
-     data-logo="{{ url_for('static', filename='images/logo.png') }}"
      hidden></div>
 
 <!-- Modal: resumo do treino finalizado, com opção de compartilhar -->
@@ -7225,6 +7224,19 @@ function tocarBipe() {
         }
     }
 
+    // Erro ao compartilhar. Fechar o menu sem escolher (AbortError) não é
+    // erro. O iPhone só aceita navigator.share() logo depois do toque: se a
+    // imagem ainda estava sendo desenhada, ele recusa (NotAllowedError) --
+    // ela já ficou pronta, e o próximo toque compartilha na hora.
+    function avisarFalhaCompartilhar(err, mensagem) {
+        if (err && err.name === 'AbortError') return;
+        if (err && err.name === 'NotAllowedError') {
+            mostrarToast('A imagem ficou pronta. Toque de novo para compartilhar.', 'info');
+            return;
+        }
+        mostrarToast(mensagem, 'danger');
+    }
+
     function init() {
         const btnCompartilhar = document.getElementById('btnCompartilharResumo');
         const btnBaixar = document.getElementById('btnBaixarResumo');
@@ -7269,9 +7281,7 @@ function tocarBipe() {
                         mostrarToast('Imagem baixada! Anexe ela no Instagram ou WhatsApp.', 'success');
                     }
                 } catch (err) {
-                    if (err && err.name !== 'AbortError') {
-                        mostrarToast('Não foi possível compartilhar a imagem.', 'danger');
-                    }
+                    avisarFalhaCompartilhar(err, 'Não foi possível compartilhar a imagem.');
                 } finally {
                     btnCompartilhar.disabled = false;
                 }
@@ -7313,7 +7323,7 @@ function tocarBipe() {
                     window.open(`https://wa.me/?text=${texto}`, '_blank');
                     mostrarToast('Imagem baixada! Anexe ela na conversa do WhatsApp.', 'success');
                 } catch (err) {
-                    mostrarToast('Não foi possível preparar o compartilhamento.', 'danger');
+                    avisarFalhaCompartilhar(err, 'Não foi possível preparar o compartilhamento.');
                 } finally {
                     btnWhatsapp.disabled = false;
                 }

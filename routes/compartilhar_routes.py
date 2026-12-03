@@ -1,9 +1,11 @@
 """Imagens de compartilhar -- montadas em services/arte_compartilhar.py.
 
-POST /compartilhar/arte/<tipo>?tema=rock|tech|claro   -> HTML da arte; o
-    celular do aluno desenha o PNG (static/js/fitlog-share.js + SnapDOM).
+POST /compartilhar/arte/<tipo>?tema=claro|tech|rock   -> HTML da arte; o
+    celular do aluno mostra a prévia e desenha o JPEG
+    (static/js/fitlog-share.js + SnapDOM). É o caminho em uso.
 POST /compartilhar/imagem/<tipo>?tema=...             -> PNG pronto, pelo
     serviço de imagens (render_service/), se RENDER_URL estiver configurada.
+    Alternativa desligada (sem RENDER_URL responde 503); nenhuma tela chama.
 corpo: os dados que a tela já monta (os mesmos de FitLogShare.compartilharX).
 """
 import logging
