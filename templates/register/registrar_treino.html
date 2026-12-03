@@ -2408,298 +2408,38 @@
         overflow: hidden;
     }
 
-    .share-card {
+    /* Prévia da imagem do treino: a arte 1080x1920 (temas Rock/Tech/Light)
+       que o FitLogShare gera (static/js/fitlog-share.js). Retângulo 9:16
+       escuro enquanto a imagem não chega. */
+    .resumo-previa {
         position: relative;
-        background: radial-gradient(circle at top, #3a3a3a 0%, #1e1e1e 55%, #141414 100%);
-        color: #fff;
-        border-radius: 18px;
-        padding: 20px 18px 16px;
-        text-align: center;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .share-card::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 4px;
-        background: linear-gradient(90deg, var(--primary-orange), var(--light-orange));
-    }
-
-    .share-card-header {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 8px;
-    }
-
-    .share-card-logo {
-        height: 34px;
-        width: auto;
-        filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
-    }
-
-    .share-card-user {
-        font-size: 1.12rem;
-        font-weight: 800;
-        letter-spacing: 0.2px;
-    }
-
-    .share-card-subtitle {
-        color: #c9c9c9;
-        font-size: 0.78rem;
-        margin-top: 2px;
-        margin-bottom: 12px;
-        text-transform: capitalize;
-    }
-
-    .share-card-stats {
-        display: flex;
-        justify-content: space-around;
-        align-items: center;
-        gap: 4px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        width: min(100%, calc(52vh * 9 / 16));
+        aspect-ratio: 9 / 16;
+        margin: 0 auto;
         border-radius: 14px;
-        padding: 9px 6px;
-        margin-bottom: 12px;
+        overflow: hidden;
+        background: #222; /* tema: fixo */
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); /* tema: fixo */
     }
-
-    .share-card-stat {
-        flex: 1;
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 1px;
-    }
-
-    .share-card-stat:not(:last-child)::after {
-        content: '';
-        position: absolute;
-        right: 0;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 1px;
-        height: 22px;
-        background: rgba(255, 255, 255, 0.12);
-    }
-
-    .share-card-stat-icon {
-        font-size: 0.85rem;
-        color: var(--primary-orange);
-        margin-bottom: 1px;
-    }
-
-    .share-card-stat-value {
-        font-weight: 700;
-        font-size: 0.96rem;
-        color: #fff;
-    }
-
-    .share-card-stat-label {
-        font-size: 0.6rem;
-        color: #a8a8a8;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-    }
-
-    .share-card-exercicios {
-        text-align: left;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-    }
-
-    .share-card-exercicio-item {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 4px;
-        padding: 7px 10px;
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.045);
-        font-size: 0.8rem;
-    }
-
-    .share-card-exercicio-nome {
+    .resumo-previa img {
         display: block;
         width: 100%;
-        font-weight: 700;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        line-height: 1.15;
-        font-size: 0.82rem;
+        height: 100%;
+        object-fit: cover;
     }
-
-    .share-card-exercicio-detalhes {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-    }
-
-    .share-card-exercicio-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        color: var(--light-orange);
-        font-weight: 600;
-        white-space: nowrap;
-        font-size: 0.62rem;
-        background: rgba(242, 140, 51, 0.14);
-        padding: 3px 7px;
-        border-radius: 20px;
-    }
-
-    .share-card-exercicio-tag i {
-        font-size: 0.62rem;
-    }
-
-    .share-card-footer {
+    .resumo-previa-carregando {
+        position: absolute;
+        inset: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
-        margin-top: 14px;
-        padding-top: 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        font-size: 0.68rem;
-        color: var(--fl-c-txt2, #6b6b6b);
-        letter-spacing: 0.3px;
+        background: rgba(0, 0, 0, 0.45); /* tema: fixo */
     }
-
-    .share-card-footer-brand {
-        font-weight: 800;
-        color: var(--light-orange);
-    }
-
-    /* ====== Versão de exportação do card (usada apenas para gerar a
-       imagem final, fora da tela) ======
-       Diferente da prévia no modal (que só tem a altura do conteúdo),
-       aqui o card nasce com a altura exata do formato do Instagram
-       escolhido (Feed 4:5 ou Story 9:16). Em vez de sobrar uma faixa
-       vazia colada por fora do card quando o treino tem poucos
-       exercícios, o próprio conteúdo se distribui dentro do quadro:
-       cabeçalho/estatísticas no topo, exercícios centralizados no
-       meio (crescendo se precisar), marca no rodapé. */
-    .share-card-export {
-        justify-content: space-between;
-        padding: 40px 30px 26px;
-        border-radius: 0;
-    }
-
-    .share-card-export .share-card-exercicios {
-        flex: 1;
-        justify-content: center;
-        gap: 10px;
-        margin: 24px 0;
-    }
-
-    .share-card-export .share-card-exercicio-item {
-        padding: 12px 16px;
-    }
-
-    .share-card-export .share-card-exercicio-nome {
-        font-size: 1.02rem;
-    }
-
-    .share-card-export .share-card-exercicio-tag {
-        font-size: 0.78rem;
-        padding: 4px 10px;
-    }
-
-    .share-card-export .share-card-logo {
-        height: 46px;
-    }
-
-    .share-card-export .share-card-user {
-        font-size: 1.5rem;
-    }
-
-    .share-card-export .share-card-subtitle {
-        font-size: 1rem;
-    }
-
-    .share-card-export .share-card-stats {
-        padding: 16px 10px;
-    }
-
-    .share-card-export .share-card-stat-value {
-        font-size: 1.3rem;
-    }
-
-    .share-card-export .share-card-stat-label {
-        font-size: 0.75rem;
-    }
-
-    .share-card-export .share-card-footer {
-        font-size: 0.9rem;
-        margin-top: 0;
-    }
-
-    /* ====== Estilos da imagem (Escuro, Laranja, Claro) ======
-       Cores fixas de propósito: a imagem sai igual em qualquer tema do
-       app. Escolha guardada no aparelho (localStorage "fitlog:share-estilo"). */
-    .share-card--laranja {
-        background: linear-gradient(160deg, #f6a053 0%, #e2711b 58%, #c45f0d 100%); /* tema: fixo */
-    }
-    .share-card--laranja::before { display: none; }
-    .share-card--laranja .share-card-subtitle { color: rgba(255, 255, 255, 0.88); } /* tema: fixo */
-    .share-card--laranja .share-card-stats {
-        background: rgba(255, 255, 255, 0.16); /* tema: fixo */
-        border-color: rgba(255, 255, 255, 0.26); /* tema: fixo */
-    }
-    .share-card--laranja .share-card-stat:not(:last-child)::after { background: rgba(255, 255, 255, 0.3); } /* tema: fixo */
-    .share-card--laranja .share-card-stat-icon { color: #fff; } /* tema: fixo */
-    .share-card--laranja .share-card-stat-label { color: rgba(255, 255, 255, 0.82); } /* tema: fixo */
-    .share-card--laranja .share-card-exercicio-item { background: rgba(255, 255, 255, 0.15); } /* tema: fixo */
-    .share-card--laranja .share-card-exercicio-tag {
-        color: #fff; /* tema: fixo */
-        background: rgba(0, 0, 0, 0.16); /* tema: fixo */
-    }
-    .share-card--laranja .share-card-footer {
-        color: rgba(255, 255, 255, 0.88); /* tema: fixo */
-        border-top-color: rgba(255, 255, 255, 0.28); /* tema: fixo */
-    }
-    .share-card--laranja .share-card-footer-brand { color: #fff; } /* tema: fixo */
-
-    .share-card--claro {
-        background: #ffffff; /* tema: fixo */
-        color: #2D2D2D; /* tema: fixo */
-        border: 1px solid #e3e6ea; /* tema: fixo */
-    }
-    .share-card--claro .share-card-subtitle { color: #6B7280; } /* tema: fixo */
-    .share-card--claro .share-card-stats {
-        background: #fff7ef; /* tema: fixo */
-        border-color: #fde3c8; /* tema: fixo */
-    }
-    .share-card--claro .share-card-stat:not(:last-child)::after { background: #fde3c8; } /* tema: fixo */
-    .share-card--claro .share-card-stat-value { color: #2D2D2D; } /* tema: fixo */
-    .share-card--claro .share-card-stat-label { color: #6B7280; } /* tema: fixo */
-    .share-card--claro .share-card-exercicio-item { background: #f6f7f9; } /* tema: fixo */
-    .share-card--claro .share-card-exercicio-tag {
-        color: #a8560c; /* tema: fixo */
-        background: #fff1e3; /* tema: fixo */
-    }
-    .share-card--claro .share-card-footer {
-        color: #6B7280; /* tema: fixo */
-        border-top-color: #eceef1; /* tema: fixo */
-    }
-    .share-card--claro .share-card-footer-brand { color: #a8560c; } /* tema: fixo */
-
-    /* Recorde batido neste treino (carga acima do maior já registrado). */
-    .share-card .share-card-exercicio-tag--recorde {
-        color: #fff; /* tema: fixo */
-        background: #e2711b; /* tema: fixo */
-    }
-    .share-card--laranja .share-card-exercicio-tag--recorde {
-        color: #c45f0d; /* tema: fixo */
-        background: #fff; /* tema: fixo */
+    .resumo-previa-erro {
+        margin: 8px 0 0;
+        text-align: center;
+        font-size: 0.85rem;
+        color: var(--fl-c-txt-vermelho, #dc3545);
     }
 
     /* "Compartilhar" do resumo: ação principal, em laranja (o .btn-save
@@ -3891,53 +3631,23 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content resumo-modal-content">
             <div class="modal-body p-3 p-md-4">
-                <div id="shareCard" class="share-card">
-                    <div class="share-card-top">
-                        <div class="share-card-header">
-                            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="FitLog" class="share-card-logo">
-                        </div>
-
-                        <div class="share-card-user" id="shareCardUser">Usuário</div>
-                        <div class="share-card-subtitle" id="shareCardSubtitle">Treino • Data</div>
-
-                        <div class="share-card-stats">
-                            <div class="share-card-stat">
-                                <i class="bi bi-stopwatch share-card-stat-icon"></i>
-                                <div class="share-card-stat-value" id="shareCardTempo">00:00</div>
-                                <div class="share-card-stat-label">Tempo</div>
-                            </div>
-                            <div class="share-card-stat">
-                                <i class="bi bi-list-check share-card-stat-icon"></i>
-                                <div class="share-card-stat-value" id="shareCardQtdExercicios">0</div>
-                                <div class="share-card-stat-label">Exercícios</div>
-                            </div>
-                            <div class="share-card-stat">
-                                <i class="bi bi-lightning-charge-fill share-card-stat-icon"></i>
-                                <div class="share-card-stat-value" id="shareCardVolume">0 kg</div>
-                                <div class="share-card-stat-label">Volume</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="share-card-exercicios" id="shareCardExercicios">
-                        <!-- preenchido via JS -->
-                    </div>
-
-                    <div class="share-card-footer">
-                        <span class="share-card-footer-brand">FitLog</span>
-                        <span>· registre o seu treino também</span>
+                <div class="resumo-previa" id="resumoPrevia">
+                    <img id="resumoPreviaImg" alt="Prévia da imagem do treino" hidden>
+                    <div class="resumo-previa-carregando" id="resumoPreviaCarregando">
+                        <span class="spinner-border text-light" role="status"><span class="visually-hidden">Gerando imagem...</span></span>
                     </div>
                 </div>
+                <p class="resumo-previa-erro" id="resumoPreviaErro" hidden>Não consegui gerar a imagem agora. Toque em um tema para tentar de novo.</p>
 
-                <div class="share-estilos" role="radiogroup" aria-label="Estilo da imagem">
-                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="true" data-share-estilo="escuro">
-                        <span class="share-estilo-amostra" style="background:#1e1e1e"></span>Escuro
+                <div class="share-estilos" role="radiogroup" aria-label="Tema da imagem">
+                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="true" data-share-estilo="rock">
+                        <span class="share-estilo-amostra" style="background:linear-gradient(135deg, #141414 55%, #F28C33 55%)"></span>Rock
                     </button>
-                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="false" data-share-estilo="laranja">
-                        <span class="share-estilo-amostra" style="background:#e2711b"></span>Laranja
+                    <button type="button" class="share-estilo-opcao" role="radio" aria-checked="false" data-share-estilo="tech">
+                        <span class="share-estilo-amostra" style="background:#050505; border-color:#F28C33"></span>Tech
                     </button>
                     <button type="button" class="share-estilo-opcao" role="radio" aria-checked="false" data-share-estilo="claro">
-                        <span class="share-estilo-amostra" style="background:#ffffff"></span>Claro
+                        <span class="share-estilo-amostra" style="background:#ffffff"></span>Light
                     </button>
                 </div>
                 <div class="resumo-modal-actions">
@@ -7299,8 +7009,8 @@ function tocarBipe() {
 })();
 </script>
 
-<!-- html2canvas: usado só para gerar a imagem do resumo do treino para compartilhar -->
-<script src="{{ static_v('vendor/html2canvas/html2canvas.min.js') }}"></script>
+<!-- Imagem do resumo do treino: mesma arte (Rock/Tech/Light) das estatísticas e do calendário -->
+{% include 'compartilhar/_script.html' %}
 
 <script>
 /* ====== Modal de resumo do treino: montagem do card + compartilhamento ====== */
@@ -7427,75 +7137,10 @@ function tocarBipe() {
             treino: nomeTreinoSelecionado(),
             dataExtenso: formatarDataExtenso(dataIso),
             tempo: formatarTempo(tempoSegundos),
+            tempoSegundos: tempoSegundos,
             exercicios: linhas,
             volumeTotal: volumeTotal
         };
-    }
-
-    // CORREÇÃO 2 (hardening de segurança): ex.nome do card de resumo vem
-    // do nome do exercício/treino, que pode ter sido definido pelo
-    // professor ou por outro aluno em versões compartilhadas -- escapamos
-    // antes de montar o HTML do card compartilhável. Função local, O(1).
-    function escapeHtml(valor) {
-        const div = document.createElement('div');
-        div.textContent = valor === undefined || valor === null ? '' : String(valor);
-        return div.innerHTML;
-    }
-
-    function preencherCard(resumo) {
-        document.getElementById('shareCardUser').textContent = resumo.usuario;
-        document.getElementById('shareCardSubtitle').textContent = `${resumo.treino} • ${resumo.dataExtenso}`;
-        document.getElementById('shareCardTempo').textContent = resumo.tempo;
-        document.getElementById('shareCardQtdExercicios').textContent = resumo.exercicios.length;
-        document.getElementById('shareCardVolume').textContent = FitLogUtils.formatarKg(resumo.volumeTotal, { casas: 0 });
-
-        const listaEl = document.getElementById('shareCardExercicios');
-        listaEl.innerHTML = '';
-        resumo.exercicios.forEach(function (ex) {
-            const item = document.createElement('div');
-            item.className = 'share-card-exercicio-item';
-            const tags = [];
-            if (ex.cardio) {
-                tags.push(`<span class="share-card-exercicio-tag"><i class="bi bi-stopwatch"></i>${escapeHtml(ex.minutos)} min</span>`);
-                if (ex.km !== '') tags.push(`<span class="share-card-exercicio-tag"><i class="bi bi-geo-alt"></i>${escapeHtml(ex.km)} km</span>`);
-            }
-            if (ex.series !== '') {
-                tags.push(`<span class="share-card-exercicio-tag"><i class="bi bi-layers"></i>${escapeHtml(ex.series)} ${ex.series == 1 ? 'série' : 'séries'}</span>`);
-            }
-            if (ex.reps !== '') {
-                tags.push(`<span class="share-card-exercicio-tag"><i class="bi bi-arrow-repeat"></i>${escapeHtml(ex.reps)} ${ex.reps == 1 ? 'repetição' : 'repetições'}</span>`);
-            }
-            if (ex.carga !== '') {
-                tags.push(`<span class="share-card-exercicio-tag"><i class="bi bi-speedometer2"></i>${ex.cargaVaria ? 'até ' : ''}${escapeHtml(FitLogUtils.formatarKg(ex.carga))}</span>`);
-            }
-            if (ex.recorde) {
-                tags.push('<span class="share-card-exercicio-tag share-card-exercicio-tag--recorde"><i class="bi bi-trophy-fill"></i>Recorde</span>');
-            }
-            item.innerHTML = `
-                <span class="share-card-exercicio-nome">${escapeHtml(ex.nome)}</span>
-                <div class="share-card-exercicio-detalhes">${tags.join('')}</div>
-            `;
-            listaEl.appendChild(item);
-        });
-    }
-
-    // ---- Estilo da imagem (Escuro, Laranja, Claro) ----
-    const ESTILOS = { escuro: '#1e1e1e', laranja: '#e2711b', claro: '#ffffff' };
-    const CHAVE_ESTILO = 'fitlog:share-estilo';
-    function estiloAtual() {
-        try {
-            const e = localStorage.getItem(CHAVE_ESTILO);
-            return Object.prototype.hasOwnProperty.call(ESTILOS, e) ? e : 'escuro';
-        } catch (err) { return 'escuro'; }
-    }
-    function aplicarEstilo(estilo) {
-        const card = document.getElementById('shareCard');
-        if (!card) return;
-        card.classList.remove('share-card--laranja', 'share-card--claro');
-        if (estilo !== 'escuro') card.classList.add('share-card--' + estilo);
-        document.querySelectorAll('[data-share-estilo]').forEach(function (b) {
-            b.setAttribute('aria-checked', b.dataset.shareEstilo === estilo ? 'true' : 'false');
-        });
     }
 
     // ---- Texto para colar no WhatsApp (formatação do WhatsApp: *negrito*) ----
@@ -7517,152 +7162,122 @@ function tocarBipe() {
             + '\n\nRegistrado no FitLog';
     }
 
-    // Gera a imagem UMA de cada vez (em fila) e só depois de um respiro:
-    // ao abrir, espera a animação do modal terminar; ao trocar o tema,
-    // espera o aluno parar de tocar nos estilos. Antes, cada toque
-    // disparava uma geração na hora, todas ao mesmo tempo, e no iPhone a
-    // tela travava por segundos (o salvar parecia lento e o crash-watchdog
-    // chegava a recarregar a página). Quem já está esperando a imagem
-    // (Compartilhar/Baixar) recebe a da última escolha.
-    let filaGeracao = Promise.resolve();
-    let pendente = null;
-    let timerGeracao = null;
+    // ---- Imagem: a arte do treino nos temas Rock/Tech/Light, a mesma das
+    // estatísticas e do calendário. O servidor monta a arte
+    // (POST /compartilhar/arte/treino, services/arte_compartilhar.py) e o
+    // navegador desenha o JPEG (FitLogShare.gerarImagem, fitlog-share.js).
+    // O tema escolhido vale para todo compartilhar do app.
+    // pedido: { dados, tema, cache: { tema: { blob, url } }, pendentes: { tema: Promise } }
+    let pedido = null;
 
-    function gerarEmFila() {
-        const r = filaGeracao.then(gerarImagemCard);
-        filaGeracao = r.catch(function () { /* a próxima segue */ });
-        return r;
+    function dadosDaArte(resumo) {
+        return {
+            nomeUsuario: resumo.usuario,
+            treino: resumo.treino,
+            data: resumo.dataExtenso,
+            tempo: resumo.tempo,
+            tempoSegundos: resumo.tempoSegundos,
+            volume: resumo.volumeTotal,
+            exercicios: resumo.exercicios.map(function (ex) {
+                return {
+                    nome: ex.nome, cardio: !!ex.cardio, minutos: ex.minutos || '', km: ex.km || '',
+                    series: ex.series || '', reps: ex.reps || '', carga: ex.carga || '',
+                    cargaVaria: !!ex.cargaVaria, recorde: !!ex.recorde
+                };
+            })
+        };
     }
 
-    function agendarGeracao(atrasoMs) {
-        if (!pendente) {
-            pendente = {};
-            imagemPromise = new Promise(function (resolve, reject) {
-                pendente.resolve = resolve;
-                pendente.reject = reject;
+    function temaInicial() {
+        return window.FitLogShare ? window.FitLogShare.temaSalvo() : 'rock';
+    }
+
+    function marcarTema(tema) {
+        document.querySelectorAll('[data-share-estilo]').forEach(function (b) {
+            b.setAttribute('aria-checked', b.dataset.shareEstilo === tema ? 'true' : 'false');
+        });
+    }
+
+    // Imagem do tema: do cache, da geração em andamento ou nova.
+    function gerar(p, tema) {
+        if (p.cache[tema]) return Promise.resolve(p.cache[tema]);
+        if (!window.FitLogShare) return Promise.reject(new Error('FitLogShare indisponível'));
+        if (!p.pendentes[tema]) {
+            p.pendentes[tema] = window.FitLogShare.gerarImagem('treino', p.dados, tema).then(function (imagem) {
+                p.cache[tema] = imagem;
+                return imagem;
+            }).finally(function () {
+                delete p.pendentes[tema];
             });
-            imagemPromise.catch(function () { /* tratado em obterImagem */ });
         }
-        clearTimeout(timerGeracao);
-        timerGeracao = setTimeout(function () {
-            const atual = pendente;
-            pendente = null;
-            gerarEmFila().then(atual.resolve, atual.reject);
-        }, atrasoMs);
+        return p.pendentes[tema];
+    }
+
+    function mostrarPrevia(p, tema) {
+        const img = document.getElementById('resumoPreviaImg');
+        const carregando = document.getElementById('resumoPreviaCarregando');
+        const erro = document.getElementById('resumoPreviaErro');
+        erro.hidden = true;
+        if (p.cache[tema]) {
+            img.src = p.cache[tema].url;
+            img.hidden = false;
+            carregando.hidden = true;
+            return;
+        }
+        carregando.hidden = false;
+        gerar(p, tema).then(function () {
+            // só mostra se ainda é o tema escolhido (o aluno pode ter tocado em outro)
+            if (pedido === p && p.tema === tema) mostrarPrevia(p, tema);
+        }, function () {
+            if (pedido !== p || p.tema !== tema) return;
+            carregando.hidden = true;
+            erro.hidden = false;
+        });
+    }
+
+    function escolherTema(tema) {
+        if (!pedido) return;
+        pedido.tema = tema;
+        if (window.FitLogShare) window.FitLogShare.salvarTema(tema);
+        marcarTema(tema);
+        mostrarPrevia(pedido, tema);
+    }
+
+    // Depois do primeiro, os outros temas são gerados um por vez: trocar fica instantâneo.
+    function gerarRestantes(p) {
+        if (!window.FitLogShare) return;
+        window.FitLogShare.TEMAS.map(function (t) { return t.chave; }).filter(function (t) { return !p.cache[t]; })
+            .reduce(function (fila, tema) {
+                return fila.then(function () {
+                    if (pedido !== p) return null;
+                    return gerar(p, tema).catch(function () { /* tenta de novo ao tocar no tema */ });
+                });
+            }, Promise.resolve());
     }
 
     function abrir() {
-        aplicarEstilo(estiloAtual());
-        preencherCard(montarResumoTreino());
+        const tema = temaInicial();
+        const p = { dados: dadosDaArte(montarResumoTreino()), tema: tema, cache: {}, pendentes: {} };
+        pedido = p;
+        marcarTema(tema);
+        document.getElementById('resumoPreviaImg').hidden = true;
         const modalEl = document.getElementById('modalResumoTreino');
-        if (!modalEl || !window.bootstrap) return;
-        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-        modal.show();
+        if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
 
-        // Começa a gerar a imagem (html2canvas) já aqui, em vez de só no
-        // clique de "Compartilhar". iOS Safari só permite navigator.share()
-        // se ele for chamado bem próximo do toque do usuário -- e gerar um
-        // card grande (9+ exercícios, 1080x1920 em escala 2x) pode levar
-        // mais de 1 segundo. Nesse intervalo entre o toque e o share() de
-        // fato rodar, o iOS já considerava o "gesto do usuário" expirado e
-        // recusava com um erro genérico ("Não foi possível compartilhar a
-        // imagem"), mesmo a imagem tendo sido gerada com sucesso. Gerando
-        // com antecedência (o usuário normalmente rola/lê o resumo por
-        // alguns segundos antes de tocar em compartilhar), o botão só
-        // precisa aguardar essa Promise -- que na prática já estará pronta
-        // -- então o navigator.share() roda quase imediatamente após o
-        // toque.
-        agendarGeracao(450);
+        // Gera já ao abrir, não só no toque em "Compartilhar": o iOS só aceita
+        // navigator.share() logo depois do toque, então a imagem precisa estar
+        // pronta (o aluno costuma olhar o resumo uns segundos antes).
+        mostrarPrevia(p, tema);
+        gerar(p, tema).then(function () { gerarRestantes(p); }, function () { /* erro já aparece na prévia */ });
     }
 
-    async function gerarImagemCard() {
-        const cardEl = document.getElementById('shareCard');
-        const modalBody = cardEl.closest('.modal-body');
-        if (modalBody) modalBody.scrollTop = 0;
-
-        // Gera a imagem a partir de um CLONE do card, fora da tela, já
-        // no tamanho padrão do Instagram Stories (9:16, 1080x1920).
-        // Antes, o card era capturado do tamanho dele no modal e depois
-        // encolhido/colado no centro de um canvas maior -- sobrava uma
-        // faixa vazia de fundo em volta e a imagem ficava pequena
-        // dentro do quadro. Agora o próprio conteúdo nasce distribuído
-        // para preencher o quadro inteiro (classe .share-card-export
-        // cuida disso via CSS).
-        const SCALE = 2;
-        const FINAL_W = 1080;
-        const FINAL_H = 1920;
-        const cloneWidthCss = FINAL_W / SCALE;
-        const cloneMinHeightCss = FINAL_H / SCALE;
-
-        const clone = cardEl.cloneNode(true);
-        clone.removeAttribute('id');
-        clone.classList.add('share-card-export');
-        clone.style.width = cloneWidthCss + 'px';
-        clone.style.minHeight = cloneMinHeightCss + 'px';
-
-        const holder = document.createElement('div');
-        holder.style.position = 'fixed';
-        holder.style.top = '0';
-        holder.style.left = '-9999px';
-        holder.appendChild(clone);
-        document.body.appendChild(holder);
-
-        const manterNoClone = new Set();
-        document.body.querySelectorAll('style, link[rel="stylesheet"]').forEach(function (st) {
-            for (let n = st; n && n !== document.body; n = n.parentElement) manterNoClone.add(n);
-        });
-
-        let finalCanvas;
-        try {
-            // Se o treino tiver muitos exercícios e não couber na altura
-            // padrão, o clone cresce (min-height só define o mínimo) --
-            // por isso lê a altura real depois de montado, em vez de
-            // travar em FINAL_H e cortar conteúdo.
-            const alturaReal = Math.max(clone.scrollHeight, cloneMinHeightCss);
-            finalCanvas = await html2canvas(clone, {
-                backgroundColor: ESTILOS[estiloAtual()] || '#1e1e1e',
-                scale: SCALE,
-                useCORS: true,
-                width: cloneWidthCss,
-                height: alturaReal,
-                windowWidth: cloneWidthCss,
-                windowHeight: alturaReal,
-                // O html2canvas copia o DOCUMENTO INTEIRO (com o estilo
-                // calculado de cada nó) antes de desenhar. Nesta tela isso
-                // é a lista de exercícios, modais, vídeos... a cada geração
-                // -- no iPhone, trocar o tema 2-3 vezes travava a tela por
-                // segundos e o crash-watchdog recarregava a página. Só o
-                // cartão (holder) importa: o resto do <body> fica de fora,
-                // menos os <style>/<link> (o CSS do cartão mora neles) e o
-                // caminho até eles.
-                ignoreElements: function (el) {
-                    return el.parentNode !== null && document.body.contains(el) && el !== document.body
-                        && !holder.contains(el) && !manterNoClone.has(el);
-                }
-            });
-        } finally {
-            holder.remove();
-        }
-
-        return new Promise(function (resolve) {
-            finalCanvas.toBlob(function (blob) {
-                resolve(blob);
-            }, 'image/png');
-        });
-    }
-
-    // Usa a imagem que já começou a ser gerada em abrir() (ver comentário
-    // lá). Se por algum motivo não tiver rodado (abrir() não chamado
-    // primeiro) ou tiver falhado, gera uma na hora como fallback.
+    // Imagem (Blob JPEG) do tema escolhido; espera se ainda está sendo gerada.
     function obterImagem() {
-        if (!imagemPromise) {
-            imagemPromise = gerarEmFila();
-        }
-        return imagemPromise.catch(function (err) {
-            imagemPromise = null;
-            throw err;
-        });
+        if (!pedido) return Promise.reject(new Error('resumo não aberto'));
+        return gerar(pedido, pedido.tema).then(function (imagem) { return imagem.blob; });
     }
+
+    const NOME_ARQUIVO = 'fitlog-treino.jpg';
 
     function baixarBlob(blob, nomeArquivo) {
         const url = URL.createObjectURL(blob);
@@ -7689,11 +7304,7 @@ function tocarBipe() {
 
         document.querySelectorAll('[data-share-estilo]').forEach(function (b) {
             b.addEventListener('click', function () {
-                const estilo = b.dataset.shareEstilo;
-                try { localStorage.setItem(CHAVE_ESTILO, estilo); } catch (err) { /* sem storage */ }
-                aplicarEstilo(estilo);
-                // A imagem pronta era do estilo anterior: gera de novo.
-                agendarGeracao(350);
+                escolherTema(b.dataset.shareEstilo);
             });
         });
 
@@ -7713,7 +7324,7 @@ function tocarBipe() {
                 btnCompartilhar.disabled = true;
                 try {
                     const blob = await obterImagem();
-                    const arquivo = new File([blob], 'fitlog-treino.png', { type: 'image/png' });
+                    const arquivo = new File([blob], NOME_ARQUIVO, { type: blob.type || 'image/jpeg' });
 
                     // Web Share API com arquivo: no celular abre o menu nativo
                     // de compartilhamento (Instagram, WhatsApp, etc.).
@@ -7725,7 +7336,7 @@ function tocarBipe() {
                     } else {
                         // Sem suporte (ex: desktop): baixa a imagem para o
                         // usuário compartilhar manualmente.
-                        baixarBlob(blob, 'fitlog-treino.png');
+                        baixarBlob(blob, NOME_ARQUIVO);
                         mostrarToast('Imagem baixada! Anexe ela no Instagram ou WhatsApp.', 'success');
                     }
                 } catch (err) {
@@ -7743,7 +7354,7 @@ function tocarBipe() {
                 btnBaixar.disabled = true;
                 try {
                     const blob = await obterImagem();
-                    baixarBlob(blob, 'fitlog-treino.png');
+                    baixarBlob(blob, NOME_ARQUIVO);
                 } catch (err) {
                     mostrarToast('Não foi possível gerar a imagem.', 'danger');
                 } finally {
@@ -7757,7 +7368,7 @@ function tocarBipe() {
                 btnWhatsapp.disabled = true;
                 try {
                     const blob = await obterImagem();
-                    const arquivo = new File([blob], 'fitlog-treino.png', { type: 'image/png' });
+                    const arquivo = new File([blob], NOME_ARQUIVO, { type: blob.type || 'image/jpeg' });
 
                     if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
                         // No celular, o próprio menu nativo já lista o WhatsApp
@@ -7768,7 +7379,7 @@ function tocarBipe() {
                     // Fallback: baixa a imagem e abre o WhatsApp Web com uma
                     // mensagem pronta (a imagem precisa ser anexada manualmente,
                     // pois o link do WhatsApp não aceita arquivo por URL).
-                    baixarBlob(blob, 'fitlog-treino.png');
+                    baixarBlob(blob, NOME_ARQUIVO);
                     const texto = encodeURIComponent(textoDoTreino(montarResumoTreino()));
                     window.open(`https://wa.me/?text=${texto}`, '_blank');
                     mostrarToast('Imagem baixada! Anexe ela na conversa do WhatsApp.', 'success');

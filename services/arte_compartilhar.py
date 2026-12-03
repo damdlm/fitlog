@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 TEMAS = ('rock', 'tech', 'claro')
 TEMA_PADRAO = 'rock'
-TIPOS = ('calendario', 'estatisticas', 'evolucao', 'mapa', 'cardio')
+TIPOS = ('calendario', 'estatisticas', 'evolucao', 'mapa', 'cardio', 'treino')
 LARGURA, ALTURA = 1080, 1920
 
 MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
@@ -497,12 +497,82 @@ def contexto_cardio(dados, tema):
     return ctx
 
 
+# Lista do treino: até 10 exercícios cabem abaixo dos KPIs; passando
+# disso, 9 e uma linha "+ N exercícios".
+EXERCICIOS_NA_ARTE = 10
+
+
+def _carga_kg(valor):
+    """'42.5' -> '42,5 kg'."""
+    return _decimal(_num(valor)) + ' kg'
+
+
+def _resumo_exercicio(ex):
+    """'4 × 10–12 · até 40 kg' (musculação) ou '30 min · 5 km' (cardio)."""
+    if ex.get('cardio') is True:
+        km = _num(ex.get('km'))
+        return ' · '.join([_txt(ex.get('minutos'), 6) + ' min'] + ([_decimal(km) + ' km'] if km > 0 else []))
+    series, reps, carga = _txt(ex.get('series'), 3), _txt(ex.get('reps'), 9), _txt(ex.get('carga'), 8)
+    partes = []
+    if series and reps:
+        partes.append(f'{series} × {reps}')
+    elif series:
+        partes.append(series + (' série' if series == '1' else ' séries'))
+    elif reps:
+        partes.append(reps + ' reps')
+    if carga and _num(carga) > 0:
+        partes.append(('até ' if ex.get('cargaVaria') is True else '') + _carga_kg(carga))
+    return ' · '.join(partes)
+
+
+def contexto_treino(dados, tema):
+    """Treino recém-salvo (resumo do registrar treino): tempo, exercícios,
+    volume, recordes e a lista do que foi feito."""
+    tema = tema_valido(tema)
+    nome_treino = _txt(dados.get('treino'), 34) or 'Treino'
+    data = _txt(dados.get('data'), 40)
+    data = data[:1].upper() + data[1:]
+    # nome curto vira o título; longo vai para a linha de baixo (o título corta com "…")
+    if len(nome_treino) <= 20:
+        titulo, subtitulo = nome_treino, data
+    else:
+        # sem o dia da semana, para a linha caber na arte
+        titulo, subtitulo = 'Treino concluído', ' · '.join(x for x in (nome_treino, data.split(', ')[-1]) if x)
+    exercicios = [e for e in _lista(dados.get('exercicios'), 60) if isinstance(e, dict) and _txt(e.get('nome'), 60)]
+    recordes = sum(1 for e in exercicios if e.get('recorde') is True)
+    ctx = _base(tema, 'Treino', titulo, subtitulo, '#RECORDE' if recordes else '#TREINO', _txt(dados.get('nomeUsuario'), 40))
+    tempo = _txt(dados.get('tempo'), 10)
+    com_tempo = _num(dados.get('tempoSegundos')) > 0 and tempo
+    vol_v, vol_u = formatar_kg(dados.get('volume'))
+    series = sum(int(_num(e.get('series'))) for e in exercicios if e.get('cardio') is not True)
+    ctx['kpis'] = [
+        {'rotulo': 'Tempo', 'valor': tempo if com_tempo else '—', 'legenda': 'de treino' if com_tempo else 'sem cronômetro', 'icone': 'relogio'},
+        {'rotulo': 'Exercícios', 'valor': str(len(exercicios)), 'unidade': 'feito' if len(exercicios) == 1 else 'feitos',
+         'legenda': 'registrados', 'icone': 'halter'},
+        {'rotulo': 'Volume', 'valor': vol_v, 'unidade': vol_u, 'legenda': 'levantados no treino', 'icone': 'fogo'},
+        {'rotulo': 'Recordes', 'valor': str(recordes), 'unidade': 'novo' if recordes == 1 else 'novos',
+         'legenda': 'carga acima da maior', 'icone': 'trofeu'} if recordes else
+        {'rotulo': 'Séries', 'valor': str(series), 'unidade': 'série' if series == 1 else 'séries', 'legenda': 'no treino', 'icone': 'ondas'},
+    ]
+    if exercicios:
+        cabe = EXERCICIOS_NA_ARTE if len(exercicios) <= EXERCICIOS_NA_ARTE else EXERCICIOS_NA_ARTE - 1
+        itens = [{'marcador': str(i + 1), 'nome': _txt(e.get('nome'), 60), 'valor': _resumo_exercicio(e),
+                  'nota': '▲ recorde' if e.get('recorde') is True else '', 'classe': 'sobe' if e.get('recorde') is True else ''}
+                 for i, e in enumerate(exercicios[:cabe])]
+        resto = len(exercicios) - cabe
+        ctx['paineis'].append({'tipo': 'lista', 'titulo': 'O que foi feito', 'icone': 'halter', 'itens': itens,
+                               'folgada': len(itens) <= 7,
+                               'nota_rodape': f'+ {resto} exercício{"s" if resto > 1 else ""} no treino' if resto > 0 else ''})
+    return ctx
+
+
 CONTEXTOS = {
     'calendario': contexto_calendario,
     'estatisticas': contexto_estatisticas,
     'evolucao': contexto_evolucao,
     'mapa': contexto_mapa,
     'cardio': contexto_cardio,
+    'treino': contexto_treino,
 }
 
 

@@ -94,6 +94,10 @@
     .lista .nota.desce { color: #ff6b5a; opacity: 1; }
     .lista.com-barras .item { grid-template-columns: 44px 1fr auto auto; grid-template-rows: auto 10px; row-gap: 6px; padding: 4px 0 7px; }
     .lista.com-barras .marcador { width: 40px; height: 40px; font-size: 22px; }
+    /* poucos itens (treino salvo): as linhas se espalham pelo quadro, até 112px cada */
+    .lista.folgada { flex: 1; }
+    .lista.folgada .item { flex: 1 1 0; max-height: 112px; grid-template-columns: 52px 1fr auto auto; font-size: 31px; }
+    .lista.folgada .marcador { width: 52px; height: 52px; font-size: 27px; }
     .lista .trilho { grid-column: 2 / 5; height: 10px; border-radius: 10px; background: rgba(255,255,255,.08); overflow: hidden; }
     .lista .trilho i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #E0701E, #FFB066); }
     .nota-rodape { margin-top: 14px; font-size: 26px; line-height: 1.35; color: #2fd17a; font-weight: 600; }
@@ -185,6 +189,10 @@
 <svg viewBox="0 0 24 24"><g stroke="#F28C33" stroke-width="2.1" stroke-linecap="round"><path d="M2 10.5v3M5.5 8v8M9 5v14M12.5 8.5v7M16 6v12M19.5 9v6M22.5 11v2"/></g></svg>
 {%- elif nome == 'coracao' -%}
 <svg viewBox="0 0 24 24"><path fill="#F28C33" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/><path d="M5 12h3l1.6-3 2.4 6 1.8-3.5H19" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+{%- elif nome == 'relogio' -%}
+<svg viewBox="0 0 24 24"><g fill="none" stroke="#F28C33" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13.5" r="8"/><path d="M12 9.5v4.3l2.8 1.8M9.5 2.5h5M12 2.5v3"/></g></svg>
+{%- elif nome == 'trofeu' -%}
+<svg viewBox="0 0 24 24"><path fill="#F28C33" d="M6.5 3h11v6.2a5.5 5.5 0 0 1-4.3 5.4v2.9h3.3V21H7.5v-3.5h3.3v-2.9a5.5 5.5 0 0 1-4.3-5.4z"/><path d="M6.5 5.5H3.3v1.8a3.6 3.6 0 0 0 3.6 3.6M17.5 5.5h3.2v1.8a3.6 3.6 0 0 1-3.6 3.6" fill="none" stroke="#F28C33" stroke-width="1.9" stroke-linecap="round"/></svg>
 {%- elif nome == 'corpo' -%}
 <svg viewBox="0 0 24 24"><g fill="#F28C33"><circle cx="12" cy="4" r="2.4"/><path d="M8.2 7.5h7.6l2.7 6.5-1.9.8-2-4.3-.6 4.3 1 8.2h-2.4L12 15.6 11.4 23H9l1-8.2-.6-4.3-2 4.3-1.9-.8z"/></g></svg>
 {%- else -%}
@@ -240,7 +248,7 @@
                 <div class="corpos">{% for c in p.corpos %}<img src="{{ c }}" alt="">{% endfor %}</div>
                 {% if p.legenda %}<div class="leg">{% for tipo, cor, texto in p.legenda %}<span><i class="{{ tipo }}" style="background: {{ cor }}"></i>{{ texto }}</span>{% endfor %}</div>{% endif %}
             {% elif p.tipo == 'lista' %}
-                <div class="lista{% if p.barras %} com-barras{% endif %}">
+                <div class="lista{% if p.barras %} com-barras{% endif %}{% if p.folgada %} folgada{% endif %}">
                 {% for it in p.itens %}
                     <div class="item">
                         {% if it.marcador %}<span class="marcador">{{ it.marcador }}</span>{% else %}<span class="quadro" style="background: {{ it.cor }}"></span>{% endif %}

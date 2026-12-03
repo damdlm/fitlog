@@ -33,6 +33,11 @@ DADOS = {
     'cardio': {'nomeUsuario': 'Ana', 'minutos': '45', 'km': '2,5', 'sessoes': '1',
                'dias': [{'rotulo': 'Seg', 'minutos': 45, 'hoje': False}, {'rotulo': 'Ter', 'minutos': 0, 'hoje': True}],
                'recentes': [{'nome': 'Esteira', 'resumo': '45 min · 2,5 km', 'data': '30/11'}]},
+    'treino': {'nomeUsuario': 'Ana Souza', 'treino': 'Treino A', 'data': 'quinta-feira, 03/12/2026', 'tempo': '52:10',
+               'tempoSegundos': 3130, 'volume': 8420,
+               'exercicios': [{'nome': 'Supino reto', 'series': '4', 'reps': '10', 'carga': '40'},
+                              {'nome': 'Crucifixo', 'series': '3', 'reps': '10–12', 'carga': '17.5', 'cargaVaria': True, 'recorde': True},
+                              {'nome': 'Esteira', 'cardio': True, 'minutos': '20', 'km': '3.2'}]},
 }
 
 
@@ -139,6 +144,52 @@ class TestContextos:
         assert kpis['Minutos']['anel'] == pytest.approx(45 / 150)
         assert kpis['Sessões']['unidade'] == 'sessão' and kpis['Dias ativos']['valor'] == '1'
         assert [p['tipo'] for p in ctx['paineis']] == ['svg', 'lista']
+
+
+class TestTreino:
+    """Resumo do treino salvo (registrar_treino.html)."""
+
+    def test_kpis_e_lista(self):
+        ctx = A.contexto_treino(DADOS['treino'], 'rock')
+        assert ctx['titulo'] == 'Treino A' and ctx['subtitulo'] == 'Quinta-feira, 03/12/2026'
+        assert ctx['eyebrow'] == 'Treino · Ana Souza' and ctx['selo'] == '#RECORDE'
+        tempo, exercicios, volume, recordes = ctx['kpis']
+        assert tempo['valor'] == '52:10' and tempo['icone'] == 'relogio'
+        assert exercicios['valor'] == '3' and exercicios['unidade'] == 'feitos'
+        assert (volume['valor'], volume['unidade']) == ('8,4', 'mil kg')
+        assert recordes['rotulo'] == 'Recordes' and recordes['valor'] == '1' and recordes['unidade'] == 'novo'
+        lista, = ctx['paineis']
+        assert [(i['marcador'], i['valor'], i['nota']) for i in lista['itens']] == [
+            ('1', '4 × 10 · 40 kg', ''), ('2', '3 × 10–12 · até 17,5 kg', '▲ recorde'), ('3', '20 min · 3,2 km', '')]
+        assert lista['folgada'] and not lista['nota_rodape']
+
+    def test_sem_recorde_mostra_series_e_sem_cronometro(self):
+        dados = dict(DADOS['treino'], tempo='00:00', tempoSegundos=0,
+                     exercicios=[{'nome': 'Supino', 'series': '4', 'reps': '10', 'carga': '40', 'recorde': 'sim'}])
+        ctx = A.contexto_treino(dados, 'tech')
+        assert ctx['selo'] == '#TREINO'                     # só True conta como recorde
+        assert ctx['kpis'][0]['valor'] == '—' and ctx['kpis'][0]['legenda'] == 'sem cronômetro'
+        assert ctx['kpis'][3]['rotulo'] == 'Séries' and ctx['kpis'][3]['valor'] == '4'
+
+    def test_nome_longo_vai_para_a_linha_de_baixo(self):
+        ctx = A.contexto_treino(dict(DADOS['treino'], treino='Treino B - Costas, bíceps e antebraço'), 'claro')
+        assert ctx['titulo'] == 'Treino concluído'
+        assert ctx['subtitulo'].startswith('Treino B - Costas') and ctx['subtitulo'].endswith(' · 03/12/2026')
+
+    def test_muitos_exercicios(self):
+        exs = [{'nome': f'Exercício {i}', 'series': '3', 'reps': '10', 'carga': '10'} for i in range(14)]
+        lista, = A.contexto_treino(dict(DADOS['treino'], exercicios=exs), 'rock')['paineis']
+        assert len(lista['itens']) == A.EXERCICIOS_NA_ARTE - 1 and not lista['folgada']
+        assert lista['nota_rodape'] == '+ 5 exercícios no treino'
+        cabe = A.contexto_treino(dict(DADOS['treino'], exercicios=exs[:10]), 'rock')['paineis'][0]
+        assert len(cabe['itens']) == 10 and not cabe['nota_rodape']
+
+    def test_sem_exercicios_e_texto_escapado(self, app):
+        ctx = A.contexto_treino({'treino': '<b>x</b>', 'exercicios': [{'nome': ''}, 'lixo']}, 'rock')
+        assert ctx['paineis'] == [] and ctx['kpis'][1]['valor'] == '0'
+        with app.test_request_context():
+            html = A.montar_html('treino', {'treino': '<b>x</b>', 'exercicios': [{'nome': '<script>y</script>'}]}, 'rock')
+        assert '<b>x</b>' not in html and '<script>y</script>' not in html
 
 
 class TestGraficos:

@@ -1,8 +1,10 @@
 """Compartilhar treino (nov/2026): o resumo do treino já gerava a imagem
 (Compartilhar, Baixar, WhatsApp). Agora também:
 
-- três estilos para a imagem (Escuro, Laranja, Claro), lembrados no
-  aparelho (localStorage "fitlog:share-estilo");
+- a imagem é a mesma arte das estatísticas e do calendário (dez/2026):
+  temas Rock, Tech e Light, gerada pelo FitLogShare (POST
+  /compartilhar/arte/treino), com o tema lembrado no aparelho para todo o
+  app (localStorage "fitlog:share:tema");
 - "Copiar texto do treino", pronto para colar no WhatsApp (também usado
   no link do WhatsApp quando o celular não compartilha arquivo);
 - marca "Recorde" no exercício cuja carga passou do maior já registrado
@@ -10,8 +12,6 @@
 - leitura das séries individuais (modo série a série): carga máxima,
   faixa de repetições e volume somado série por série.
 """
-import re
-
 from tests.integration.test_routes.test_valor_suspeito import (
     _criar_exercicio_base, _criar_usuario, _criar_versao_com_treino, _registro,
 )
@@ -36,44 +36,43 @@ def _script_resumo(html):
     return html[ini:html.index('window.FitLogResumoTreino = { abrir: abrir };', ini)]
 
 
-class TestEstilos:
-    def test_tres_estilos_no_modal(self, client, app):
-        html = _html(client, app, 'sh_estilos')
-        bloco = html.split('class="share-estilos" role="radiogroup" aria-label="Estilo da imagem"')[1].split('class="resumo-modal-actions"')[0]
-        for estilo in ('escuro', 'laranja', 'claro'):
-            assert f'role="radio" aria-checked="{"true" if estilo == "escuro" else "false"}" data-share-estilo="{estilo}"' in bloco
-        assert '.share-card--laranja {' in html and '.share-card--claro {' in html
+class TestImagem:
+    def test_temas_rock_tech_light_no_modal(self, client, app):
+        html = _html(client, app, 'sh_temas')
+        bloco = html.split('class="share-estilos" role="radiogroup" aria-label="Tema da imagem"')[1].split('class="resumo-modal-actions"')[0]
+        for tema in ('rock', 'tech', 'claro'):
+            assert f'aria-checked="{"true" if tema == "rock" else "false"}" data-share-estilo="{tema}"' in bloco
+        assert '</span>Light' in bloco
+        assert 'id="resumoPreviaImg"' in html and 'id="resumoPreviaCarregando"' in html
+        # o card antigo (html2canvas) saiu
+        assert 'html2canvas' not in html and 'id="shareCard"' not in html
 
-    def test_estilo_lembrado_e_fundo_da_imagem(self, client, app):
-        js = _script_resumo(_html(client, app, 'sh_estilos_js'))
-        assert "const ESTILOS = { escuro: '#1e1e1e', laranja: '#e2711b', claro: '#ffffff' };" in js
-        assert "const CHAVE_ESTILO = 'fitlog:share-estilo';" in js
-        assert "backgroundColor: ESTILOS[estiloAtual()] || '#1e1e1e'," in js
-        # trocar o estilo gera a imagem de novo (a pronta era do estilo
-        # anterior), mas só depois que o aluno para de tocar nos estilos
-        troca = js[js.index("document.querySelectorAll('[data-share-estilo]').forEach(function (b) {\n            b.addEventListener"):][:500]
-        assert 'agendarGeracao(350);' in troca and 'gerarImagemCard()' not in troca
+    def test_usa_o_motor_de_compartilhar(self, client, app):
+        html = _html(client, app, 'sh_motor')
+        assert '/static/js/fitlog-share.js' in html and 'data-recursos="' in html
+        js = _script_resumo(html)
+        assert "window.FitLogShare.gerarImagem('treino', p.dados, tema)" in js
+        assert 'window.FitLogShare.salvarTema(tema);' in js       # mesmo tema do app todo
+        assert "const NOME_ARQUIVO = 'fitlog-treino.jpg';" in js
+        # gera já ao abrir (o iOS só compartilha logo após o toque) e depois os outros temas
+        abrir = js[js.index('    function abrir() {'):js.index('    // Imagem (Blob JPEG) do tema escolhido')]
+        assert 'mostrarPrevia(p, tema);' in abrir and 'gerarRestantes(p);' in abrir
 
-    def test_geracao_leve_e_em_fila(self, client, app):
-        """No iPhone, cada geração copiava a página inteira e várias rodavam
-        juntas: trocar o tema travava a tela (o crash-watchdog recarregava) e
-        o salvar parecia lento."""
-        js = _script_resumo(_html(client, app, 'sh_fila'))
-        # o clone do html2canvas leva só o cartão e o CSS
-        assert 'ignoreElements: function (el) {' in js
-        assert "document.body.querySelectorAll('style, link[rel=\"stylesheet\"]')" in js
-        assert '!holder.contains(el) && !manterNoClone.has(el)' in js
-        # uma geração por vez, depois da animação do modal
-        assert 'const r = filaGeracao.then(gerarImagemCard);' in js
-        abrir = js[js.index('    function abrir() {'):js.index('    async function gerarImagemCard() {')]
-        assert 'agendarGeracao(450);' in abrir and 'gerarImagemCard()' not in abrir
+    def test_dados_da_arte(self, client, app):
+        js = _script_resumo(_html(client, app, 'sh_dados'))
+        assert 'tempoSegundos: tempoSegundos,' in js
+        assert 'cargaVaria: !!ex.cargaVaria, recorde: !!ex.recorde' in js
 
-    def test_cores_da_imagem_sao_fixas(self, client, app):
-        html = _html(client, app, 'sh_fixo')
-        bloco = html[html.index('.share-card--laranja {'):html.index('/* Seletor de estilo, abaixo da prévia */')]
-        for linha in bloco.splitlines():
-            if re.search(r':\s*[^;]*#[0-9a-fA-F]{3,6}\b', linha) and 'var(' not in linha:
-                assert 'tema: fixo' in linha, linha
+    def test_rota_da_arte_do_treino(self, client, app):
+        with app.app_context():
+            _criar_usuario('sh_rota')
+        client.post('/auth/login', data={'username': 'sh_rota', 'password': 'SenhaForte123!'})
+        r = client.post('/compartilhar/arte/treino?tema=tech', json={
+            'treino': 'Treino A', 'data': 'quinta-feira, 03/12/2026', 'tempo': '10:00', 'tempoSegundos': 600, 'volume': 400,
+            'exercicios': [{'nome': 'Supino', 'series': '4', 'reps': '10', 'carga': '10', 'recorde': True}]})
+        corpo = r.get_data(as_text=True)
+        assert r.status_code == 200 and 'class="arte tech"' in corpo
+        assert '#RECORDE' in corpo and '4 × 10 · 10 kg' in corpo and '▲ recorde' in corpo
 
 
 class TestTextoERecorde:
@@ -93,7 +92,7 @@ class TestTextoERecorde:
         js = _script_resumo(html)
         assert "const rec = parseFloat(row.dataset.recordeCarga);" in js
         assert "return !isNaN(rec) && rec > 0 && typeof carga === 'number' && !isNaN(carga) && carga > rec;" in js
-        assert 'share-card-exercicio-tag--recorde' in js
+        assert 'recorde: ehRecorde(row, cMax)' in js and 'recorde: !!ex.recorde' in js
 
     def test_series_individuais_entram_no_volume(self, client, app):
         js = _script_resumo(_html(client, app, 'sh_series'))

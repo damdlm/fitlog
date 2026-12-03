@@ -19,7 +19,9 @@
  * Usado por: templates/calendar/calendario.html
  * (FitLogShare.compartilharCalendario) e templates/aluno/estatisticas.html
  * (compartilharEstatisticas, compartilharEvolucao, compartilharMapa,
- * compartilharCardio). Cada função devolve uma Promise: resolve quando a
+ * compartilharCardio), e templates/register/registrar_treino.html
+ * (resumo do treino salvo: FitLogShare.gerarImagem('treino', ...), com o modal
+ * de lá). Cada função devolve uma Promise: resolve quando a
  * prévia abre e rejeita se a imagem não pôde ser gerada (o modal fecha e a
  * tela avisa).
  */
@@ -304,6 +306,12 @@
         compartilharEstatisticas: d => abrir('estatisticas', d, 'volume-por-musculo-fitlog.jpg'),
         compartilharEvolucao: d => abrir('evolucao', d, 'evolucao-do-volume-fitlog.jpg'),
         compartilharMapa: d => abrir('mapa', d, 'mapa-muscular-fitlog.jpg'),
-        compartilharCardio: d => abrir('cardio', d, 'cardio-da-semana-fitlog.jpg')
+        compartilharCardio: d => abrir('cardio', d, 'cardio-da-semana-fitlog.jpg'),
+        // Para telas com modal próprio (resumo do treino, registrar_treino.html):
+        // mesma arte e mesmo tema salvo, sem o modal daqui.
+        TEMAS: TEMAS.map(t => ({ chave: t[0], nome: t[1] })),
+        temaSalvo: temaSalvo,
+        salvarTema: salvarTema,
+        gerarImagem: (tipo, dados, tema) => buscarImagem(tipo, dados, tema)  // Promise<{ blob, url (data:) }>
     };
 })();
