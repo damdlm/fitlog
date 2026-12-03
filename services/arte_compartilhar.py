@@ -599,6 +599,10 @@ FONTE_INTER = 'vendor/inter/inter-latin-wght-normal.woff2'
 FONTE_MONO = 'vendor/dejavu-mono/DejaVuSansMono-latin.woff2'
 SCRIPT_CAPTURA = 'vendor/snapdom/snapdom.js'
 LOGO = 'img/compartilhar/logo.webp'
+# Rock e Tech (fundos escuros): logo com as cores trocadas -- letras brancas e
+# contorno escuro, o laranja igual.
+LOGO_ESCURO = 'img/compartilhar/logob.webp'
+LOGOS = {'claro': LOGO, 'tech': LOGO_ESCURO, 'rock': LOGO_ESCURO}
 
 
 def montar_html(tipo, dados, tema, embutir=True):
@@ -614,10 +618,11 @@ def montar_html(tipo, dados, tema, embutir=True):
     tema = tema_valido(tema)
     ctx = CONTEXTOS[tipo](dados if isinstance(dados, dict) else {}, tema)
     fundo = f'img/compartilhar/fundo-{tema}.webp'
+    logo = LOGOS[tema]
     if embutir:
-        ctx.update(fundo=_data_uri(fundo), logo=_data_uri(LOGO))
+        ctx.update(fundo=_data_uri(fundo), logo=_data_uri(logo))
     else:
-        ctx.update(fundo=_url_estatico(fundo), logo=_url_estatico(LOGO),
+        ctx.update(fundo=_url_estatico(fundo), logo=_url_estatico(logo),
                    fonte_inter=_url_estatico(FONTE_INTER), fonte_mono=_url_estatico(FONTE_MONO),
                    script_captura=_url_estatico(SCRIPT_CAPTURA))
     return render_template('compartilhar/arte.html', **ctx)

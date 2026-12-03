@@ -241,6 +241,16 @@ class TestHtmlEPng:
             html = A.montar_html(tipo, DADOS[tipo], tema)
         assert f'class="arte {tema}"' in html
         assert html.count('data:image/webp;base64,') == 2   # fundo e logo embutidos
+
+    def test_logo_por_tema(self, app):
+        """Light com a logo original; Rock e Tech (fundo escuro) com a logob
+        (letras brancas e contorno escuro)."""
+        with app.test_request_context():
+            for tema, logo in (('claro', 'logo.webp'), ('rock', 'logob.webp'), ('tech', 'logob.webp')):
+                html = A.montar_html('cardio', DADOS['cardio'], tema, embutir=False)
+                assert f'/static/img/compartilhar/{logo}' in html, tema
+                outra = 'logob.webp' if logo == 'logo.webp' else 'logo.webp'
+                assert f'/static/img/compartilhar/{outra}' not in html, tema
         assert 'http://' not in html.replace('http://www.w3.org', '')   # nada externo
 
     def test_html_para_o_navegador_usa_urls_e_snapdom(self, app):
