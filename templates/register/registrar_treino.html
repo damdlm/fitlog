@@ -1292,6 +1292,73 @@
         user-select: none;
         -webkit-tap-highlight-color: transparent;
     }
+    /* Alerta "Este treino já foi realizado hoje. Deseja editar?" por cima
+       da lista do pré-início. */
+    #preInicioTreinoOverlay .pre-inicio-edicao {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(15, 17, 21, 0.55); /* tema: fixo */
+        animation: preInicioEntrada .25s ease-out both;
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-card {
+        width: min(100%, 380px);
+        padding: 22px 20px 18px;
+        border-radius: 20px;
+        background: var(--fl-c-sup, #fff);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25); /* tema: fixo */
+        text-align: center;
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-icone {
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 10px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.6rem;
+        color: var(--fl-c-txt-laranja, #a8560c);
+        background: var(--fl-c-tint-laranja, #FFF4EA);
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-titulo {
+        margin: 0 0 6px;
+        font-size: 1.12rem;
+        font-weight: 800;
+        color: var(--fl-c-txt, var(--dark-bg));
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-texto {
+        margin: 0 0 16px;
+        font-size: 0.9rem;
+        color: var(--fl-c-txt2, #6b6b6b);
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-botoes {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-voltar {
+        flex: 1;
+        border: 1.5px solid var(--border-soft);
+        background: transparent;
+        color: var(--fl-c-txt, var(--dark-bg));
+        border-radius: var(--radius-lg, 16px);
+        font-weight: 600;
+        padding: 10px 14px;
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-editar {
+        flex: 1.4;
+        justify-content: center;
+        padding: 10px 14px;
+        border-radius: var(--radius-lg, 16px);
+    }
+    /* Com o alerta, o botão "Iniciar treino" do rodapé não vale. */
+    #preInicioTreinoOverlay:has(.pre-inicio-edicao) .pre-inicio-footer { visibility: hidden; }
+
     #preInicioTreinoOverlay .pre-inicio-fonte-op input {
         width: 19px;
         height: 19px;
@@ -2053,6 +2120,18 @@
 
     #top-save-bar .top-save-bar-actions .btn-pausar-treino:active {
         transform: scale(0.97);
+    }
+
+    /* Editando um treino já registrado: o tempo fica parado (o salvo) e
+       o lugar do Pausar mostra "Editando", sem ação. */
+    #top-save-bar .top-save-bar-actions .btn-pausar-treino.is-edicao,
+    #top-save-bar .top-save-bar-actions .btn-pausar-treino.is-edicao:hover {
+        background: var(--fl-c-tint-laranja, #FFF4EA);
+        color: var(--fl-c-txt-laranja, #a8560c);
+        box-shadow: none;
+        filter: none;
+        opacity: 1;
+        cursor: default;
     }
 
     /* Abaixo de ~576px, cronômetro + os 2 botões continuam na mesma
@@ -4285,6 +4364,29 @@
             </label>
         </div>
     </div>
+    {% if treino_ja_registrado %}
+    {#- Treino já registrado nesta data: em vez de começar do zero, pergunta
+        se é para editar. Editar abre o modo treino com os valores do dia e
+        o tempo salvo parado no topo (FitLogCronoTreino.editar). -#}
+    {% set _ts = tempo_salvo or 0 %}
+    {% set _tempo_txt = ('%d:%02d:%02d'|format(_ts // 3600, (_ts % 3600) // 60, _ts % 60)) if _ts >= 3600 else ('%02d:%02d'|format(_ts // 60, _ts % 60)) %}
+    <div class="pre-inicio-edicao" id="preInicioEdicao" role="alertdialog" aria-modal="true"
+         aria-labelledby="preInicioEdicaoTitulo" data-tempo-salvo="{{ _ts }}">
+        <div class="pre-inicio-edicao-card">
+            <div class="pre-inicio-edicao-icone"><i class="bi bi-check2-circle"></i></div>
+            <h2 class="pre-inicio-edicao-titulo" id="preInicioEdicaoTitulo">
+                Este treino já foi realizado {{ 'hoje' if eh_hoje else 'em ' ~ data_selecionada.strftime('%d/%m') }}
+            </h2>
+            <p class="pre-inicio-edicao-texto">Deseja editar? Os exercícios e valores salvos abrem para alteração{% if _ts %} e o tempo do treino ({{ _tempo_txt }}) fica parado{% endif %}.</p>
+            <div class="pre-inicio-edicao-botoes">
+                <button type="button" class="pre-inicio-edicao-voltar" id="preInicioBtnVoltar">Voltar</button>
+                <button type="button" class="btn-cronometro btn-cronometro-primary pre-inicio-edicao-editar" id="preInicioBtnEditar">
+                    <i class="bi bi-pencil-square"></i> <span>Editar treino</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
     <div class="pre-inicio-footer">
         <button type="button" class="btn-cronometro btn-cronometro-primary pre-inicio-btn-play" id="preInicioBtnPlay">
             <i class="bi bi-play-circle"></i> <span>Iniciar treino</span>
@@ -6720,6 +6822,29 @@ function tocarBipe() {
 
             jaRevelouExercicios = true;
             revelarExercicios();
+        },
+        // Editar um treino já registrado: entra no modo treino com o tempo
+        // salvo PARADO (é o que vai de volta ao salvar) e o Pausar vira
+        // "Editando", sem ação. Valores e exercícios seguem editáveis.
+        editar: function (segundosSalvos) {
+            acumuladoSegundos = Math.max(0, segundosSalvos || 0);
+            inicioMs = null;
+            rodando = false;
+            clearInterval(intervalId);
+            atualizarDisplay();
+            elBtnIniciar.innerHTML = '<i class="bi bi-pencil-square"></i><span>Editando</span>';
+            elBtnIniciar.classList.remove('is-rodando');
+            elBtnIniciar.classList.add('is-edicao');
+            elBtnIniciar.disabled = true;
+            elBtnIniciar.setAttribute('title', 'Treino já registrado: o tempo fica como foi salvo');
+            document.body.classList.add('fl-treino-edicao');
+            if (!jaRevelouExercicios) {
+                jaRevelouExercicios = true;
+                revelarExercicios();
+            }
+        },
+        emEdicao: function () {
+            return document.body.classList.contains('fl-treino-edicao');
         }
     };
 
@@ -6990,6 +7115,26 @@ function tocarBipe() {
             // duas linhas acima) e o modo treino em tela cheia.
             iniciar();
         });
+
+        // Treino já registrado na data: Editar abre o modo treino em edição
+        // (tempo salvo parado); Voltar volta para a escolha do treino.
+        var alertaEdicao = document.getElementById('preInicioEdicao');
+        var btnEditar = document.getElementById('preInicioBtnEditar');
+        var btnVoltar = document.getElementById('preInicioBtnVoltar');
+        if (alertaEdicao && btnEditar) {
+            btnEditar.addEventListener('click', function () {
+                var segundos = parseInt(alertaEdicao.getAttribute('data-tempo-salvo'), 10) || 0;
+                overlay.remove();
+                window.FitLogCronoTreino.editar(segundos);
+                if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
+            });
+            setTimeout(function () { btnEditar.focus(); }, 50);
+        }
+        if (btnVoltar) {
+            btnVoltar.addEventListener('click', function () {
+                window.location.href = window.location.pathname;
+            });
+        }
 
         if (btnFechar) {
             btnFechar.addEventListener('click', function () {
@@ -7739,6 +7884,8 @@ function tocarBipe() {
             totalExercicios: document.querySelectorAll('.exercise-row[data-exercicio-id]').length,
             tempoSegundos: crono ? crono.segundosAtuais() : 0,
             rodando: crono ? crono.estaRodando() : false,
+            // Editando um treino já registrado (tempo parado, sem Pausar).
+            edicao: !!(crono && crono.emEdicao && crono.emEdicao()),
             campos: campos,
             desativados: desativados,
             feitos: feitos,
@@ -7893,7 +8040,8 @@ function tocarBipe() {
         if (estado.rodando) {
             segundos += Math.max(0, (Date.now() - estado.savedAt) / 1000);
         }
-        crono.restaurar(Math.round(segundos), estado.rodando);
+        if (estado.edicao && typeof crono.editar === 'function') crono.editar(Math.round(estado.tempoSegundos || 0));
+        else crono.restaurar(Math.round(segundos), estado.rodando);
 
         if (window.FitLogUtils && typeof window.FitLogUtils.showToast === 'function') {
             if (avulsosPerdidos) {

@@ -136,7 +136,7 @@
 
         var elTempo = barra.querySelector('.fl-tm-tempo');
         var tick = function () {
-            elTempo.textContent = estado.rodando ? formatarTempo(segundos(estado)) : 'Pausado';
+            elTempo.textContent = estado.rodando ? formatarTempo(segundos(estado)) : (estado.edicao ? 'Editando' : 'Pausado');
         };
         tick();
         if (estado.rodando) timer = setInterval(tick, 1000);

@@ -233,6 +233,8 @@ def registrar_treino():
     historico_series = {}
     historico_melhor = {}
     recordes = {}
+    treino_ja_registrado = False
+    tempo_salvo = 0
     versao_info = None
     erro_versao = None
     treinos_disponiveis = []
@@ -305,6 +307,13 @@ def registrar_treino():
                 # pode existir nas duas tabelas — usar só o ID causava colisão entre exercícios
                 # diferentes (dados de um "vazando"/sobrescrevendo o outro).
                 registros_map = _mapa_registros(registros)
+                # Treino já registrado nesta data: a tela pergunta se é para
+                # editar e abre com o tempo salvo, parado (ver o pré-início).
+                treino_ja_registrado = bool(registros_map)
+                tempo_salvo = max(
+                    (s.tempo_treino or 0 for r in registros for s in (r.series or [])),
+                    default=0,
+                )
 
                 # Exercícios AVULSOS: lançados nesta sessão específica (ver
                 # Exercícios AVULSOS: lançados só nesta sessão específica
@@ -361,6 +370,9 @@ def registrar_treino():
         historico_series=historico_series,
         historico_melhor=historico_melhor,
         recordes=recordes,
+        treino_ja_registrado=treino_ja_registrado,
+        tempo_salvo=tempo_salvo,
+        eh_hoje=(data_obj == _agora_brasil().date()),
         versao_info=versao_info,
         erro_versao=erro_versao,
         # Combo "tipo de cardio" e modal "Cardio" (services/cardio.py).
