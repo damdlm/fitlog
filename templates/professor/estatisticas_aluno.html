@@ -844,6 +844,8 @@
                                 {
                                     type: 'line',
                                     label: 'Volume Total (kg)',
+                                    // order menor = desenhada por cima: a linha passa à frente das barras
+                                    order: -1,
                                     data: data.volumes,
                                     borderColor: '#1a1a1a',
                                     backgroundColor: '#1a1a1a',
@@ -885,7 +887,9 @@
                             plugins: {
                                 legend: {
                                     position: 'bottom',
-                                    labels: { boxWidth: 12, font: { size: 11 }, color: '#6b6b6b' }
+                                    labels: { boxWidth: 12, font: { size: 11 }, color: '#6b6b6b',
+                                              // legenda na ordem dos dados (o order da linha não a mexe)
+                                              sort: function (a, b) { return a.datasetIndex - b.datasetIndex; } }
                                 },
                                 tooltip: {
                                     backgroundColor: '#1a1a1a',
