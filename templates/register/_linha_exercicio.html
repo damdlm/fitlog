@@ -56,7 +56,8 @@
                  {%- set rec_ex = (recordes or {}).get(chave_ex) %}
                  data-recorde-carga="{{ rec_ex.carga if rec_ex and rec_ex.carga is not none else '' }}"
                  data-recorde-reps="{{ rec_ex.reps if rec_ex and rec_ex.reps is not none else '' }}"
-                 data-meta-texto="{{ meta_txt if not eh_cardio_ex else '' }}">
+                 data-meta-texto="{{ meta_txt if not eh_cardio_ex else '' }}"
+                 data-meta='{{ ([meta_s, meta_rmin, meta_rmax] if (not eh_cardio_ex and (meta_s or meta_rmin or meta_rmax)) else [])|tojson }}'>
                 {% if ex.avulso %}
                 <button type="button" class="btn-remover-avulso" data-exercicio-id="{{ chave_ex }}"
                         aria-label="Remover {{ ex.nome }} desta sessão">

@@ -111,3 +111,34 @@ class TestPreInicio:
         modulo = tpl.split('window.FitLogFonteCargas = (function () {')[1].split('})();')[0]
         assert "'fitlog:fonteCargas:'" in modulo            # salvo no aparelho, por conta
         assert "row.dataset.temHoje === '1'" in modulo        # registro do dia não é tocado
+
+
+class TestMeta:
+    def test_meta_da_ficha_vai_para_o_card_e_a_opcao_aparece(self, client, app):
+        from models import db, VersaoExercicio
+        with app.app_context():
+            _, treino, ex = _cenario(app, 'fonte_meta', [(3, [(30, 10)])])
+            ve = VersaoExercicio.query.filter_by(treino_versao_id=treino).first()
+            ve.meta_series, ve.meta_reps_min, ve.meta_reps_max = 4, 8, 12
+            db.session.commit()
+        _login(client, 'fonte_meta')
+        html = client.get(f'/registrar/registrar-treino?treino={treino}').get_data(as_text=True)
+        assert _attr(html, 'data-meta') == [4, 8, 12]
+        lista = html.split('class="pre-inicio-lista"')[1].split('class="pre-inicio-footer"')[0]
+        assert 'value="meta"' in lista and '> Meta' in lista
+
+    def test_sem_meta_lista_vazia(self, client, app):
+        _, treino, _ = _cenario(app, 'fonte_sem_meta', [(3, [(30, 10)])])
+        _login(client, 'fonte_sem_meta')
+        html = client.get(f'/registrar/registrar-treino?treino={treino}').get_data(as_text=True)
+        assert _attr(html, 'data-meta') == []
+
+    def test_meta_usa_series_e_topo_da_faixa_mantendo_a_carga(self):
+        tpl = _ler('templates/register/registrar_treino.html')
+        modulo = tpl.split('window.FitLogFonteCargas = (function () {')[1].split('\n})();')[0]
+        aplicar = modulo.split('function aplicarMeta(row) {')[1].split('\n    }\n')[0]
+        assert 'm[2]' in aplicar and "'.reps-input'" in aplicar     # reps = topo da faixa
+        assert "'.carga-input'" not in aplicar                       # carga fica a do último treino
+        assert "flag.value = 'uniforme'" in aplicar
+        assert "v === 'meta'" in modulo                              # escolha salva aceita "meta"
+        assert 'opMeta.remove()' in modulo                           # some quando nenhum exercício tem meta

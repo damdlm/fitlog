@@ -1259,7 +1259,7 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: center;
-        column-gap: 18px;
+        column-gap: 16px;
         row-gap: 6px;
         padding: 4px 0 14px;
     }
@@ -1300,6 +1300,12 @@
         #preInicioTreinoOverlay .pre-inicio-lista { padding: 14px 18px 4px; }
         #preInicioTreinoOverlay .pre-inicio-item-info { padding-bottom: 13px; padding-top: 3px; }
         #preInicioTreinoOverlay .pre-inicio-item-linha { min-height: 12px; }
+    }
+    /* Celulares estreitos: as três opções cabem numa linha só. */
+    @media (max-width: 380px) {
+        #preInicioTreinoOverlay .pre-inicio-fonte { column-gap: 11px; }
+        #preInicioTreinoOverlay .pre-inicio-fonte-op { gap: 6px; font-size: 0.85rem; }
+        #preInicioTreinoOverlay .pre-inicio-fonte-op input { width: 17px; height: 17px; }
     }
     /* Celulares baixos (ex.: iPhone SE): ainda mais justo. */
     @media (max-width: 767.98px) and (max-height: 700px) {
@@ -4266,6 +4272,9 @@
             <label class="pre-inicio-fonte-op" title="Carga e repetições do melhor treino de cada exercício (maior carga; empate, mais repetições)">
                 <input type="checkbox" name="fonte_cargas" value="melhor"> Melhor treino
             </label>
+            <label class="pre-inicio-fonte-op" data-fonte-meta title="Séries e repetições da meta cadastrada no treino (carga do último treino)">
+                <input type="checkbox" name="fonte_cargas" value="meta"> Meta
+            </label>
         </div>
     </div>
     <div class="pre-inicio-footer">
@@ -5960,13 +5969,17 @@ function inicializarSeriesNoCard() {
 }
 
 /* ================= SELECIONAR DADOS (PRÉ-INÍCIO) =================
-   "Último treino" (padrão) ou "Melhor treino": de onde vêm carga,
+   "Último treino" (padrão), "Melhor treino" ou "Meta": de onde vêm carga,
    repetições e séries já preenchidas. O servidor já manda a tela com a
    última sessão (data-ultimas-detalhe) e manda também a melhor sessão de
    cada exercício (data-melhor-detalhe, ExercicioService.
    get_melhor_sessao_series_em_lote: maior carga; empate, mais
    repetições; empate, mais volume). Com "Melhor", ao iniciar, cada
    exercício troca para os valores da melhor sessão, série a série.
+   Com "Meta", séries e repetições vêm da meta cadastrada no treino
+   (data-meta: [séries, reps mín., reps máx.]; repetições = o topo da
+   faixa, o alvo) e a carga continua a do último treino (a meta não tem
+   carga); exercício sem meta (ou avulso) fica com o último treino.
    Exercício que já tem registro no dia (edição) fica como está. A
    escolha fica salva no aparelho, por conta. */
 window.FitLogFonteCargas = (function () {
@@ -5976,7 +5989,10 @@ window.FitLogFonteCargas = (function () {
         return PREFIXO + ((m && m.getAttribute('content')) || '');
     }
     function ler() {
-        try { return localStorage.getItem(chave()) === 'melhor' ? 'melhor' : 'ultimo'; } catch (e) { return 'ultimo'; }
+        try {
+            const v = localStorage.getItem(chave());
+            return (v === 'melhor' || v === 'meta') ? v : 'ultimo';
+        } catch (e) { return 'ultimo'; }
     }
     function gravar(v) {
         try { localStorage.setItem(chave(), v); } catch (e) { /* sem storage: vale só agora */ }
@@ -5989,8 +6005,34 @@ window.FitLogFonteCargas = (function () {
     }
     function vazio(v) { return v === null || v === undefined || v === ''; }
 
+    function meta(row) {
+        try {
+            const m = JSON.parse(row.getAttribute('data-meta') || '[]');
+            return Array.isArray(m) && m.length === 3 ? m : null;
+        } catch (e) { return null; }
+    }
+
+    // Meta: séries da meta, repetições no topo da faixa (o alvo), carga
+    // do último treino (já está no campo); tudo uniforme.
+    function aplicarMeta(row) {
+        const m = meta(row);
+        if (!m) return false;
+        const series = parseInt(m[0], 10) || 0;
+        const reps = vazio(m[2]) ? m[1] : m[2];
+        const sel = row.querySelector('select[name^="num_series_"]');
+        if (sel && series) sel.value = String(Math.min(series, sel.options.length));
+        const rep = row.querySelector('.reps-input');
+        if (rep && !vazio(reps)) rep.value = reps;
+        const flag = row.querySelector('.modo-series-flag');
+        if (flag) flag.value = 'uniforme';
+        row.querySelectorAll('.carga-serie-input, .reps-serie-input').forEach(function (o) { o.value = ''; });
+        return true;
+    }
+
     function aplicarNaLinha(row) {
-        if (!row || ler() !== 'melhor' || row.dataset.temHoje === '1') return false;
+        const fonte = ler();
+        if (!row || fonte === 'ultimo' || row.dataset.temHoje === '1') return false;
+        if (fonte === 'meta') return aplicarMeta(row);
         let dados = detalhe(row, 'data-melhor-detalhe');
         if (!dados.length) return false;
         const sel = row.querySelector('select[name^="num_series_"]');
@@ -6035,16 +6077,21 @@ window.FitLogFonteCargas = (function () {
     function iniciarCaixas() {
         const grupo = document.getElementById('preInicioFonte');
         if (!grupo) return;
-        const temHistorico = Array.prototype.some.call(
+        const linhas = Array.prototype.filter.call(
             document.querySelectorAll('#registroForm .exercise-row[data-exercicio-id]'),
-            function (row) {
-                return row.dataset.temHoje !== '1' &&
-                    (detalhe(row, 'data-ultimas-detalhe').length || detalhe(row, 'data-melhor-detalhe').length);
-            });
-        if (!temHistorico) return;
+            function (row) { return row.dataset.temHoje !== '1'; });
+        const temHistorico = linhas.some(function (row) {
+            return detalhe(row, 'data-ultimas-detalhe').length || detalhe(row, 'data-melhor-detalhe').length;
+        });
+        const temMeta = linhas.some(function (row) { return !!meta(row); });
+        if (!temHistorico && !temMeta) return;
+        // "Meta" só aparece se algum exercício tiver meta cadastrada.
+        const opMeta = grupo.querySelector('[data-fonte-meta]');
+        if (opMeta && !temMeta) opMeta.remove();
         const caixas = grupo.querySelectorAll('input[name="fonte_cargas"]');
         const marcar = function (v) { caixas.forEach(function (c) { c.checked = c.value === v; }); };
-        marcar(ler());
+        const salva = ler();
+        marcar(grupo.querySelector('input[value="' + salva + '"]') ? salva : 'ultimo');
         caixas.forEach(function (c) {
             c.addEventListener('change', function () {
                 // Tocar na que já está marcada não desmarca (sempre há uma).
