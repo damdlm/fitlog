@@ -1931,6 +1931,31 @@
         transform: scale(0.97);
     }
 
+    /* Minimizar (mesmo lugar/tamanho do antigo Cancelar): laranja, não
+       descarta nada -- o treino segue e volta pela barra flutuante. */
+    #top-save-bar .btn-cancel-treino.btn-minimizar-treino,
+    #top-save-bar .btn-cancel-treino.btn-minimizar-treino:hover,
+    #top-save-bar .btn-cancel-treino.btn-minimizar-treino:focus {
+        color: var(--fl-c-txt-laranja, #E8711C);
+        border-color: rgba(242, 140, 51, 0.6); /* tema: fixo */
+        background: var(--fl-c-tint-laranja, #FFF4EA);
+    }
+    #top-save-bar .btn-cancel-treino.btn-minimizar-treino i { font-size: 1.15rem; }
+
+    /* Cancelar treino no fim da lista */
+    .cancelar-treino-box { padding: 18px 0 8px; text-align: center; }
+    .btn-cancelar-treino-fim {
+        width: 100%; max-width: 420px; padding: 11px 16px; border-radius: 12px;
+        background: var(--fl-c-sup, #fff);
+        color: var(--fl-c-txt-vermelho, #dc3545);
+        border: 1.5px solid rgba(220, 53, 69, 0.55); /* tema: fixo */
+        font-weight: 600; font-size: 1rem;
+    }
+    .btn-cancelar-treino-fim:hover,
+    .btn-cancelar-treino-fim:focus { background: var(--fl-c-tint-vermelho, #fdecee); }
+    .btn-cancelar-treino-fim:active { transform: scale(0.98); }
+    .cancelar-treino-dica { font-size: .78rem; color: var(--fl-c-txt2, #6c757d); margin-top: 6px; }
+
     /* Amarelo -- ação de pausar o cronômetro (semáforo: pausar = amarelo).
        É o MESMO botão #cronoTreinoBtnIniciar que existe antes de o treino
        começar (lá com o visual grande de "Iniciar treino") -- ao iniciar,
@@ -3555,6 +3580,7 @@
         content: "Resumo do treino"; display: block; font-weight: 700; color: var(--fl-c-txt, #2D2D2D); margin-bottom: 8px;
     }
     .mt3-ativo #registroForm > .acoes-adicionar { grid-column: 1; grid-row: 4; margin: 0 16px 16px; }
+    .mt3-ativo #registroForm > .cancelar-treino-box { grid-column: 3; grid-row: 4; margin: 0 24px 16px 0; padding: 0; }
 }
 
 @media (min-width: 992px) {
@@ -3704,8 +3730,8 @@
             <button type="submit" name="salvar" form="registroForm" class="btn btn-save" data-fl-no-transition>
                 <i class="bi bi-check-circle"></i>Salvar
             </button>
-            <button type="button" id="btnCancelarTreino" class="btn btn-cancel-treino" aria-label="Cancelar treino" title="Cancelar treino">
-                <i class="bi bi-x-lg"></i><span class="btn-cancel-texto">Cancelar</span>
+            <button type="button" id="btnMinimizarTreino" class="btn btn-cancel-treino btn-minimizar-treino" aria-label="Minimizar treino" title="Minimizar: use o app e volte pela barra laranja">
+                <i class="bi bi-chevron-down"></i><span class="btn-cancel-texto">Minimizar</span>
             </button>
         </div>
     </div>
@@ -4266,6 +4292,15 @@
                     </small>
                 </div>
             </div>
+
+            <!-- Cancelar treino: no fim da lista, longe do dedo durante o
+                 treino (no topo fica o Minimizar). Pede confirmação. -->
+            <div class="cancelar-treino-box">
+                <button type="button" id="btnCancelarTreino" class="btn-cancelar-treino-fim">
+                    <i class="bi bi-x-circle"></i> Cancelar treino
+                </button>
+                <div class="cancelar-treino-dica">Descarta o que foi registrado hoje</div>
+            </div>
         </form>
     </div>
 </div>
@@ -4322,15 +4357,20 @@ var deveAutoIniciarTreino = {{ 'true' if exercicios else 'false' }};
 // aviso de saída (beforeunload) e limpar os dados ao cancelar/sair.
 window.FitLogTreinoState = (function () {
     var emAndamento = false;
+    var minimizando = false;
     return {
         iniciar: function () { emAndamento = true; },
         finalizar: function () { emAndamento = false; },
-        emAndamento: function () { return emAndamento; }
+        emAndamento: function () { return emAndamento; },
+        // Saindo da tela com o treino minimizado: continua "em andamento"
+        // (o auto-save mantém o rascunho), só não pergunta nada ao sair.
+        minimizar: function () { minimizando = true; },
+        minimizando: function () { return minimizando; }
     };
 })();
 
 window.addEventListener('beforeunload', function (e) {
-    if (window.FitLogTreinoState.emAndamento()) {
+    if (window.FitLogTreinoState.emAndamento() && !window.FitLogTreinoState.minimizando()) {
         e.preventDefault();
         e.returnValue = '';
         return '';
@@ -4373,17 +4413,22 @@ window.FitLogConfirmarSaidaTreino = function (onConfirmar) {
     modal.show();
 };
 
-// Gancho lido pelo page-transition.js: intercepta cliques no menu mobile
-// (barra inferior / painel "Mais") enquanto o treino está em andamento,
-// pra mostrar o mesmo aviso do botão Cancelar em vez de deixar o
-// navegador disparar o beforeunload nativo (sem estilo nenhum).
+// Minimizar o treino: grava o rascunho (auto-save) e sai da tela sem
+// perguntar nada. O treino segue "em andamento" no aparelho e a barra
+// flutuante (static/js/treino-minimizado.js) aparece nas outras telas
+// para voltar a ele. Descartar o treino é só pelo "Cancelar treino".
+window.FitLogMinimizarTreino = function (destino) {
+    if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
+    window.FitLogTreinoState.minimizar();
+    if (destino) window.location.href = destino;
+};
+// Gancho lido pelo page-transition.js: qualquer link interno (menu de
+// baixo, painel "Mais", navbar) com o treino em andamento minimiza em
+// vez de perguntar se é para cancelar.
 window.FitLogBeforeNavigate = function (href, prosseguir) {
     if (!window.FitLogTreinoState.emAndamento()) return true;
-    window.FitLogConfirmarSaidaTreino(function () {
-        window.FitLogTreinoState.finalizar();
-        prosseguir();
-    });
-    return false;
+    window.FitLogMinimizarTreino();
+    return true;
 };
 
 // Inicialização quando a página carrega
@@ -6748,6 +6793,14 @@ function tocarBipe() {
             });
         });
     }
+
+    // Minimizar: vai para o início; o treino continua e volta pela barra.
+    var elBtnMinimizar = document.getElementById('btnMinimizarTreino');
+    if (elBtnMinimizar) {
+        elBtnMinimizar.addEventListener('click', function () {
+            window.FitLogMinimizarTreino('/');
+        });
+    }
 })();
 
 /* ---- Cronômetro de intervalo (regressivo) ---- */
@@ -7384,6 +7437,21 @@ function tocarBipe() {
     }
 
     function elTreinoHidden() { return form.querySelector('input[name="treino"]'); }
+    function usuarioAtual() {
+        var m = document.querySelector('meta[name="fitlog-user-id"]');
+        return m ? m.getAttribute('content') || '' : '';
+    }
+    // Endereço desta tela com treino e data explícitos (e os avulsos que
+    // já estiverem na URL): é por ele que a barra flutuante volta.
+    function urlDoTreino(treino, data) {
+        try {
+            var u = new URL(window.location.href);
+            if (treino) u.searchParams.set('treino', treino);
+            if (data) u.searchParams.set('data', data);
+            u.hash = '';
+            return u.pathname + u.search;
+        } catch (e) { return window.location.pathname; }
+    }
     function elDataHidden() { return form.querySelector('input[name="data"]'); }
 
     function coletarLinhasPorId() {
@@ -7427,6 +7495,13 @@ function tocarBipe() {
             savedAt: Date.now(),
             treino: tHidden ? tHidden.value : '',
             data: dHidden ? dHidden.value : '',
+            // Para a barra "Treino em andamento" das outras telas
+            // (static/js/treino-minimizado.js): de quem é, como voltar
+            // e o que mostrar.
+            userId: usuarioAtual(),
+            url: urlDoTreino(tHidden ? tHidden.value : '', dHidden ? dHidden.value : ''),
+            rotulo: form.getAttribute('data-treino-rotulo') || '',
+            totalExercicios: document.querySelectorAll('.exercise-row[data-exercicio-id]').length,
             tempoSegundos: crono ? crono.segundosAtuais() : 0,
             rodando: crono ? crono.estaRodando() : false,
             campos: campos,
@@ -7471,6 +7546,7 @@ function tocarBipe() {
             var estado = JSON.parse(bruto);
             if (!estado || typeof estado !== 'object') return null;
             if (!estado.savedAt || (Date.now() - estado.savedAt) > VALIDADE_MS) return null;
+            if (estado.userId && estado.userId !== usuarioAtual()) return null; // aparelho compartilhado
             return estado;
         } catch (e) { return null; }
     }
@@ -7514,6 +7590,12 @@ function tocarBipe() {
         // diferente, os exercícios exibidos não batem com o que foi
         // salvo, então é mais seguro descartar do que tentar misturar.
         if (estado.treino !== treinoAtual || estado.data !== dataAtual) {
+            // Com um treino minimizado, abrir outro treino/data volta para
+            // o que está em andamento (para começar outro, cancele antes).
+            // Se essa volta não funcionar (treino que já não existe), o
+            // rascunho é descartado para não ficar num vai e volta.
+            if (estado.url && window.FitLogTreinoMinimizado &&
+                    window.FitLogTreinoMinimizado.voltar(estado)) return;
             limparEstadoSalvo();
             return;
         }

@@ -157,7 +157,9 @@ class TestCardDoExercicio:
             _u, _v, ids, _ex = _ficha_abc('cancelar_discreto')
         _login(client, 'cancelar_discreto')
         html = client.get(f'/registrar/registrar-treino?data={DATA.isoformat()}&treino={ids["A"]}').get_data(as_text=True)
-        assert 'aria-label="Cancelar treino"' in html and 'class="btn-cancel-texto"' in html
+        # o botão discreto do topo agora minimiza; Cancelar foi para o fim da lista
+        assert 'aria-label="Minimizar treino"' in html and 'class="btn-cancel-texto"' in html
+        assert 'id="btnCancelarTreino" class="btn-cancelar-treino-fim"' in html
         assert '-webkit-line-clamp: 2' in html
 
     def test_busca_do_seletor_tem_apelidos(self, client, app):

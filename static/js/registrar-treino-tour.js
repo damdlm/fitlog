@@ -63,10 +63,11 @@
             {
                 element: '#top-save-bar .top-save-bar-actions',
                 popover: {
-                    title: 'Pausar, salvar e cancelar',
+                    title: 'Pausar, salvar e minimizar',
                     description: '<b>Pausar</b> para o cronômetro quando você descansar mais. '
                         + '<b>Salvar</b> grava o treino ao terminar. '
-                        + '<b>Cancelar</b> descarta tudo o que foi digitado.',
+                        + 'A <b>seta</b> minimiza: use o app e volte pela barra laranja. '
+                        + 'Para descartar, use <b>Cancelar treino</b> no fim da lista.',
                     side: 'bottom',
                     align: 'end'
                 }

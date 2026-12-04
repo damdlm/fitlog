@@ -1,0 +1,94 @@
+/* Barra "Treino em andamento" (ver js/treino-minimizado.js).
+   Laranja nos dois temas. Fica acima da bottom-nav no celular
+   (z-index 1035) e abaixo dos modais do Bootstrap (1055). */
+#flTreinoMin {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    z-index: 1040;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #F28C33, #E8711C); /* tema: fixo */
+    color: #fff; /* tema: fixo */
+    text-decoration: none;
+    box-shadow: 0 8px 24px rgba(232, 113, 28, 0.35); /* tema: fixo */
+    animation: fl-tm-entrar .25s ease-out;
+    -webkit-tap-highlight-color: transparent;
+}
+#flTreinoMin:hover,
+#flTreinoMin:focus { color: #fff; /* tema: fixo */ filter: brightness(1.04); }
+#flTreinoMin:active { transform: scale(0.985); }
+
+.fl-tm-icone {
+    position: relative;
+    flex: 0 0 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22); /* tema: fixo */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+/* ponto verde pulsando: o cronômetro está correndo */
+.fl-tm-icone::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #3DDC84; /* tema: fixo */
+    box-shadow: 0 0 0 2px #EC7A22; /* tema: fixo */
+    animation: fl-tm-pulso 1.6s ease-in-out infinite;
+}
+#flTreinoMin.is-pausado .fl-tm-icone::after { background: #FFD166; /* tema: fixo */ animation: none; }
+
+.fl-tm-texto { flex: 1; min-width: 0; line-height: 1.15; }
+.fl-tm-texto b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-tm-texto small { display: block; font-size: 12px; opacity: .92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.fl-tm-tempo {
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 700;
+    font-size: 17px;
+    white-space: nowrap;
+}
+#flTreinoMin.is-pausado .fl-tm-tempo { font-family: inherit; font-size: 13px; opacity: .92; }
+
+.fl-tm-voltar {
+    flex: 0 0 auto;
+    background: #fff; /* tema: fixo */
+    color: #E8711C; /* tema: fixo */
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* espaço no fim da página para a barra não cobrir o último conteúdo */
+.fl-tm-espaco { height: 76px; }
+
+/* o aviso da fila offline sobe para não ficar embaixo da barra */
+body.fl-treino-min-ativo .fila-offline-aviso {
+    bottom: calc(148px + env(safe-area-inset-bottom, 0px) + var(--fl-crono-flutuante-altura, 0px));
+}
+
+@media (min-width: 992px) {
+    #flTreinoMin { left: auto; right: 24px; bottom: 24px; width: 380px; }
+    .fl-tm-espaco { height: 40px; }
+    body.fl-treino-min-ativo .fila-offline-aviso { bottom: 96px; }
+}
+
+@keyframes fl-tm-entrar { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fl-tm-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+    #flTreinoMin, .fl-tm-icone::after { animation: none; }
+}

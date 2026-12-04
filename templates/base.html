@@ -107,6 +107,7 @@
     {% if current_user.is_authenticated %}
     <link rel="stylesheet" href="{{ static_v('css/pwa-install.css') }}">
     <link rel="stylesheet" href="{{ static_v('css/notificacoes.css') }}">
+    <link rel="stylesheet" href="{{ static_v('css/treino-minimizado.css') }}">
     {% endif %}
     
     <!-- CSS Personalizado -->
@@ -2699,6 +2700,12 @@
          avisar que há treino esperando login. -->
     <script src="{{ static_v('js/modules/fila-offline.js') }}"></script>
     <script src="{{ static_v('js/modules/fila-offline-ui.js') }}"></script>
+
+    {% if current_user.is_authenticated %}
+    <!-- Barra "Treino em andamento" com o treino minimizado (ver o
+         auto-save em register/registrar_treino.html) -->
+    <script src="{{ static_v('js/treino-minimizado.js') }}" data-registrar="{{ url_for('register.registrar_treino') }}"></script>
+    {% endif %}
 
     <!-- Fecha o tooltip dos gráficos ao tocar/clicar fora (todos os gráficos) -->
     <script src="{{ static_v('js/modules/chart-tooltip-dismiss.js') }}"></script>
