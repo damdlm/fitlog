@@ -181,7 +181,7 @@ class TestWebp:
         """Carregando (ou em erro), a moldura não tem mídia dentro: com o
         fit-content ela ficava com largura 0 e o spinner/erro sumiam -- o modal
         parecia vazio enquanto o gif carregava no 4G."""
-        html = (RAIZ / 'templates' / 'base.html').read_text(encoding='utf-8')
+        html = (RAIZ / 'static' / 'css' / 'base.css').read_text(encoding='utf-8')
         regra = html.split('.exmodal-media-frame.is-vazia {', 1)[1].split('}', 1)[0]
         assert 'min-height: 220px;' in regra and 'width: 100%;' in regra
 

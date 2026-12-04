@@ -87,6 +87,12 @@ def test_login_user(client, db):
         'aceite_termos': 'on',
     })
 
+    # O cadastro já deixa logado (e o /auth/login com sessão ativa só
+    # redireciona): sai antes, senão a mensagem de boas-vindas do login
+    # nunca aparece. O teste só passava porque a classe boas-vindas-text
+    # estava no CSS embutido do base.html, hoje em static/css/base.css.
+    client.get('/auth/logout')
+
     # Depois faz login
     response = client.post('/auth/login', data={
         'username': 'logintest',

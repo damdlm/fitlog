@@ -98,12 +98,16 @@ class TestBase:
         assert "if (pref !== 'claro' && pref !== 'escuro' && pref !== 'sistema') {" in html
         assert "(pref === 'sistema' && !!window.matchMedia" in html
         assert "matchMedia('(prefers-color-scheme: dark)').matches);" in html
-        assert '.tema-seletor {\n            display: grid;\n            grid-template-columns: repeat(3, 1fr);' in html.replace('\r\n', '\n')
+        # o CSS geral do base.html fica em static/css/base.css (cache do navegador)
+        assert '/static/css/base.' in html
+        with open('static/css/base.css', encoding='utf-8') as f:
+            css = f.read().replace('\r\n', '\n')
+        assert '.tema-seletor {\n    display: grid;\n    grid-template-columns: repeat(3, 1fr);' in css
         # fundo do documento também no <html> (faixa no Safari ao trocar o tema)
-        css_html = html.replace('\r\n', '\n').split('        html {\n            overflow-x: hidden;')[1].split('}')[0]
+        css_html = css.split('\nhtml {\n    overflow-x: hidden;')[1].split('}')[0]
         assert 'background-color: var(--fl-c-sup2, #f8f9fa);' in css_html
         # e o body cobre a tela toda (abaixo dele o Safari não repinta o fundo)
-        css_body = html.replace('\r\n', '\n').split('        body {\n            background-color: var(--fl-c-sup2, #f8f9fa);')[1].split('}')[0]
+        css_body = css.split('\nbody {\n    background-color: var(--fl-c-sup2, #f8f9fa);')[1].split('}')[0]
         assert 'min-height: 100vh;' in css_body and 'min-height: 100dvh;' in css_body
         # quem tinha o calendário escuro continua no escuro
         assert "localStorage.getItem('fitlog_calendar_theme') === 'dark' ? 'escuro' : 'claro'" in html

@@ -167,7 +167,7 @@ class TestAcessibilidade:
         assert achados == []
 
     def test_area_de_toque_ampliada_nos_controles_pequenos(self):
-        with open('templates/base.html', encoding='utf-8') as f:
+        with open('static/css/base.css', encoding='utf-8') as f:
             base = f.read()
         assert '.est-pill::before, .dash-filter-pill::before' in base
         assert 'inset: -9px -2px;' in base
@@ -176,7 +176,7 @@ class TestAcessibilidade:
         """Links que ficam um embaixo do outro ("Termos de Uso" / "Política de
         Privacidade", rodapé da página inicial): ampliação vertical pequena e
         o link nunca quebra no meio -- senão a área de um cobre o outro."""
-        with open('templates/base.html', encoding='utf-8') as f:
+        with open('static/css/base.css', encoding='utf-8') as f:
             base = f.read()
         assert '.login-terms a, .landing-footer-links a { white-space: nowrap; }' in base
         bloco = base.split('.login-terms a::before, .landing-footer-links a::before {', 1)[1].split('}', 1)[0]
