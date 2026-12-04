@@ -3,9 +3,10 @@
  * (templates/aluno/estatisticas.html). Usa o motor static/js/fl-tour-core.js
  * (Driver.js local) e o tema css/registrar-treino-tour.css.
  *
- * Passeio único ("pagina"): mapa muscular, volume por músculo (com o
- * período e o compartilhar) e evolução do volume. Seções sem dados ficam de fora
- * (o motor ignora passos cujo elemento não está visível).
+ * Passeio único ("pagina"): atalhos, mapa muscular, volume por músculo,
+ * evolução do volume (filtros e como ler o gráfico), cardio e o botão de
+ * compartilhar. Seções sem dados ficam de fora (o motor ignora passos cujo
+ * elemento não está visível).
  */
 (function () {
     'use strict';
@@ -16,47 +17,66 @@
     function passos() {
         return [
             {
+                element: '.est-atalhos',
+                popover: {
+                    title: 'Atalhos',
+                    description: 'Vá direto ao mapa muscular, aos músculos, ao volume ou ao cardio.',
+                    side: 'bottom', align: 'center'
+                }
+            },
+            {
                 element: '#mapaMuscular .card-header',
                 popover: {
                     title: 'Mapa muscular',
-                    description: 'O corpo de frente e de costas. <b>Séries</b>: quantas séries cada músculo recebeu na semana, contra uma faixa de referência (ou o que a ficha prevê). '
-                        + '<b>Recuperação</b>: quem ainda está se recuperando e quem já pode treinar.',
-                    side: 'top', align: 'center'
+                    description: '<b>Séries</b>: quantas séries cada músculo recebeu na semana, contra uma faixa de referência. '
+                        + 'Troque a semana nas setas ou veja o <b>Previsto na ficha</b>. '
+                        + '<b>Recuperação</b>: quem ainda se recupera e quem já pode treinar.',
+                    side: 'bottom', align: 'center'
                 }
             },
             {
                 element: '#volumeMusculo .card-header',
                 popover: {
                     title: 'Volume por músculo',
-                    description: 'Mostra como o seu volume se divide entre os grupos musculares no período escolhido '
-                        + '(7, 30 ou 90 dias, ou <b>Selecionar</b> as datas), '
-                        + 'em gráfico e em ranking. Ajuda a ver o que está sendo pouco trabalhado. '
-                        + 'O botão <b>Compartilhar</b> gera uma imagem com esse resumo.',
-                    side: 'top', align: 'center'
+                    description: 'Como o volume se divide entre os músculos no período escolhido '
+                        + '(7, 30 ou 90 dias, ou <b>Selecionar</b>), em gráfico e em ranking. '
+                        + 'Mostra o que está sendo pouco trabalhado.',
+                    side: 'bottom', align: 'center'
                 }
             },
             {
                 element: '#filtrosEvolucao',
                 popover: {
                     title: 'Evolução do volume',
-                    description: 'Veja o volume de <b>todos</b> os treinos juntos ou só de um deles (A, B, C...).',
-                    side: 'bottom', align: 'end'
+                    description: 'Todos os treinos juntos ou só um deles (A, B, C...). '
+                        + 'Logo abaixo, o período do gráfico: 7, 30 ou 90 dias, ou <b>Selecionar</b>.',
+                    side: 'bottom', align: 'center'
                 }
             },
             {
-                element: '#filtroPeriodoEvolucao',
+                element: ['#evolucaoChart', '#toolbarEvolucao'],
                 popover: {
-                    title: 'Período do gráfico',
-                    description: 'Este gráfico tem o seu próprio período: 7, 30 ou 90 dias, ou <b>Selecionar</b> as datas.',
-                    side: 'bottom', align: 'start'
-                }
-            },
-            {
-                element: '#toolbarEvolucao',
-                popover: {
-                    title: 'Agrupar por semana ou por treino',
-                    description: 'Alterne a forma de ver o gráfico: somando por semana ou treino a treino.',
+                    title: 'Como ler o gráfico',
+                    description: '<b>Barras</b>: carga média de cada treino. <b>Linha</b>: volume total '
+                        + '(peso × repetições × séries). Abaixo, veja <b>por semana</b> ou <b>por treino</b>.',
                     side: 'top', align: 'center'
+                }
+            },
+            {
+                element: '#cardioSemana .card-header',
+                popover: {
+                    title: 'Cardio da semana',
+                    description: 'Minutos por dia e os últimos cardios. Toque num dia para ver o que foi feito.',
+                    side: 'bottom', align: 'center'
+                }
+            },
+            {
+                element: '#btnCompartilharMapa',
+                popover: {
+                    title: 'Compartilhar',
+                    description: 'Cada seção tem este botão: gera uma imagem pronta para o WhatsApp ou o '
+                        + 'Instagram, nos temas Light, Tech ou Rock.',
+                    side: 'left', align: 'center'
                 }
             }
         ];
@@ -65,6 +85,9 @@
     var tour = window.FlTour.criar({
         tela: 'estatisticas',
         scriptEl: scriptEl,
+        // v2 (dez/2026): passos revistos (atalhos, leitura do gráfico,
+        // cardio, compartilhar) -- abre de novo uma vez para todos.
+        versao: 'v2',
         passos: { pagina: passos }
     });
 

@@ -7,7 +7,7 @@
  * está visível, rola o contêiner certo, devolve a rolagem da página ao
  * terminar e nunca altera nenhum fluxo da tela (disableActiveInteraction).
  *
- * Uso: FlTour.criar({ tela, scriptEl, passos: { fase: function () { return [...]; } } })
+ * Uso: FlTour.criar({ tela, scriptEl, versao, passos: { fase: function () { return [...]; } } })
  * devolve { iniciar(fase), iniciarAposAtraso(fase, ms, pronto), ligarBotao(id, fase),
  *           destruir(), ativo() }.
  * Cada passo é um passo do Driver.js; "element" pode ser uma lista de
@@ -59,7 +59,9 @@
     function criar(cfg) {
         var scriptEl = cfg.scriptEl;
         var usuarioId = (scriptEl && scriptEl.getAttribute('data-user-id')) || 'anon';
-        var prefixo = 'fitlog:tour:' + cfg.tela + ':v1:' + usuarioId + ':';
+        // cfg.versao: trocar (v2, v3...) quando o tour mudar bastante faz ele
+        // abrir sozinho de novo uma vez para quem já tinha visto o antigo.
+        var prefixo = 'fitlog:tour:' + cfg.tela + ':' + (cfg.versao || 'v1') + ':' + usuarioId + ':';
         var instanciaAtiva = null;
         var desligarReposicionamento = null;
         var rolagemInicial = 0;
@@ -87,7 +89,10 @@
                 if (!el) return;
                 var copia = {};
                 Object.keys(passo).forEach(function (k) { copia[k] = passo[k]; });
-                copia.element = el;
+                // Função, não o elemento: telas que redesenham uma parte
+                // (ex.: o painel central do modo treino no desktop) trocam o
+                // nó; o Driver.js pega o elemento atual na hora de destacar.
+                copia.element = function () { return primeiroVisivel(passo.element) || el; };
                 delete copia.visivelSe;
                 saida.push(copia);
             });

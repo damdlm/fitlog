@@ -2,10 +2,12 @@
  * registrar-treino-tour.js -- Product tour da tela "Registrar Treino"
  * (Driver.js, servido localmente em static/vendor/driverjs/).
  *
- * Dois passeios, porque a tela tem dois momentos bem diferentes:
+ * Três passeios, um para cada momento da tela:
  *   1) "inicio": escolher data e treino (tela sem exercícios carregados).
- *   2) "treino": modo treino em tela cheia (cronômetros, cartões de
- *      exercício, séries, avulso, salvar).
+ *   2) "preinicio": a lista do treino antes de começar, com "Selecionar
+ *      dados" (último/melhor/meta) e o botão de iniciar.
+ *   3) "treino": modo treino em tela cheia (cronômetro e ações, cartões
+ *      de exercício, séries, avulso, cardio, cancelar e descanso).
  *
  * Cada passeio abre sozinho só na primeira vez (flag no localStorage,
  * separada por usuário) e pode ser reaberto pelos botões "Tutorial"
@@ -48,28 +50,81 @@
         ];
     }
 
+    // Pré-início: a lista do treino, "Selecionar dados" (de onde vêm os
+    // valores) e o botão de iniciar. Não roda com o alerta de "treino
+    // realizado hoje" na tela.
+    function passosPreInicio() {
+        return [
+            {
+                element: '#preInicioTreinoOverlay .pre-inicio-lista',
+                popover: {
+                    title: 'Seu treino de hoje',
+                    description: 'Os exercícios na ordem da ficha. Confira antes de começar.',
+                    side: 'bottom',
+                    align: 'center'
+                }
+            },
+            {
+                element: '#preInicioFonte',
+                popover: {
+                    title: 'De onde vêm os valores',
+                    description: '<b>Último treino</b>: o que você fez da última vez. '
+                        + '<b>Melhor treino</b>: a sua melhor sessão em cada exercício. '
+                        + '<b>Meta</b>: as séries e repetições da ficha. '
+                        + 'A escolha fica salva para os próximos treinos.',
+                    side: 'top',
+                    align: 'center'
+                }
+            },
+            {
+                element: '#preInicioBtnPlay',
+                popover: {
+                    title: 'Iniciar treino',
+                    description: 'Começa o cronômetro e abre o modo treino. '
+                        + 'A tela fica acesa enquanto você treina.',
+                    side: 'top',
+                    align: 'center'
+                }
+            }
+        ];
+    }
+
     function passosTreino() {
         return [
             {
-                element: '#cronoTreinoDisplay',
+                element: '#top-save-bar',
                 popover: {
-                    title: 'Cronômetro do treino',
-                    description: 'Mostra há quanto tempo você está treinando. '
-                        + 'O tempo total é salvo junto com o treino.',
+                    title: 'Cronômetro e ações',
+                    description: 'O tempo do treino corre aqui e é salvo junto. '
+                        + '<b>Pausar</b> para o relógio, <b>Salvar</b> grava o treino ao terminar e a '
+                        + '<b>seta</b> minimiza: use o resto do app e volte pela barra laranja.',
                     side: 'bottom',
+                    align: 'center'
+                }
+            },
+            // Desktop (modo treino em 3 painéis): lista à esquerda e o exercício
+            // aberto no centro. No celular estes elementos não existem e os
+            // passos dos cartões (abaixo) entram no lugar.
+            {
+                element: '.mt3-lista',
+                popover: {
+                    title: 'Exercícios do treino',
+                    description: 'Clique num exercício para abri-lo no centro. '
+                        + 'Embaixo, quantos você já concluiu.',
+                    side: 'right',
                     align: 'start'
                 }
             },
             {
-                element: '#top-save-bar .top-save-bar-actions',
+                element: '.mt3-centro',
                 popover: {
-                    title: 'Pausar, salvar e minimizar',
-                    description: '<b>Pausar</b> para o cronômetro quando você descansar mais. '
-                        + '<b>Salvar</b> grava o treino ao terminar. '
-                        + 'A <b>seta</b> minimiza: use o app e volte pela barra laranja. '
-                        + 'Para descartar, use <b>Cancelar treino</b> no fim da lista.',
-                    side: 'bottom',
-                    align: 'end'
+                    title: 'O exercício aberto',
+                    description: 'Carga e repetições de cada série, já preenchidas conforme a escolha do início '
+                        + '(último treino, melhor treino ou meta); <b>Anterior</b> mostra a última vez e você '
+                        + 'marca cada série ao terminar. No alto: <b>Vou treinar hoje</b> (desligue para pular), '
+                        + 'o <b>i</b> com o passo a passo e o ícone de imagem com o vídeo.',
+                    side: 'right',
+                    align: 'start'
                 }
             },
             {
@@ -77,28 +132,18 @@
                 popover: {
                     title: 'Um cartão por exercício',
                     description: 'Toque no nome para ver os músculos trabalhados. '
-                        + 'Logo abaixo, os campos para registrar o que você fez.',
+                        + '<b>Última</b> mostra o que você fez da última vez, como referência. '
+                        + 'O <b>i</b> abre o passo a passo e o ícone de imagem, a demonstração em vídeo.',
                     side: 'bottom',
                     align: 'center'
-                }
-            },
-            {
-                element: '#registroForm .exercise-row .dash-registro-badges',
-                popover: {
-                    title: 'Valores do último treino',
-                    description: 'Estes selos mostram o que você fez <b>da última vez</b> neste exercício: '
-                        + 'carga, repetições e séries. Use como referência para evoluir hoje.',
-                    side: 'bottom',
-                    align: 'start'
                 }
             },
             {
                 element: '#registroForm .exercise-row .exercicio-valores-grid',
                 popover: {
                     title: 'Carga, repetições e séries',
-                    description: 'Informe a carga (kg), as repetições e o número de séries. '
-                        + 'Se você já treinou esse exercício, os valores do último '
-                        + 'treino podem vir preenchidos para você ajustar.',
+                    description: 'Já vêm preenchidos conforme a escolha do início (último treino, '
+                        + 'melhor treino ou meta). É só ajustar o que mudou hoje.',
                     side: 'top',
                     align: 'center'
                 }
@@ -107,8 +152,7 @@
                 element: '#registroForm .exercise-row .exercicio-switch-wrap',
                 popover: {
                     title: 'Vou treinar hoje?',
-                    description: 'Desmarque para pular este exercício. '
-                        + 'Exercícios desmarcados não são salvos no treino.',
+                    description: 'Desmarque para pular o exercício: ele não entra no treino salvo.',
                     side: 'top',
                     align: 'start'
                 }
@@ -117,8 +161,8 @@
                 element: '#registroForm .exercise-row .btn-marcar-feito',
                 popover: {
                     title: 'Marcar como feito',
-                    description: 'O cartão fica verde para você saber quais exercícios '
-                        + 'já concluiu. É só um lembrete visual e não altera o que é salvo.',
+                    description: 'Deixa o cartão verde para você ver o que já concluiu. '
+                        + 'É só um lembrete: não muda o que é salvo.',
                     side: 'top',
                     align: 'end'
                 }
@@ -127,39 +171,18 @@
                 element: '#registroForm .btn-series-toggle',
                 popover: {
                     title: 'Série por série',
-                    description: 'Usou cargas ou repetições diferentes em cada série? '
-                        + 'Toque na seta: a tabela abre aqui mesmo, e você marca cada série feita.',
+                    description: 'Cargas ou repetições diferentes em cada série? A seta abre a tabela '
+                        + 'aqui mesmo, com o que foi feito em cada série da última vez.',
                     side: 'left',
                     align: 'center'
-                }
-            },
-            {
-                element: '#registroForm .btn-instrucoes-exercicio',
-                popover: {
-                    title: 'Passo a passo',
-                    description: 'Toque no <b>i</b> para ler as instruções de como '
-                        + 'executar o exercício. Aparece nos exercícios que têm '
-                        + 'instruções cadastradas.',
-                    side: 'bottom',
-                    align: 'end'
-                }
-            },
-            {
-                element: '#registroForm .btn-imagens-exercicio',
-                popover: {
-                    title: 'Veja o exercício em movimento',
-                    description: 'Toque no ícone de imagem para abrir a demonstração em '
-                        + 'GIF ou vídeo e conferir a execução antes da série.',
-                    side: 'bottom',
-                    align: 'start'
                 }
             },
             {
                 element: '#registroForm .btn-adicionar-avulso',
                 popover: {
                     title: 'Exercício avulso',
-                    description: 'Aparelho ocupado ou quis trocar algo? Adicione um '
-                        + 'exercício só para esta sessão, sem mexer na sua lista de treinos.',
+                    description: 'Aparelho ocupado ou quis trocar algo? Adicione um exercício só para '
+                        + 'hoje, sem mexer na ficha. O <b>▶</b> da lista mostra o vídeo antes de escolher.',
                     side: 'top',
                     align: 'center'
                 }
@@ -168,10 +191,18 @@
                 element: '#btnAdicionarCardio',
                 popover: {
                     title: 'Cardio',
-                    description: 'Fez esteira, bike, corrida ou outro cardio? Registre aqui: '
-                        + 'escolha o tipo, o tempo (com -5/+5 min), a distância se quiser (o app '
-                        + 'mostra a velocidade) e a intensidade. Ele entra no fim da lista e é '
-                        + 'salvo junto com o treino.',
+                    description: 'Esteira, bike, corrida...: escolha o tipo, o tempo e, se quiser, a '
+                        + 'distância e a intensidade. Entra no fim da lista e é salvo com o treino.',
+                    side: 'top',
+                    align: 'center'
+                }
+            },
+            {
+                element: '#btnCancelarTreino',
+                popover: {
+                    title: 'Desistir do treino',
+                    description: 'No fim da lista: descarta o que foi registrado agora (pede confirmação). '
+                        + 'Num treino já salvo que você está editando, vira <b>Cancelar edição</b>.',
                     side: 'top',
                     align: 'center'
                 }
@@ -180,8 +211,7 @@
                 element: '#cronoIntervaloBox',
                 popover: {
                     title: 'Descanso entre séries',
-                    description: 'Cronômetro regressivo para controlar o intervalo. '
-                        + 'Escolha um tempo, inicie e ele avisa quando acabar.',
+                    description: 'Escolha um tempo e toque no play: ele avisa quando o descanso acabar.',
                     side: 'top',
                     align: 'center'
                 }
@@ -204,12 +234,15 @@
     var tour = window.FlTour.criar({
         tela: 'registrar-treino',
         scriptEl: scriptEl,
+        // v2 (dez/2026): passos revistos (minimizar, selecionar dados,
+        // cancelar no fim da lista) -- abre de novo uma vez para todos.
+        versao: 'v2',
         // A rolagem aqui é a do modo treino, não a da janela.
-        fasesModal: ['inicio', 'treino'],
+        fasesModal: ['inicio', 'preinicio', 'treino'],
         aoEncerrar: function (fase) {
             if (fase === 'treino') voltarAoTopoDoModoTreino();
         },
-        passos: { inicio: passosInicio, treino: passosTreino }
+        passos: { inicio: passosInicio, preinicio: passosPreInicio, treino: passosTreino }
     });
 
     function observarModoTreino() {
@@ -236,6 +269,14 @@
         tour.ligarBotao('btnTourRegistrarTreino', 'treino');
 
         if (document.getElementById('exerciciosCard')) {
+            // Pré-início na tela (e não o alerta de treino já realizado):
+            // passeio curto dele primeiro; o do modo treino vem depois.
+            if (document.getElementById('preInicioTreinoOverlay')
+                    && !document.getElementById('preInicioEdicao')) {
+                tour.iniciarAposAtraso('preinicio', 900, function () {
+                    return !document.body.classList.contains(CLASSE_MODO_TREINO);
+                });
+            }
             observarModoTreino();
         } else if (!document.getElementById('rtAlertaVazio')
                    && document.getElementById('treinoPicker')) {
