@@ -842,17 +842,6 @@ class ExercicioService(BaseService):
             return {}
 
     @staticmethod
-    def chave_melhor_sessao(series):
-        """Ordena sessões de um exercício da melhor para a pior: maior carga;
-        empate, mais repetições nessa carga; empate, mais volume
-        (carga x reps somado). Recebe a lista de séries [{'carga', 'repeticoes'}]."""
-        cargas = [float(s['carga'] or 0) for s in series]
-        topo = max(cargas) if cargas else 0.0
-        reps_no_topo = max((s['repeticoes'] or 0) for s, c in zip(series, cargas) if c == topo) if series else 0
-        volume = sum(c * (s['repeticoes'] or 0) for s, c in zip(series, cargas))
-        return (topo, reps_no_topo, volume)
-
-    @staticmethod
     def get_melhor_sessao_series_em_lote(exercicios, user_id=None, antes_de=None):
         """Melhor sessão de cada exercício, para a opção "Melhor treino" da
         tela de pré-início (o padrão é a última sessão,
@@ -862,12 +851,21 @@ class ExercicioService(BaseService):
         mais recente. Cardio fica de fora. `antes_de` (date) ignora as
         sessões dessa data em diante (o próprio dia que está sendo lançado).
 
+        Custo: o banco faz as contas (índices idx_registro_user_data e
+        idx_historico_registro) e só voltam poucas linhas, não o histórico
+        inteiro -- 3 consultas pequenas:
+          1. maior carga de cada exercício (agregada, como os recordes);
+          2. só as sessões que chegaram nessa carga, já resumidas
+             (reps nessa carga e volume), uma linha por sessão;
+          3. as séries das sessões vencedoras (uma por exercício).
+
         Retorna o mesmo formato da última sessão:
         {f"{prefixo}{id}": [{'carga':..., 'repeticoes':...}, ...]} na ordem
         das séries; exercício sem histórico não aparece.
         """
         try:
             from models import HistoricoTreino
+            from sqlalchemy import and_
 
             if user_id is None:
                 user_id = BaseService.get_current_user_id()
@@ -883,48 +881,106 @@ class ExercicioService(BaseService):
                 condicoes.append(RegistroTreino.exercicio_usuario_id.in_(usuario_ids))
             if base_ids:
                 condicoes.append(RegistroTreino.exercicio_base_id.in_(base_ids))
-            query = (
+            filtros = [
+                RegistroTreino.user_id == user_id,
+                or_(*condicoes),
+                HistoricoTreino.duracao_segundos.is_(None),
+            ]
+            if antes_de is not None:
+                filtros.append(RegistroTreino.data_registro < datetime.combine(antes_de, datetime.min.time()))
+
+            def chave_de(u_id, b_id):
+                return f"u_{u_id}" if u_id is not None else f"b_{b_id}"
+
+            # 1. Maior carga de cada exercício.
+            topos = {}
+            for u_id, b_id, carga in (
+                db.session.query(RegistroTreino.exercicio_usuario_id, RegistroTreino.exercicio_base_id,
+                                 func.max(HistoricoTreino.carga))
+                .join(HistoricoTreino, HistoricoTreino.registro_id == RegistroTreino.id)
+                .filter(*filtros)
+                .group_by(RegistroTreino.exercicio_usuario_id, RegistroTreino.exercicio_base_id)
+                .all()
+            ):
+                if carga is not None:
+                    topos[(u_id, b_id)] = carga
+            if not topos:
+                return {}
+
+            # 2. Sessões que chegaram na maior carga do exercício, resumidas:
+            #    reps máximas nessa carga e volume da sessão inteira.
+            no_topo = or_(*[
+                and_(
+                    RegistroTreino.exercicio_usuario_id.is_(None) if u_id is None else RegistroTreino.exercicio_usuario_id == u_id,
+                    RegistroTreino.exercicio_base_id.is_(None) if b_id is None else RegistroTreino.exercicio_base_id == b_id,
+                    HistoricoTreino.carga == carga,
+                )
+                for (u_id, b_id), carga in topos.items()
+            ])
+            candidatas = (
+                db.session.query(HistoricoTreino.registro_id)
+                .join(RegistroTreino, HistoricoTreino.registro_id == RegistroTreino.id)
+                .filter(*filtros)
+                .filter(no_topo)
+            )
+            linhas = (
                 db.session.query(
                     RegistroTreino.id,
                     RegistroTreino.exercicio_usuario_id,
                     RegistroTreino.exercicio_base_id,
                     RegistroTreino.data_registro,
                     HistoricoTreino.carga,
-                    HistoricoTreino.repeticoes,
-                    HistoricoTreino.ordem,
+                    func.max(HistoricoTreino.repeticoes),
                 )
                 .join(HistoricoTreino, HistoricoTreino.registro_id == RegistroTreino.id)
-                .filter(RegistroTreino.user_id == user_id)
-                .filter(or_(*condicoes))
-                .filter(HistoricoTreino.duracao_segundos.is_(None))
+                .filter(*filtros)
+                .filter(RegistroTreino.id.in_(candidatas))
+                .group_by(RegistroTreino.id, RegistroTreino.exercicio_usuario_id,
+                          RegistroTreino.exercicio_base_id, RegistroTreino.data_registro, HistoricoTreino.carga)
+                .all()
             )
-            if antes_de is not None:
-                query = query.filter(RegistroTreino.data_registro < datetime.combine(antes_de, datetime.min.time()))
+            sessoes = {}  # registro_id -> dict
+            for reg_id, u_id, b_id, data_reg, carga, reps in linhas:
+                sessao = sessoes.setdefault(reg_id, {'ex': (u_id, b_id), 'data': data_reg, 'reps_topo': 0, 'volume': 0.0})
+                if carga is not None and carga == topos.get((u_id, b_id)):
+                    sessao['reps_topo'] = max(sessao['reps_topo'], reps or 0)
+            volumes = dict(
+                db.session.query(
+                    HistoricoTreino.registro_id,
+                    func.sum(func.coalesce(HistoricoTreino.carga, 0) * func.coalesce(HistoricoTreino.repeticoes, 0)),
+                )
+                .filter(HistoricoTreino.registro_id.in_(list(sessoes) or [-1]))
+                .filter(HistoricoTreino.duracao_segundos.is_(None))
+                .group_by(HistoricoTreino.registro_id)
+                .all()
+            ) if sessoes else {}
 
-            sessoes = {}  # registro_id -> {'chave', 'data', 'series': [(ordem, dict)]}
-            for reg_id, u_id, b_id, data_reg, carga, reps, ordem in query.all():
-                chave = f"u_{u_id}" if u_id is not None else f"b_{b_id}"
-                sessao = sessoes.setdefault(reg_id, {'chave': chave, 'data': data_reg, 'series': []})
-                sessao['series'].append((ordem or 0, {
-                    'carga': float(carga) if carga is not None else None,
-                    'repeticoes': reps,
-                }))
-
-            melhor = {}  # chave -> (criterio, sessao)
-            for sessao in sessoes.values():
-                series = [d for _, d in sorted(sessao['series'], key=lambda t: t[0])]
-                if not any(d['carga'] or d['repeticoes'] for d in series):
-                    continue
-                criterio = ExercicioService.chave_melhor_sessao(series) + (sessao['data'] or datetime.min,)
-                atual = melhor.get(sessao['chave'])
+            vencedora = {}  # (u_id, b_id) -> (criterio, registro_id)
+            for reg_id, sessao in sessoes.items():
+                criterio = (sessao['reps_topo'], float(volumes.get(reg_id) or 0), sessao['data'] or datetime.min, reg_id)
+                atual = vencedora.get(sessao['ex'])
                 if atual is None or criterio > atual[0]:
-                    melhor[sessao['chave']] = (criterio, series)
+                    vencedora[sessao['ex']] = (criterio, reg_id)
+            if not vencedora:
+                return {}
 
+            # 3. Séries das sessões vencedoras.
+            series_por_registro = {}
+            for s in (HistoricoTreino.query
+                      .filter(HistoricoTreino.registro_id.in_([r for _, r in vencedora.values()]))
+                      .filter(HistoricoTreino.duracao_segundos.is_(None))
+                      .order_by(HistoricoTreino.registro_id, HistoricoTreino.ordem).all()):
+                series_por_registro.setdefault(s.registro_id, []).append({
+                    'carga': float(s.carga) if s.carga is not None else None,
+                    'repeticoes': s.repeticoes,
+                })
+
+            melhor = {chave_de(*ex): series_por_registro.get(reg_id, []) for ex, (_, reg_id) in vencedora.items()}
             resultado = {}
             for ex in exercicios:
-                achado = melhor.get(f"{'u' if ex.tipo == 'usuario' else 'b'}_{ex.id}")
-                if achado:
-                    resultado[f"{ex.prefixo}{ex.id}"] = achado[1]
+                series = melhor.get(f"{'u' if ex.tipo == 'usuario' else 'b'}_{ex.id}")
+                if series:
+                    resultado[f"{ex.prefixo}{ex.id}"] = series
             return resultado
         except Exception:
             logger.exception("Erro ao buscar melhor sessão de séries em lote")
