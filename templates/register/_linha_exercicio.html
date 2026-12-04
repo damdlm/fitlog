@@ -26,8 +26,8 @@
             {% set series_selecionadas = registro_atual.series|length if (registro_atual and registro_atual.series) else ultimas_series %}
             
             <!-- O select de séries agora vai até 10 -->
-            {#- meta da ficha acima de 6 séries (até 10): o seletor precisa alcançá-la -#}
-            {% set max_opcoes = [6, series_selecionadas, meta_s or 0]|max %}
+            {#- meta da ficha acima de 6 séries (até 10) ou melhor treino com mais séries: o seletor precisa alcançá-los -#}
+            {% set max_opcoes = [6, series_selecionadas, meta_s or 0, melhor_detalhe|length]|max %}
             {% set series_atual = registro_atual.series if (registro_atual and registro_atual.series) else [] %}
             {% set cargas_distintas = series_atual|map(attribute='carga')|unique|list %}
             {% set reps_distintas = series_atual|map(attribute='repeticoes')|unique|list %}

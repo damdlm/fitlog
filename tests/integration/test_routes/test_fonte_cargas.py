@@ -69,6 +69,17 @@ class TestMelhorSessao:
                 [ex], user_id=uid, antes_de=EstatisticaService.hoje_brasil())
             assert r[f'u_{ex.id}'] == [{'carga': 40.0, 'repeticoes': 10}]
 
+    def test_variacoes_de_cada_serie_e_seletor_alcanca_todas(self, client, app):
+        # melhor sessão com 8 séries, cargas e reps diferentes; a última tem 3
+        melhor = [(80, 6), (80, 5), (75, 8), (75, 7), (70, 10), (70, 9), (60, 12), (60, 12)]
+        _, treino, _ = _cenario(app, 'fonte_var', [(15, melhor), (2, [(70, 8)] * 3)])
+        _login(client, 'fonte_var')
+        html = client.get(f'/registrar/registrar-treino?treino={treino}').get_data(as_text=True)
+        assert _attr(html, 'data-melhor-detalhe') == [[float(c), r] for c, r in melhor]
+        # o seletor de séries e os campos de cada série vão até a 8ª
+        assert '<option value="8"' in html
+        assert re.search(r'name="carga_u_\d+_8"', html) and re.search(r'name="reps_u_\d+_8"', html)
+
     def test_sem_historico_lista_vazia(self, client, app):
         _, treino, _ = _cenario(app, 'fonte_vazio', [])
         _login(client, 'fonte_vazio')
