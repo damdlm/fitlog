@@ -1323,6 +1323,8 @@ window.CARDIO_SEMANA = {
                             {
                                 type: 'line',
                                 label: 'Volume Total (kg)',
+                                // order menor = desenhada por cima: a linha passa à frente das barras
+                                order: -1,
                                 data: volumes,
                                 borderColor: est.linha,
                                 backgroundColor: est.linha,
@@ -1370,7 +1372,9 @@ window.CARDIO_SEMANA = {
                             fitlogTema: est.tela ? undefined : false,
                             legend: {
                                 position: 'bottom',
-                                labels: { boxWidth: est.caixaLegenda, font: { size: est.fonte }, color: est.texto }
+                                labels: { boxWidth: est.caixaLegenda, font: { size: est.fonte }, color: est.texto,
+                                          // legenda na ordem dos dados (o order da linha não a mexe)
+                                          sort: function (a, b) { return a.datasetIndex - b.datasetIndex; } }
                             },
                             tooltip: {
                                 backgroundColor: '#1a1a1a',
