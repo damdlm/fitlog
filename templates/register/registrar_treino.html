@@ -1308,6 +1308,7 @@
     #preInicioTreinoOverlay .pre-inicio-edicao-card {
         width: min(100%, 340px);
         padding: 26px 20px 20px;
+        border: 2px solid var(--primary-orange);
         border-radius: 22px;
         background: var(--fl-c-sup, #fff);
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25); /* tema: fixo */
@@ -2153,7 +2154,75 @@
     }
 
     /* Editando um treino já registrado: o tempo fica parado (o salvo) e
-       o lugar do Pausar mostra "Editando", sem ação. */
+       pode ser corrigido -- o lugar do Pausar vira "Tempo" e o próprio
+       relógio também abre o editor. */
+    #top-save-bar .top-save-bar-crono-value.is-editavel {
+        cursor: pointer;
+        text-decoration: underline dashed var(--primary-orange);
+        text-underline-offset: 5px;
+        text-decoration-thickness: 2px;
+    }
+    .fl-tempo-editor {
+        position: fixed;
+        inset: 0;
+        z-index: 2400;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(15, 17, 21, 0.55); /* tema: fixo */
+    }
+    .fl-tempo-editor-card {
+        width: min(100%, 320px);
+        padding: 22px 18px 18px;
+        border: 2px solid var(--primary-orange);
+        border-radius: 22px;
+        background: var(--fl-c-sup, #fff);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25); /* tema: fixo */
+        text-align: center;
+    }
+    .fl-tempo-editor-titulo {
+        margin: 0 0 14px;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--fl-c-txt, var(--dark-bg));
+    }
+    .fl-tempo-editor-campo {
+        display: block;
+        width: 100%;
+        max-width: 220px;
+        height: 60px;
+        margin: 0 auto;
+        text-align: center;
+        font-size: 2rem !important; /* o input de texto global usa uma fonte menor */
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        font-variant-numeric: tabular-nums;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        border: 2px solid var(--border-soft);
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--fl-c-txt, var(--dark-bg));
+    }
+    .fl-tempo-editor-campo:focus { outline: none; border-color: var(--primary-orange); box-shadow: 0 0 0 3px rgba(242, 140, 51, 0.15); /* tema: fixo */ }
+    .fl-tempo-editor-dica { margin-top: 5px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--fl-c-txt2, #6b6b6b); }
+    .fl-tempo-editor-erro { margin: 10px 0 0; font-size: 0.82rem; font-weight: 600; color: var(--fl-c-txt-vermelho, #dc3545); }
+    .fl-tempo-editor-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+    .fl-tempo-editor-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 46px;
+        border: 0;
+        border-radius: 14px;
+        font-weight: 700;
+    }
+    .fl-tempo-editor-cancelar { background: var(--surface-muted); color: var(--fl-c-txt, var(--dark-bg)); }
+    .fl-tempo-editor-salvar {
+        background: linear-gradient(135deg, var(--primary-orange) 0%, var(--light-orange) 100%);
+        color: #fff; /* tema: fixo */
+    }
     #top-save-bar .top-save-bar-actions .btn-pausar-treino.is-edicao,
     #top-save-bar .top-save-bar-actions .btn-pausar-treino.is-edicao:hover {
         background: var(--fl-c-tint-laranja, #FFF4EA);
@@ -2161,7 +2230,7 @@
         box-shadow: none;
         filter: none;
         opacity: 1;
-        cursor: default;
+        cursor: pointer;
     }
 
     /* Abaixo de ~576px, cronômetro + os 2 botões continuam na mesma
@@ -6864,11 +6933,15 @@ function tocarBipe() {
             rodando = false;
             clearInterval(intervalId);
             atualizarDisplay();
-            elBtnIniciar.innerHTML = '<i class="bi bi-pencil-square"></i><span>Editando</span>';
+            elBtnIniciar.innerHTML = '<i class="bi bi-pencil-square"></i><span>Tempo</span>';
             elBtnIniciar.classList.remove('is-rodando');
             elBtnIniciar.classList.add('is-edicao');
-            elBtnIniciar.disabled = true;
-            elBtnIniciar.setAttribute('title', 'Treino já registrado: o tempo fica como foi salvo');
+            elBtnIniciar.setAttribute('title', 'Editar o tempo do treino');
+            elBtnIniciar.setAttribute('aria-label', 'Editar o tempo do treino');
+            elDisplay.classList.add('is-editavel');
+            elDisplay.setAttribute('role', 'button');
+            elDisplay.setAttribute('tabindex', '0');
+            elDisplay.setAttribute('aria-label', 'Editar o tempo do treino');
             document.body.classList.add('fl-treino-edicao');
             if (!jaRevelouExercicios) {
                 jaRevelouExercicios = true;
@@ -7097,7 +7170,82 @@ function tocarBipe() {
         }
     }
 
+    /* Editor do tempo (treino já registrado, em edição): o relógio fica
+       parado no tempo salvo e pode ser corrigido aqui, num campo único
+       hh:mm:ss -- os dígitos entram da direita para a esquerda, como num
+       cronômetro (digitar 11000 vira 01:10:00). Vale entre 1 min e 6 h
+       (fora disso o servidor manteria o tempo anterior, ver
+       RegistroService._resolver_tempo_treino). */
+    function digitosParaTempo(d) {
+        d = (d || '').replace(/\D/g, '').slice(-6);
+        while (d.length < 6) d = '0' + d;
+        return d.slice(0, 2) + ':' + d.slice(2, 4) + ':' + d.slice(4, 6);
+    }
+    function abrirEditorTempo() {
+        var atual = Math.round(acumuladoSegundos);
+        var caixa = document.createElement('div');
+        caixa.className = 'fl-tempo-editor';
+        caixa.setAttribute('role', 'dialog');
+        caixa.setAttribute('aria-modal', 'true');
+        caixa.setAttribute('aria-labelledby', 'flTempoEditorTitulo');
+        caixa.innerHTML =
+            '<div class="fl-tempo-editor-card">' +
+            '<h2 class="fl-tempo-editor-titulo" id="flTempoEditorTitulo">Tempo do treino</h2>' +
+            '<input type="text" class="fl-tempo-editor-campo" inputmode="numeric" autocomplete="off" ' +
+            'aria-label="Tempo do treino (hh:mm:ss)">' +
+            '<div class="fl-tempo-editor-dica">hh:mm:ss</div>' +
+            '<p class="fl-tempo-editor-erro" hidden>Use entre 00:01:00 e 06:00:00.</p>' +
+            '<div class="fl-tempo-editor-botoes">' +
+            '<button type="button" class="fl-tempo-editor-btn fl-tempo-editor-cancelar">Cancelar</button>' +
+            '<button type="button" class="fl-tempo-editor-btn fl-tempo-editor-salvar"><i class="bi bi-check-lg"></i> Salvar</button>' +
+            '</div></div>';
+        var campo = caixa.querySelector('.fl-tempo-editor-campo');
+        var erro = caixa.querySelector('.fl-tempo-editor-erro');
+        var dois = function (n) { return (n < 10 ? '0' : '') + n; };
+        campo.value = dois(Math.floor(atual / 3600)) + ':' + dois(Math.floor((atual % 3600) / 60)) + ':' + dois(atual % 60);
+        // Só dígitos; a máscara hh:mm:ss se refaz a cada tecla.
+        campo.addEventListener('input', function () {
+            campo.value = digitosParaTempo(campo.value);
+            campo.setSelectionRange(campo.value.length, campo.value.length);
+            erro.hidden = true;
+        });
+        campo.addEventListener('focus', function () { campo.select(); });
+        var fechar = function () { caixa.remove(); };
+        caixa.addEventListener('click', function (e) { if (e.target === caixa) fechar(); });
+        caixa.querySelector('.fl-tempo-editor-cancelar').addEventListener('click', fechar);
+        var salvar = function () {
+            var p = campo.value.split(':').map(function (x) { return parseInt(x, 10) || 0; });
+            var total = p[0] * 3600 + p[1] * 60 + p[2];
+            if (p[1] > 59 || p[2] > 59 || total < 60 || total > 6 * 3600) {
+                erro.hidden = false;
+                campo.focus();
+                return;
+            }
+            acumuladoSegundos = total;
+            atualizarDisplay();
+            fechar();
+            if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
+        };
+        caixa.querySelector('.fl-tempo-editor-salvar').addEventListener('click', salvar);
+        campo.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); salvar(); }
+            if (e.key === 'Escape') fechar();
+        });
+        document.body.appendChild(caixa);
+        setTimeout(function () { campo.focus(); }, 50);
+    }
+    window.FitLogEditarTempoTreino = abrirEditorTempo;
+    function emEdicaoTempo() { return document.body.classList.contains('fl-treino-edicao'); }
+    elDisplay.addEventListener('click', function () { if (emEdicaoTempo()) abrirEditorTempo(); });
+    elDisplay.addEventListener('keydown', function (e) {
+        if (emEdicaoTempo() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirEditorTempo(); }
+    });
+
     elBtnIniciar.addEventListener('click', function () {
+        if (emEdicaoTempo()) {
+            abrirEditorTempo();
+            return;
+        }
         if (rodando) {
             pausar();
         } else {

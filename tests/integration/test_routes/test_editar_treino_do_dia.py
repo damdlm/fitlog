@@ -63,8 +63,14 @@ class TestModoEdicao:
     def test_cronometro_parado_e_rascunho_guarda_a_edicao(self):
         tpl = _ler('templates/register/registrar_treino.html')
         editar = tpl.split('editar: function (segundosSalvos) {')[1].split('\n        },')[0]
-        assert 'rodando = false' in editar and 'elBtnIniciar.disabled = true' in editar
-        assert 'Editando' in editar and 'revelarExercicios()' in editar
+        assert 'rodando = false' in editar and 'is-editavel' in editar
+        assert 'revelarExercicios()' in editar
+        # o tempo parado pode ser corrigido (botão e o próprio relógio)
+        assert 'function abrirEditorTempo()' in tpl and 'if (emEdicaoTempo()) {' in tpl
+        assert 'total < 60 || total > 6 * 3600' in tpl
+        # campo único hh:mm:ss, dígitos entrando da direita (11000 -> 01:10:00)
+        assert 'fl-tempo-editor-campo' in tpl and 'function digitosParaTempo(d)' in tpl
+        assert ".slice(-6)" in tpl.split('function digitosParaTempo(d)')[1][:200]
         assert "window.FitLogCronoTreino.editar(segundos)" in tpl
         assert 'edicao: !!(crono && crono.emEdicao && crono.emEdicao())' in tpl
         assert 'if (estado.edicao && typeof crono.editar ===' in tpl
