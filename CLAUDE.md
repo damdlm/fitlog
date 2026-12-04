@@ -42,7 +42,7 @@ alunos registrarem treinos e professores gerenciarem fichas. Produção no Railw
 - Cor fixa (igual nos dois temas, ex.: laranja #F28C33) leva o comentário
   `/* tema: fixo */` na mesma linha. `tests/.../test_lote6e.py` confere isso.
 - Modal aberto durante o "modo treino" (registrar_treino.html) precisa entrar
-  na lista de z-index 2000 desse template (o overlay é 1900).
+  na lista de z-index 2000 de `static/css/registrar-treino.css` (o overlay é 1900).
 
 ## Testes
 

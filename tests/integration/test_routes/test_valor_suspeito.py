@@ -114,7 +114,11 @@ class TestTelaDeRegistro:
         assert 'id="modalValorSuspeito"' in html
         assert 'js/modules/valor-suspeito.js' in html
         # acima do modo treino em tela cheia (1900), como os outros modais
-        assert '#modalCardio,\n    #modalValorSuspeito {\n        z-index: 2000;' in html.replace('\r\n', '\n')
+        # (CSS da tela em static/css/registrar-treino.css)
+        assert '/static/css/registrar-treino.' in html
+        with open('static/css/registrar-treino.css', encoding='utf-8') as f:
+            css = f.read().replace('\r\n', '\n')
+        assert '#modalCardio,\n    #modalValorSuspeito {\n        z-index: 2000;' in css
         # o salvar consulta o aviso antes de enviar
         assert 'window.FitLogValorSuspeito.conferirAntesDeSalvar(function () {\n                form.requestSubmit();' in html.replace('\r\n', '\n')
 

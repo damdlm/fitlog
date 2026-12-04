@@ -184,7 +184,11 @@ class TestCalendario:
         assert "document.addEventListener('fitlog:tema', sincronizarTema);" in html
         assert "document.documentElement.getAttribute('data-bs-theme') === 'dark'" in html
         # o estilo do botão de compartilhar ficava junto do CSS do interruptor
-        estilo = html.split('.btn-compartilhar-calendario {')[1].split('}')[0]
+        # (hoje em static/css/calendario.css, com cache do navegador)
+        assert '/static/css/calendario.' in html
+        with open('static/css/calendario.css', encoding='utf-8') as f:
+            css = f.read()
+        estilo = css.split('.btn-compartilhar-calendario {')[1].split('}')[0]
         assert 'background: linear-gradient(135deg, #F28C33 0%, #FFB366 100%);' in estilo
 
     def test_tema_aplicado_antes_do_primeiro_quadro(self, client, app):

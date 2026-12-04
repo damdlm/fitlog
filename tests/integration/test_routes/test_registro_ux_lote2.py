@@ -160,7 +160,10 @@ class TestCardDoExercicio:
         # o botão discreto do topo agora minimiza; Cancelar foi para o fim da lista
         assert 'aria-label="Minimizar treino"' in html and 'class="btn-cancel-texto"' in html
         assert 'id="btnCancelarTreino" class="btn-cancelar-treino-fim"' in html
-        assert '-webkit-line-clamp: 2' in html
+        # CSS da tela em static/css/registrar-treino.css
+        assert '/static/css/registrar-treino.' in html
+        with open('static/css/registrar-treino.css', encoding='utf-8') as f:
+            assert '-webkit-line-clamp: 2' in f.read()
 
     def test_busca_do_seletor_tem_apelidos(self, client, app):
         with app.app_context():

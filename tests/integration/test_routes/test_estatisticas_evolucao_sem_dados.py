@@ -12,11 +12,19 @@ TEMPLATES = {
     'aluno': 'templates/aluno/estatisticas.html',
     'professor': 'templates/professor/estatisticas_aluno.html',
 }
+# CSS que saiu do template para um arquivo estático (cache do navegador)
+CSS = {
+    'aluno': 'static/css/estatisticas.css',
+}
 
 
 def _ler(chave):
     with open(TEMPLATES[chave], encoding='utf-8') as arq:
-        return arq.read()
+        texto = arq.read()
+    if chave in CSS:
+        with open(CSS[chave], encoding='utf-8') as arq:
+            texto += arq.read()
+    return texto
 
 
 @pytest.fixture(params=sorted(TEMPLATES))
