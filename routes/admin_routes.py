@@ -584,7 +584,11 @@ def crash_logs():
 
 
 @admin_bp.route("/crash-logs/api/reportar", methods=["POST"])
-@limiter.limit("20 per minute")
+# Rota anônima que grava no banco: além do limite por minuto, teto por
+# dia por usuário/IP e um teto diário global (todos juntos), pra que
+# ninguém consiga encher a tabela crash_logs (até ~10 KB por registro).
+@limiter.limit("20 per minute;200 per day")
+@limiter.limit("2000 per day", key_func=lambda: "crash-logs-global")
 def api_reportar_crash():
     """Recebe um travamento reportado pelo navegador (ver
     static/js/crash-watchdog.js) e grava junto dos travamentos de

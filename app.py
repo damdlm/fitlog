@@ -289,11 +289,17 @@ def create_app(config_class=None):
     # o que fazia CSS/JS saírem com "Vary: Cookie" e às vezes Set-Cookie:
     # com isso o Cloudflare não guardava os estáticos e cada arquivo ia
     # até o servidor. A sessão continua sendo renovada pelas páginas.
+    # A mídia pública (imagens/GIFs dos exercícios e fotos dos professores)
+    # entra na mesma regra: sem isso ela saía com "Vary: Cookie" e o
+    # Cloudflare respondia BYPASS, buscando cada arquivo no bucket de novo
+    # (0,4 a 1 s por imagem, visto em produção em 04/12/2026).
     from flask.sessions import SecureCookieSessionInterface
+
+    _SEM_SESSAO = {'static', 'exercicios_media', 'professores_media'}
 
     class _SessaoSemEstaticos(SecureCookieSessionInterface):
         def save_session(self, app_, session, response):
-            if request.endpoint == 'static':
+            if request.endpoint in _SEM_SESSAO:
                 return
             return super().save_session(app_, session, response)
 
