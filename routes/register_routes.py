@@ -93,7 +93,7 @@ def _cardios_fora_da_ficha(exercicios, registros_map, chaves_oficiais):
         {
             'tipo': chave,
             'nome': nome,
-            'duracao_min': round(serie.duracao_segundos / 60, 1),
+            'duracao_min': round(serie.duracao_segundos / 60, 2),
             'distancia_km': float(serie.distancia_km) if serie.distancia_km is not None else None,
             'intensidade': serie.intensidade or '',
         }

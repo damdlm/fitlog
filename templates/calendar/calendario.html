@@ -2531,9 +2531,9 @@
                 <span>Intensidade</span>
             </div>
             <div class="editar-registro-inputs">
-                <input type="number" name="duracao_${escapeHtml(k)}" min="0" max="600" step="1" inputmode="decimal"
+                <input type="number" name="duracao_${escapeHtml(k)}" min="0" max="600" step="any" inputmode="decimal"
                        aria-label="Tempo em minutos" value="${ex.duracao_min}">
-                <input type="number" name="distancia_${escapeHtml(k)}" min="0" max="500" step="0.1" inputmode="decimal"
+                <input type="number" name="distancia_${escapeHtml(k)}" min="0" max="500" step="any" inputmode="decimal"
                        aria-label="Distância em km" value="${ex.distancia_km}">
                 <select name="intensidade_${escapeHtml(k)}" aria-label="Intensidade">
                     ${opcaoInt('', '—')}${opcaoInt('leve', 'Leve')}${opcaoInt('moderada', 'Moderada')}${opcaoInt('forte', 'Forte')}

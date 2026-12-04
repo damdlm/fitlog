@@ -326,7 +326,15 @@
        de mais espaço que o "N séries" da força -- colunas 3/3/8 em vez de
        4/3/6. Mesmo seletor mais específico vale no mobile. */
     .exercicio-valores-grid--cardio .inputs-row-labels,
-    .exercicio-valores-grid--cardio .inputs-row { grid-template-columns: 3fr 3fr 8fr; }
+    .exercicio-valores-grid--cardio .inputs-row { grid-template-columns: 5fr 5fr 9fr; }
+    /* Minutos e Km um pouco mais largos (números quebrados, ex.: 12.5 e 3.25);
+       a intensidade cede um pouco e encosta a seta para "Moderada" caber. */
+    .exercicio-valores-grid--cardio .inputs-row .cardio-intensidade { padding-right: 20px !important; background-position: right 5px center !important; }
+    @media (max-width: 380px) {
+        .exercicio-valores-grid--cardio .inputs-row-labels,
+        .exercicio-valores-grid--cardio .inputs-row { grid-template-columns: 4fr 4fr 9fr; }
+        .exercicio-valores-grid--cardio .inputs-row .cardio-intensidade { padding-left: 6px !important; }
+    }
     .exercicio-valores-grid--cardio .cardio-tipo-wrap { grid-column: 2; grid-row: 1; margin-bottom: 6px; }
     .exercicio-valores-grid--cardio .inputs-row-labels { grid-row: 2; }
     .exercicio-valores-grid--cardio .exercicio-switch-wrap,
@@ -3923,12 +3931,12 @@
                 <div class="cardio-secao-titulo">Tempo</div>
                 <div class="cardio-stepper">
                     <button type="button" data-passo="-5" aria-label="Menos 5 minutos">−5</button>
-                    <div><input type="number" id="cardioModalMin" min="0" max="600" step="1" inputmode="numeric" aria-label="Tempo em minutos"> <span class="cardio-unidade">min</span></div>
+                    <div><input type="number" id="cardioModalMin" min="0" max="600" step="any" inputmode="decimal" aria-label="Tempo em minutos"> <span class="cardio-unidade">min</span></div>
                     <button type="button" data-passo="5" aria-label="Mais 5 minutos">+5</button>
                 </div>
                 <div class="cardio-secao-titulo">Distância <span class="text-muted fw-normal text-lowercase">(opcional)</span></div>
                 <div class="cardio-distancia-linha">
-                    <input type="number" class="form-control" id="cardioModalKm" min="0" max="500" step="0.1" inputmode="decimal" placeholder="—" aria-label="Distância em km">
+                    <input type="number" class="form-control" id="cardioModalKm" min="0" max="500" step="any" inputmode="decimal" placeholder="—" aria-label="Distância em km">
                     <span class="cardio-unidade">km</span>
                 </div>
                 <div class="cardio-velocidade" id="cardioModalVelocidade" aria-live="polite"></div>
@@ -3990,8 +3998,8 @@
                             </div>
                         </div>
                         <div class="inputs-row">
-                            <div><input type="number" name="duracao___K__" class="form-control cardio-campo cardio-duracao" placeholder="0" step="1" min="0" max="600" inputmode="decimal" aria-label="Tempo em minutos"></div>
-                            <div><input type="number" name="distancia___K__" class="form-control cardio-campo cardio-distancia" placeholder="—" step="0.1" min="0" max="500" inputmode="decimal" aria-label="Distância em km (opcional)"></div>
+                            <div><input type="number" name="duracao___K__" class="form-control cardio-campo cardio-duracao" placeholder="0" step="any" min="0" max="600" inputmode="decimal" aria-label="Tempo em minutos"></div>
+                            <div><input type="number" name="distancia___K__" class="form-control cardio-campo cardio-distancia" placeholder="—" step="any" min="0" max="500" inputmode="decimal" aria-label="Distância em km (opcional)"></div>
                             <div>
                                 <select name="intensidade___K__" class="form-select cardio-campo cardio-intensidade" aria-label="Intensidade (opcional)">
                                     <option value="">—</option>
@@ -5148,7 +5156,7 @@ window.FitLogCardio = (function () {
         modalEl.querySelectorAll('.cardio-stepper [data-passo]').forEach(function (b) {
             b.addEventListener('click', function () {
                 const atual = parseFloat(minEl.value) || 0;
-                const novo = Math.min(600, Math.max(0, atual + parseInt(b.dataset.passo, 10)));
+                const novo = Math.round(Math.min(600, Math.max(0, atual + parseInt(b.dataset.passo, 10))) * 100) / 100;
                 minEl.value = novo ? String(novo) : '';
                 minEl.classList.remove('is-invalid');
                 atualizarVelocidade();
@@ -5183,7 +5191,7 @@ window.FitLogCardio = (function () {
             if (sel && tipoSel && Array.from(sel.options).some(function (o) { return o.value === tipoSel; })) {
                 sel.value = tipoSel;
             }
-            row.querySelector('.cardio-duracao').value = String(Math.round(min * 10) / 10);
+            row.querySelector('.cardio-duracao').value = String(Math.round(min * 100) / 100);
             row.querySelector('.cardio-distancia').value = isNaN(km) || km === 0 ? '' : String(km);
             row.querySelector('.cardio-intensidade').value = intensidadeSel;
 

@@ -186,7 +186,7 @@
                     {% set serie_cardio = registro_atual.series[0] if (registro_atual and registro_atual.series and registro_atual.series[0].eh_cardio) else none %}
                     {% set ultima_cardio = ultimas[0] if (ultimas and ultimas[0].duracao_segundos) else none %}
                     {% set fonte_cardio = serie_cardio or ultima_cardio %}
-                    {% set cardio_min = ('%g'|format(((fonte_cardio.duracao_segundos / 60)|round(1)))) if fonte_cardio else '' %}
+                    {% set cardio_min = ('%g'|format(((fonte_cardio.duracao_segundos / 60)|round(2)))) if fonte_cardio else '' %}
                     {% set cardio_km = ('%g'|format(fonte_cardio.distancia_km|float)) if (fonte_cardio and fonte_cardio.distancia_km) else '' %}
                     {% set cardio_int = (fonte_cardio.intensidade or '') if fonte_cardio else '' %}
                     <div class="col-12 col-md-6">
@@ -221,13 +221,13 @@
                                 <div>
                                     <input type="number" name="duracao_{{ chave_ex }}"
                                            class="form-control cardio-campo cardio-duracao"
-                                           placeholder="0" step="1" min="0" max="600" inputmode="decimal"
+                                           placeholder="0" step="any" min="0" max="600" inputmode="decimal"
                                            aria-label="Tempo em minutos" value="{{ cardio_min }}">
                                 </div>
                                 <div>
                                     <input type="number" name="distancia_{{ chave_ex }}"
                                            class="form-control cardio-campo cardio-distancia"
-                                           placeholder="—" step="0.1" min="0" max="500" inputmode="decimal"
+                                           placeholder="—" step="any" min="0" max="500" inputmode="decimal"
                                            aria-label="Distância em km (opcional)" value="{{ cardio_km }}">
                                 </div>
                                 <div>

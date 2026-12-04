@@ -273,7 +273,7 @@ def ultimo_cardio(user_id):
         'tipo': tipo,
         'nome': ex.nome if ex else 'Cardio',
         'tipo_valido': ex is not None and getattr(ex, 'modo_registro', None) == MODO_TEMPO,
-        'duracao_min': round(serie.duracao_segundos / 60, 1),
+        'duracao_min': round(serie.duracao_segundos / 60, 2),
         'distancia_km': float(serie.distancia_km) if serie.distancia_km is not None else None,
         'intensidade': serie.intensidade or '',
     }
