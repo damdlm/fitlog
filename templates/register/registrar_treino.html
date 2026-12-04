@@ -2197,25 +2197,44 @@
         font-weight: 800;
         color: var(--fl-c-txt, var(--dark-bg));
     }
-    .fl-tempo-editor-campo {
-        display: block;
-        width: 100%;
-        max-width: 220px;
-        height: 60px;
-        margin: 0 auto;
+    /* hh : mm : ss -- três partes dentro de uma moldura só */
+    .fl-tempo-editor-relogio {
+        display: inline-flex;
+        align-items: flex-start;
+        gap: 4px;
+        padding: 8px 10px 6px;
+        border: 2px solid var(--border-soft);
+        border-radius: 16px;
+        background: var(--surface);
+    }
+    .fl-tempo-editor-relogio b {
+        font-size: 2rem;
+        line-height: 52px;
+        font-weight: 800;
+        color: var(--fl-c-txt2, #6b6b6b);
+    }
+    .fl-tempo-seg { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; }
+    .fl-tempo-seg input {
+        width: 60px;
+        height: 52px;
+        padding: 0;
         text-align: center;
         font-size: 2rem !important; /* o input de texto global usa uma fonte menor */
         font-weight: 800;
-        letter-spacing: 0.04em;
         font-variant-numeric: tabular-nums;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        border: 2px solid var(--border-soft);
-        border-radius: 14px;
-        background: var(--surface);
+        border: 2px solid transparent;
+        border-radius: 12px;
+        background: transparent;
         color: var(--fl-c-txt, var(--dark-bg));
+        caret-color: var(--primary-orange);
     }
-    .fl-tempo-editor-campo:focus { outline: none; border-color: var(--primary-orange); box-shadow: 0 0 0 3px rgba(242, 140, 51, 0.15); /* tema: fixo */ }
-    .fl-tempo-editor-dica { margin-top: 5px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--fl-c-txt2, #6b6b6b); }
+    .fl-tempo-seg input:focus {
+        outline: none;
+        border-color: var(--primary-orange);
+        background: var(--fl-c-tint-laranja, #FFF4EA);
+    }
+    .fl-tempo-seg span { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; color: var(--fl-c-txt2, #6b6b6b); }
     .fl-tempo-editor-erro { margin: 10px 0 0; font-size: 0.82rem; font-weight: 600; color: var(--fl-c-txt-vermelho, #dc3545); }
     .fl-tempo-editor-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
     .fl-tempo-editor-btn {
@@ -6955,6 +6974,15 @@ function tocarBipe() {
             elDisplay.setAttribute('tabindex', '0');
             elDisplay.setAttribute('aria-label', 'Editar o tempo do treino');
             document.body.classList.add('fl-treino-edicao');
+            // "Cancelar treino" vira "Cancelar edição": descarta só o que foi
+            // mudado agora -- o treino salvo continua como estava.
+            var txt = function (sel, html) { var el = document.querySelector(sel); if (el) el.innerHTML = html; };
+            txt('#btnCancelarTreino', '<i class="bi bi-x-circle"></i> Cancelar edição');
+            txt('.cancelar-treino-dica', 'Descarta as alterações; o treino salvo continua como estava');
+            txt('#modalConfirmarCancelamento .confirmar-cancelamento-titulo', 'Cancelar edição?');
+            txt('#modalConfirmarCancelamento .confirmar-cancelamento-texto', 'As alterações feitas agora serão descartadas. O treino salvo continua como estava.');
+            txt('#btnConfirmarCancelamentoSim', 'Sim, cancelar edição');
+            txt('#modalConfirmarCancelamento .btn-continuar-cancelamento', 'Continuar editando');
             if (!jaRevelouExercicios) {
                 jaRevelouExercicios = true;
                 revelarExercicios();
@@ -7183,16 +7211,11 @@ function tocarBipe() {
     }
 
     /* Editor do tempo (treino já registrado, em edição): o relógio fica
-       parado no tempo salvo e pode ser corrigido aqui, num campo único
-       hh:mm:ss -- os dígitos entram da direita para a esquerda, como num
-       cronômetro (digitar 11000 vira 01:10:00). Vale entre 1 min e 6 h
-       (fora disso o servidor manteria o tempo anterior, ver
-       RegistroService._resolver_tempo_treino). */
-    function digitosParaTempo(d) {
-        d = (d || '').replace(/\D/g, '').slice(-6);
-        while (d.length < 6) d = '0' + d;
-        return d.slice(0, 2) + ':' + d.slice(2, 4) + ':' + d.slice(4, 6);
-    }
+       parado no tempo salvo e pode ser corrigido aqui, em três partes
+       separadas -- hh : mm : ss --, cada uma tocável sozinha. Dois dígitos
+       numa parte passam para a próxima; apagar numa parte vazia volta
+       para a anterior. Vale entre 1 min e 6 h (fora disso o servidor
+       manteria o tempo anterior, ver RegistroService._resolver_tempo_treino). */
     function abrirEditorTempo() {
         var atual = Math.round(acumuladoSegundos);
         var caixa = document.createElement('div');
@@ -7200,37 +7223,54 @@ function tocarBipe() {
         caixa.setAttribute('role', 'dialog');
         caixa.setAttribute('aria-modal', 'true');
         caixa.setAttribute('aria-labelledby', 'flTempoEditorTitulo');
+        var seg = function (p, rotulo) {
+            return '<label class="fl-tempo-seg"><input type="text" inputmode="numeric" autocomplete="off" ' +
+                'maxlength="2" data-p="' + p + '" aria-label="' + rotulo + '"><span>' + p.replace('h', 'hh').replace('m', 'mm').replace('s', 'ss') + '</span></label>';
+        };
         caixa.innerHTML =
             '<div class="fl-tempo-editor-card">' +
             '<h2 class="fl-tempo-editor-titulo" id="flTempoEditorTitulo">Tempo do treino</h2>' +
-            '<input type="text" class="fl-tempo-editor-campo" inputmode="numeric" autocomplete="off" ' +
-            'aria-label="Tempo do treino (hh:mm:ss)">' +
-            '<div class="fl-tempo-editor-dica">hh:mm:ss</div>' +
+            '<div class="fl-tempo-editor-relogio">' +
+            seg('h', 'Horas') + '<b>:</b>' + seg('m', 'Minutos') + '<b>:</b>' + seg('s', 'Segundos') +
+            '</div>' +
             '<p class="fl-tempo-editor-erro" hidden>Use entre 00:01:00 e 06:00:00.</p>' +
             '<div class="fl-tempo-editor-botoes">' +
             '<button type="button" class="fl-tempo-editor-btn fl-tempo-editor-cancelar">Cancelar</button>' +
             '<button type="button" class="fl-tempo-editor-btn fl-tempo-editor-salvar"><i class="bi bi-check-lg"></i> Salvar</button>' +
             '</div></div>';
-        var campo = caixa.querySelector('.fl-tempo-editor-campo');
+        var partes = Array.prototype.slice.call(caixa.querySelectorAll('.fl-tempo-seg input'));
         var erro = caixa.querySelector('.fl-tempo-editor-erro');
         var dois = function (n) { return (n < 10 ? '0' : '') + n; };
-        campo.value = dois(Math.floor(atual / 3600)) + ':' + dois(Math.floor((atual % 3600) / 60)) + ':' + dois(atual % 60);
-        // Só dígitos; a máscara hh:mm:ss se refaz a cada tecla.
-        campo.addEventListener('input', function () {
-            campo.value = digitosParaTempo(campo.value);
-            campo.setSelectionRange(campo.value.length, campo.value.length);
-            erro.hidden = true;
+        var valores = [Math.floor(atual / 3600), Math.floor((atual % 3600) / 60), atual % 60];
+        partes.forEach(function (campo, i) {
+            campo.value = dois(valores[i]);
+            campo.addEventListener('focus', function () { campo.select(); });
+            campo.addEventListener('input', function () {
+                campo.value = campo.value.replace(/\D/g, '').slice(0, 2);
+                erro.hidden = true;
+                if (campo.value.length === 2 && partes[i + 1]) partes[i + 1].focus();
+            });
+            campo.addEventListener('blur', function () {
+                if (campo.value === '') campo.value = '00';
+                else if (campo.value.length === 1) campo.value = '0' + campo.value;
+            });
+            campo.addEventListener('keydown', function (e) {
+                if (e.key === 'Backspace' && campo.value === '' && partes[i - 1]) {
+                    e.preventDefault();
+                    partes[i - 1].focus();
+                }
+                if (e.key === 'Enter') { e.preventDefault(); salvar(); }
+                if (e.key === 'Escape') fechar();
+            });
         });
-        campo.addEventListener('focus', function () { campo.select(); });
         var fechar = function () { caixa.remove(); };
         caixa.addEventListener('click', function (e) { if (e.target === caixa) fechar(); });
         caixa.querySelector('.fl-tempo-editor-cancelar').addEventListener('click', fechar);
         var salvar = function () {
-            var p = campo.value.split(':').map(function (x) { return parseInt(x, 10) || 0; });
+            var p = partes.map(function (c) { return parseInt(c.value, 10) || 0; });
             var total = p[0] * 3600 + p[1] * 60 + p[2];
             if (p[1] > 59 || p[2] > 59 || total < 60 || total > 6 * 3600) {
                 erro.hidden = false;
-                campo.focus();
                 return;
             }
             acumuladoSegundos = total;
@@ -7239,12 +7279,7 @@ function tocarBipe() {
             if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
         };
         caixa.querySelector('.fl-tempo-editor-salvar').addEventListener('click', salvar);
-        campo.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { e.preventDefault(); salvar(); }
-            if (e.key === 'Escape') fechar();
-        });
         document.body.appendChild(caixa);
-        setTimeout(function () { campo.focus(); }, 50);
     }
     window.FitLogEditarTempoTreino = abrirEditorTempo;
     function emEdicaoTempo() { return document.body.classList.contains('fl-treino-edicao'); }
