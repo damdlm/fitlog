@@ -1306,56 +1306,86 @@
         animation: preInicioEntrada .25s ease-out both;
     }
     #preInicioTreinoOverlay .pre-inicio-edicao-card {
-        width: min(100%, 380px);
-        padding: 22px 20px 18px;
-        border-radius: 20px;
+        width: min(100%, 340px);
+        padding: 26px 20px 20px;
+        border-radius: 22px;
         background: var(--fl-c-sup, #fff);
         box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25); /* tema: fixo */
         text-align: center;
     }
     #preInicioTreinoOverlay .pre-inicio-edicao-icone {
-        width: 52px;
-        height: 52px;
-        margin: 0 auto 10px;
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 12px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.6rem;
-        color: var(--fl-c-txt-laranja, #a8560c);
-        background: var(--fl-c-tint-laranja, #FFF4EA);
+        font-size: 1.75rem;
+        color: #fff; /* tema: fixo */
+        background: linear-gradient(135deg, var(--primary-orange) 0%, var(--light-orange) 100%);
+        box-shadow: 0 6px 16px rgba(242, 140, 51, 0.35); /* tema: fixo */
     }
     #preInicioTreinoOverlay .pre-inicio-edicao-titulo {
-        margin: 0 0 6px;
-        font-size: 1.12rem;
+        margin: 0 0 4px;
+        font-size: 1.25rem;
         font-weight: 800;
         color: var(--fl-c-txt, var(--dark-bg));
     }
     #preInicioTreinoOverlay .pre-inicio-edicao-texto {
-        margin: 0 0 16px;
-        font-size: 0.9rem;
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
         color: var(--fl-c-txt2, #6b6b6b);
     }
+    #preInicioTreinoOverlay .pre-inicio-edicao-tempo {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 10px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--surface-muted);
+        color: var(--fl-c-txt2, #6b6b6b);
+        font-size: 0.8rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
     #preInicioTreinoOverlay .pre-inicio-edicao-botoes {
-        display: flex;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
         gap: 10px;
+        margin-top: 20px;
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-btn {
+        display: inline-flex;
+        align-items: center;
         justify-content: center;
+        gap: 7px;
+        height: 48px;
+        border: 0;
+        border-radius: 14px;
+        font-size: 0.98rem;
+        font-weight: 700;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform .1s ease, filter .15s ease;
+    }
+    #preInicioTreinoOverlay .pre-inicio-edicao-btn:active { transform: scale(0.97); }
+    #preInicioTreinoOverlay .pre-inicio-edicao-btn:focus { outline: none; }
+    #preInicioTreinoOverlay .pre-inicio-edicao-btn:focus-visible {
+        box-shadow: 0 0 0 3px rgba(242, 140, 51, 0.35); /* tema: fixo */
     }
     #preInicioTreinoOverlay .pre-inicio-edicao-voltar {
-        flex: 1;
-        border: 1.5px solid var(--border-soft);
-        background: transparent;
+        background: var(--surface-muted);
         color: var(--fl-c-txt, var(--dark-bg));
-        border-radius: var(--radius-lg, 16px);
-        font-weight: 600;
-        padding: 10px 14px;
     }
+    #preInicioTreinoOverlay .pre-inicio-edicao-voltar:hover { filter: brightness(0.97); }
     #preInicioTreinoOverlay .pre-inicio-edicao-editar {
-        flex: 1.4;
-        justify-content: center;
-        padding: 10px 14px;
-        border-radius: var(--radius-lg, 16px);
+        background: linear-gradient(135deg, var(--primary-orange) 0%, var(--light-orange) 100%);
+        color: #fff; /* tema: fixo */
+        box-shadow: 0 6px 16px rgba(242, 140, 51, 0.30); /* tema: fixo */
     }
+    #preInicioTreinoOverlay .pre-inicio-edicao-editar:hover { filter: brightness(1.05); }
     /* Com o alerta, o botão "Iniciar treino" do rodapé não vale. */
     #preInicioTreinoOverlay:has(.pre-inicio-edicao) .pre-inicio-footer { visibility: hidden; }
 
@@ -4375,13 +4405,15 @@
         <div class="pre-inicio-edicao-card">
             <div class="pre-inicio-edicao-icone"><i class="bi bi-check2-circle"></i></div>
             <h2 class="pre-inicio-edicao-titulo" id="preInicioEdicaoTitulo">
-                Este treino já foi realizado {{ 'hoje' if eh_hoje else 'em ' ~ data_selecionada.strftime('%d/%m') }}
+                Treino realizado {{ 'hoje' if eh_hoje else 'em ' ~ data_selecionada.strftime('%d/%m') }}!
             </h2>
-            <p class="pre-inicio-edicao-texto">Deseja editar? Os exercícios e valores salvos abrem para alteração{% if _ts %} e o tempo do treino ({{ _tempo_txt }}) fica parado{% endif %}.</p>
+            <p class="pre-inicio-edicao-texto">Deseja editar?</p>
             <div class="pre-inicio-edicao-botoes">
-                <button type="button" class="pre-inicio-edicao-voltar" id="preInicioBtnVoltar">Voltar</button>
-                <button type="button" class="btn-cronometro btn-cronometro-primary pre-inicio-edicao-editar" id="preInicioBtnEditar">
-                    <i class="bi bi-pencil-square"></i> <span>Editar treino</span>
+                <button type="button" class="pre-inicio-edicao-btn pre-inicio-edicao-voltar" id="preInicioBtnVoltar">
+                    <i class="bi bi-arrow-left"></i> Voltar
+                </button>
+                <button type="button" class="pre-inicio-edicao-btn pre-inicio-edicao-editar" id="preInicioBtnEditar">
+                    <i class="bi bi-pencil-square"></i> Editar
                 </button>
             </div>
         </div>
@@ -7128,7 +7160,6 @@ function tocarBipe() {
                 window.FitLogCronoTreino.editar(segundos);
                 if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
             });
-            setTimeout(function () { btnEditar.focus(); }, 50);
         }
         if (btnVoltar) {
             btnVoltar.addEventListener('click', function () {

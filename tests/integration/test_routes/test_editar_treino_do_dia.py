@@ -40,8 +40,8 @@ class TestAlertaDeEdicao:
         _login(client, 'edit_hoje')
         html = client.get(f'/registrar/registrar-treino?treino={treino}&data={dia.isoformat()}').get_data(as_text=True)
         assert 'id="preInicioEdicao"' in html
-        assert 'Este treino já foi realizado hoje' in html
-        assert 'data-tempo-salvo="3125"' in html and '(52:05)' in html
+        assert 'Treino realizado hoje!' in html and 'Deseja editar?' in html
+        assert 'data-tempo-salvo="3125"' in html
         assert 'id="preInicioBtnEditar"' in html and 'id="preInicioBtnVoltar"' in html
         assert 'data-tem-hoje="1"' in html and 'value="40' in html
 
@@ -49,8 +49,7 @@ class TestAlertaDeEdicao:
         treino, dia = _cenario(app, 'edit_ontem', 2, tempo=4000)
         _login(client, 'edit_ontem')
         html = client.get(f'/registrar/registrar-treino?treino={treino}&data={dia.isoformat()}').get_data(as_text=True)
-        assert f'Este treino já foi realizado em {dia.strftime("%d/%m")}' in html
-        assert '(1:06:40)' in html
+        assert f'Treino realizado em {dia.strftime("%d/%m")}!' in html
 
     def test_sem_registro_no_dia_nao_pergunta(self, client, app):
         treino, dia = _cenario(app, 'edit_novo', 3)
