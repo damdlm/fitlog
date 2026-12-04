@@ -1252,6 +1252,63 @@
         justify-content: center;
     }
 
+    /* "Selecionar dados: [ ] Último treino [ ] Melhor treino", logo abaixo
+       do último exercício, centralizado. Só os checks, sem cara de botão. */
+    #preInicioTreinoOverlay .pre-inicio-fonte {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        column-gap: 18px;
+        row-gap: 6px;
+        padding: 4px 0 14px;
+    }
+    #preInicioTreinoOverlay .pre-inicio-fonte[hidden] { display: none; }
+    #preInicioTreinoOverlay .pre-inicio-fonte-rotulo {
+        width: 100%;
+        text-align: center;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--fl-c-txt2, #6b6b6b);
+    }
+    #preInicioTreinoOverlay .pre-inicio-fonte-op {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 4px 0;
+        color: var(--fl-c-txt, var(--dark-bg));
+        font-size: 0.92rem;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+    #preInicioTreinoOverlay .pre-inicio-fonte-op input {
+        width: 19px;
+        height: 19px;
+        margin: 0;
+        accent-color: var(--primary-orange);
+        cursor: pointer;
+    }
+
+    /* Celular: lista mais justa (depois das regras base, para valer). */
+    @media (max-width: 767.98px) {
+        /* Lista mais justa, para caber o máximo de exercícios sem rolar
+           e o "Selecionar dados" não ficar escondido. */
+        #preInicioTreinoOverlay .pre-inicio-hero { margin: 10px 10px 0; padding: 12px 16px 13px; }
+        #preInicioTreinoOverlay .pre-inicio-lista { padding: 14px 18px 4px; }
+        #preInicioTreinoOverlay .pre-inicio-item-info { padding-bottom: 13px; padding-top: 3px; }
+        #preInicioTreinoOverlay .pre-inicio-item-linha { min-height: 12px; }
+    }
+    /* Celulares baixos (ex.: iPhone SE): ainda mais justo. */
+    @media (max-width: 767.98px) and (max-height: 700px) {
+        #preInicioTreinoOverlay .pre-inicio-hero-sub { display: none; }
+        #preInicioTreinoOverlay .pre-inicio-item-num { width: 26px; height: 26px; font-size: 0.8rem; }
+        #preInicioTreinoOverlay .pre-inicio-item-info { padding-bottom: 9px; padding-top: 2px; }
+        #preInicioTreinoOverlay .pre-inicio-item-nome { font-size: 0.95rem; }
+    }
+
     /* Botão menor que antes (não ocupa mais a largura toda) e com o
        ícone de play redondo, no mesmo estilo dos outros ícones de ação
        da tela (Cancelar/Salvar/Pausar). */
@@ -3200,6 +3257,8 @@
             box-shadow: none;
             display: block;
         }
+        /* lista em grade de cards: as opções ocupam a linha inteira */
+        #preInicioTreinoOverlay .pre-inicio-fonte { grid-column: 1 / -1; padding: 4px 2px 0; }
         #preInicioTreinoOverlay .pre-inicio-btn-play {
             width: 100%;
             min-width: 0;
@@ -4195,6 +4254,19 @@
             </div>
         </div>
         {% endfor %}
+        <!-- Logo abaixo do último exercício: de onde vêm carga/repetições/
+             séries já preenchidas ao iniciar -- último treino (padrão) ou o
+             melhor de cada exercício. Fica salvo no aparelho; aparece só se
+             houver histórico. -->
+        <div class="pre-inicio-fonte" id="preInicioFonte" role="group" aria-labelledby="preInicioFonteRotulo" hidden>
+            <span class="pre-inicio-fonte-rotulo" id="preInicioFonteRotulo">Selecionar dados:</span>
+            <label class="pre-inicio-fonte-op" title="Carga e repetições do último treino de cada exercício">
+                <input type="checkbox" name="fonte_cargas" value="ultimo"> Último treino
+            </label>
+            <label class="pre-inicio-fonte-op" title="Carga e repetições do melhor treino de cada exercício (maior carga; empate, mais repetições)">
+                <input type="checkbox" name="fonte_cargas" value="melhor"> Melhor treino
+            </label>
+        </div>
     </div>
     <div class="pre-inicio-footer">
         <button type="button" class="btn-cronometro btn-cronometro-primary pre-inicio-btn-play" id="preInicioBtnPlay">
@@ -5581,6 +5653,8 @@ function inicializarAvulsoExercicio() {
             item.setAttribute('aria-busy', 'true');
             try {
                 const row = await inserirLinhaAvulsa(chave);
+                // Exercício novo segue a escolha do pré-início (último/melhor).
+                if (window.FitLogFonteCargas) window.FitLogFonteCargas.aplicarNaLinha(row);
                 fecharModal();
                 form.dispatchEvent(new Event('change', { bubbles: true })); // rascunho
                 document.dispatchEvent(new CustomEvent('fitlog:linha-adicionada', { detail: { row: row } }));
@@ -5884,6 +5958,108 @@ function inicializarSeriesNoCard() {
         if (b) setTimeout(function () { redesenharSeAberto({ target: b }); }, 0);
     }, true);
 }
+
+/* ================= SELECIONAR DADOS (PRÉ-INÍCIO) =================
+   "Último treino" (padrão) ou "Melhor treino": de onde vêm carga,
+   repetições e séries já preenchidas. O servidor já manda a tela com a
+   última sessão (data-ultimas-detalhe) e manda também a melhor sessão de
+   cada exercício (data-melhor-detalhe, ExercicioService.
+   get_melhor_sessao_series_em_lote: maior carga; empate, mais
+   repetições; empate, mais volume). Com "Melhor", ao iniciar, cada
+   exercício troca para os valores da melhor sessão, série a série.
+   Exercício que já tem registro no dia (edição) fica como está. A
+   escolha fica salva no aparelho, por conta. */
+window.FitLogFonteCargas = (function () {
+    const PREFIXO = 'fitlog:fonteCargas:';
+    function chave() {
+        const m = document.querySelector('meta[name="fitlog-user-id"]');
+        return PREFIXO + ((m && m.getAttribute('content')) || '');
+    }
+    function ler() {
+        try { return localStorage.getItem(chave()) === 'melhor' ? 'melhor' : 'ultimo'; } catch (e) { return 'ultimo'; }
+    }
+    function gravar(v) {
+        try { localStorage.setItem(chave(), v); } catch (e) { /* sem storage: vale só agora */ }
+    }
+    function detalhe(row, attr) {
+        try {
+            const d = JSON.parse(row.getAttribute(attr) || '[]');
+            return Array.isArray(d) ? d.filter(function (s) { return Array.isArray(s); }) : [];
+        } catch (e) { return []; }
+    }
+    function vazio(v) { return v === null || v === undefined || v === ''; }
+
+    function aplicarNaLinha(row) {
+        if (!row || ler() !== 'melhor' || row.dataset.temHoje === '1') return false;
+        let dados = detalhe(row, 'data-melhor-detalhe');
+        if (!dados.length) return false;
+        const sel = row.querySelector('select[name^="num_series_"]');
+        const n = Math.min(dados.length, sel ? sel.options.length : dados.length);
+        dados = dados.slice(0, n);
+        if (sel) sel.value = String(n);
+
+        const cargas = dados.map(function (d) { return d[0]; });
+        const reps = dados.map(function (d) { return d[1]; });
+        const carga = row.querySelector('.carga-input');
+        const rep = row.querySelector('.reps-input');
+        if (carga && !vazio(cargas[0])) carga.value = cargas[0];
+        if (rep && !vazio(reps[0])) rep.value = reps[0];
+
+        // Séries diferentes entre si (60x12, 60x10, 55x10): uma a uma,
+        // como o pré-preenchimento do último treino. Iguais: valor único.
+        const distinto = new Set(cargas.map(String)).size > 1 || new Set(reps.map(String)).size > 1;
+        const flag = row.querySelector('.modo-series-flag');
+        if (flag) flag.value = distinto ? 'individual' : 'uniforme';
+        row.querySelectorAll('.carga-serie-input').forEach(function (o) {
+            const i = parseInt(o.dataset.serie, 10) - 1;
+            o.value = (distinto && i < n && !vazio(cargas[i])) ? cargas[i] : '';
+        });
+        row.querySelectorAll('.reps-serie-input').forEach(function (o) {
+            const i = parseInt(o.dataset.serie, 10) - 1;
+            o.value = (distinto && i < n && !vazio(reps[i])) ? reps[i] : '';
+        });
+        return true;
+    }
+
+    function aplicar() {
+        let mudou = false;
+        document.querySelectorAll('#registroForm .exercise-row[data-exercicio-id]').forEach(function (row) {
+            if (aplicarNaLinha(row)) mudou = true;
+        });
+        if (mudou && typeof atualizarResumo === 'function') atualizarResumo();
+        return mudou;
+    }
+
+    // Caixas do pré-início: funcionam como "um ou outro" (sempre uma
+    // marcada) e só aparecem se algum exercício tiver histórico.
+    function iniciarCaixas() {
+        const grupo = document.getElementById('preInicioFonte');
+        if (!grupo) return;
+        const temHistorico = Array.prototype.some.call(
+            document.querySelectorAll('#registroForm .exercise-row[data-exercicio-id]'),
+            function (row) {
+                return row.dataset.temHoje !== '1' &&
+                    (detalhe(row, 'data-ultimas-detalhe').length || detalhe(row, 'data-melhor-detalhe').length);
+            });
+        if (!temHistorico) return;
+        const caixas = grupo.querySelectorAll('input[name="fonte_cargas"]');
+        const marcar = function (v) { caixas.forEach(function (c) { c.checked = c.value === v; }); };
+        marcar(ler());
+        caixas.forEach(function (c) {
+            c.addEventListener('change', function () {
+                // Tocar na que já está marcada não desmarca (sempre há uma).
+                const v = c.value;
+                marcar(v);
+                gravar(v);
+            });
+        });
+        grupo.hidden = false;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarCaixas);
+    else iniciarCaixas();
+
+    return { aplicar: aplicar, aplicarNaLinha: aplicarNaLinha, escolha: ler };
+})();
 
 /* ================= TREINO EM ANDAMENTO -- 3 PAINÉIS (DESKTOP) =================
    Só entra em cena em telas >= 992px, com o modo treino em tela cheia
@@ -6740,6 +6916,9 @@ function tocarBipe() {
         if (!overlay || !btnPlay) return;
 
         btnPlay.addEventListener('click', function () {
+            // Valores do treino escolhido em "Selecionar dados" (síncrono:
+            // não atrasa o toque que a Wake Lock exige, ver abaixo).
+            if (window.FitLogFonteCargas) window.FitLogFonteCargas.aplicar();
             // iniciar() precisa ser chamada AQUI, direto no handler de
             // clique (sem nenhum await antes) -- é isso que preserva o
             // "toque real" que a Wake Lock API exige. Qualquer atraso

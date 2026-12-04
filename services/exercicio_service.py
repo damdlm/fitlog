@@ -7,6 +7,7 @@ from sqlalchemy import func, or_
 from .base_service import BaseService   # ← importação direta
 from services.cardio import MODO_CARGA, MODOS_REGISTRO
 import logging
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -838,6 +839,95 @@ class ExercicioService(BaseService):
             return resultado
         except Exception:
             logger.exception("Erro ao buscar recordes em lote")
+            return {}
+
+    @staticmethod
+    def chave_melhor_sessao(series):
+        """Ordena sessões de um exercício da melhor para a pior: maior carga;
+        empate, mais repetições nessa carga; empate, mais volume
+        (carga x reps somado). Recebe a lista de séries [{'carga', 'repeticoes'}]."""
+        cargas = [float(s['carga'] or 0) for s in series]
+        topo = max(cargas) if cargas else 0.0
+        reps_no_topo = max((s['repeticoes'] or 0) for s, c in zip(series, cargas) if c == topo) if series else 0
+        volume = sum(c * (s['repeticoes'] or 0) for s, c in zip(series, cargas))
+        return (topo, reps_no_topo, volume)
+
+    @staticmethod
+    def get_melhor_sessao_series_em_lote(exercicios, user_id=None, antes_de=None):
+        """Melhor sessão de cada exercício, para a opção "Melhor treino" da
+        tela de pré-início (o padrão é a última sessão,
+        get_ultima_sessao_series_em_lote). Analisada exercício a exercício,
+        em TODAS as fichas, como os recordes: a sessão com a maior carga;
+        empate, mais repetições nessa carga; empate, mais volume; empate, a
+        mais recente. Cardio fica de fora. `antes_de` (date) ignora as
+        sessões dessa data em diante (o próprio dia que está sendo lançado).
+
+        Retorna o mesmo formato da última sessão:
+        {f"{prefixo}{id}": [{'carga':..., 'repeticoes':...}, ...]} na ordem
+        das séries; exercício sem histórico não aparece.
+        """
+        try:
+            from models import HistoricoTreino
+
+            if user_id is None:
+                user_id = BaseService.get_current_user_id()
+            if not user_id:
+                return {}
+            usuario_ids = [ex.id for ex in exercicios if ex.tipo == 'usuario']
+            base_ids = [ex.id for ex in exercicios if ex.tipo == 'base']
+            if not usuario_ids and not base_ids:
+                return {}
+
+            condicoes = []
+            if usuario_ids:
+                condicoes.append(RegistroTreino.exercicio_usuario_id.in_(usuario_ids))
+            if base_ids:
+                condicoes.append(RegistroTreino.exercicio_base_id.in_(base_ids))
+            query = (
+                db.session.query(
+                    RegistroTreino.id,
+                    RegistroTreino.exercicio_usuario_id,
+                    RegistroTreino.exercicio_base_id,
+                    RegistroTreino.data_registro,
+                    HistoricoTreino.carga,
+                    HistoricoTreino.repeticoes,
+                    HistoricoTreino.ordem,
+                )
+                .join(HistoricoTreino, HistoricoTreino.registro_id == RegistroTreino.id)
+                .filter(RegistroTreino.user_id == user_id)
+                .filter(or_(*condicoes))
+                .filter(HistoricoTreino.duracao_segundos.is_(None))
+            )
+            if antes_de is not None:
+                query = query.filter(RegistroTreino.data_registro < datetime.combine(antes_de, datetime.min.time()))
+
+            sessoes = {}  # registro_id -> {'chave', 'data', 'series': [(ordem, dict)]}
+            for reg_id, u_id, b_id, data_reg, carga, reps, ordem in query.all():
+                chave = f"u_{u_id}" if u_id is not None else f"b_{b_id}"
+                sessao = sessoes.setdefault(reg_id, {'chave': chave, 'data': data_reg, 'series': []})
+                sessao['series'].append((ordem or 0, {
+                    'carga': float(carga) if carga is not None else None,
+                    'repeticoes': reps,
+                }))
+
+            melhor = {}  # chave -> (criterio, sessao)
+            for sessao in sessoes.values():
+                series = [d for _, d in sorted(sessao['series'], key=lambda t: t[0])]
+                if not any(d['carga'] or d['repeticoes'] for d in series):
+                    continue
+                criterio = ExercicioService.chave_melhor_sessao(series) + (sessao['data'] or datetime.min,)
+                atual = melhor.get(sessao['chave'])
+                if atual is None or criterio > atual[0]:
+                    melhor[sessao['chave']] = (criterio, series)
+
+            resultado = {}
+            for ex in exercicios:
+                achado = melhor.get(f"{'u' if ex.tipo == 'usuario' else 'b'}_{ex.id}")
+                if achado:
+                    resultado[f"{ex.prefixo}{ex.id}"] = achado[1]
+            return resultado
+        except Exception:
+            logger.exception("Erro ao buscar melhor sessão de séries em lote")
             return {}
     
     # =============================================

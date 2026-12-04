@@ -19,6 +19,10 @@
                 Séries de cardio ficam de fora. -#}
             {% set ultimas_detalhe = [] %}
             {% for s_ult in ultimas if s_ult.get('duracao_segundos') is none %}{% set _ = ultimas_detalhe.append([s_ult.carga, s_ult.repeticoes]) %}{% endfor %}
+            {#- Melhor sessão do exercício (opção "Melhor treino" do pré-início):
+                a tela troca os valores da última por estes ao iniciar. -#}
+            {% set melhor_detalhe = [] %}
+            {% for s_m in ((historico_melhor if historico_melhor is defined else none) or {}).get(chave_ex, []) %}{% set _ = melhor_detalhe.append([s_m.carga, s_m.repeticoes]) %}{% endfor %}
             {% set series_selecionadas = registro_atual.series|length if (registro_atual and registro_atual.series) else ultimas_series %}
             
             <!-- O select de séries agora vai até 10 -->
@@ -47,6 +51,8 @@
                  data-ultimas-reps="{{ ultimas_reps }}"
                  data-ultimas-series="{{ ultimas_series }}"
                  data-ultimas-detalhe='{{ ultimas_detalhe|tojson }}'
+                 data-melhor-detalhe='{{ melhor_detalhe|tojson }}'
+                 data-tem-hoje="{{ '1' if (registro_atual and registro_atual.series) else '0' }}"
                  {%- set rec_ex = (recordes or {}).get(chave_ex) %}
                  data-recorde-carga="{{ rec_ex.carga if rec_ex and rec_ex.carga is not none else '' }}"
                  data-recorde-reps="{{ rec_ex.reps if rec_ex and rec_ex.reps is not none else '' }}"

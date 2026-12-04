@@ -161,6 +161,7 @@ def linha_avulsa():
         ex=ex,
         registros=_mapa_registros(registros),
         historico_series=historico_series,
+        historico_melhor=ExercicioService.get_melhor_sessao_series_em_lote([ex], antes_de=data_obj),
         recordes=ExercicioService.get_recordes_em_lote([ex]),
         opcoes_cardio=opcoes_tipo_cardio(),
     )
@@ -230,6 +231,7 @@ def registrar_treino():
     exercicios = []
     registros_map = {}
     historico_series = {}
+    historico_melhor = {}
     recordes = {}
     versao_info = None
     erro_versao = None
@@ -336,6 +338,10 @@ def registrar_treino():
                     exercicios,
                     versao_id=versao_ativa.id
                 )
+                # Opção "Melhor treino" do pré-início: melhor sessão de cada
+                # exercício (a tela aplica no lugar da última ao iniciar).
+                historico_melhor = ExercicioService.get_melhor_sessao_series_em_lote(
+                    exercicios, antes_de=data_obj)
                 # Recordes de todo o histórico: aviso de valor digitado
                 # errado (static/js/modules/valor-suspeito.js).
                 recordes = ExercicioService.get_recordes_em_lote(exercicios)
@@ -353,6 +359,7 @@ def registrar_treino():
         exercicios=exercicios,
         registros=registros_map,
         historico_series=historico_series,
+        historico_melhor=historico_melhor,
         recordes=recordes,
         versao_info=versao_info,
         erro_versao=erro_versao,
