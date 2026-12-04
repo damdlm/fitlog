@@ -12,6 +12,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from models import db, HistoricoTreino, RegistroTreino
+from services.estatistica_service import EstatisticaService
 from tests.integration.test_routes.test_register_routes import (
     _criar_usuario, _login, _montar_versao_com_treino_e_exercicio,
 )
@@ -26,7 +27,8 @@ def _detalhe(html):
 def _registrar(user_id, versao_id, treino_id, ex_id, series, dias_atras):
     r = RegistroTreino(treino_versao_id=treino_id, versao_id=versao_id, periodo='p', semana=1,
                        exercicio_usuario_id=ex_id, user_id=user_id,
-                       data_registro=datetime.combine(date.today() - timedelta(days=dias_atras), datetime.min.time()))
+                       data_registro=datetime.combine(EstatisticaService.hoje_brasil() - timedelta(days=dias_atras),
+                                                     datetime.min.time()))
     db.session.add(r)
     db.session.flush()
     for ordem, (carga, reps) in enumerate(series):
