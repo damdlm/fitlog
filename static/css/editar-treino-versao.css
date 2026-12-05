@@ -531,3 +531,24 @@ select.etv-meta-input {
     height: 2.5rem;
     color: #fff;
 }
+
+/* Aviso no topo do "Editar treino" quando este treino está com registro
+   em andamento (minimizado). */
+.etv-aviso-andamento {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--fl-c-borda, #f5d0a9);
+    background: var(--fl-c-tint-laranja, #fff4e8);
+    color: var(--fl-c-txt, #212529);
+    font-size: .85rem;
+    line-height: 1.35;
+}
+.etv-aviso-andamento[hidden] { display: none; }
+.etv-aviso-andamento i {
+    color: var(--primary-orange);
+    margin-top: 1px;
+}

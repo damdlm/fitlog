@@ -827,6 +827,12 @@
             <form method="post" id="formEditarTreino">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
+                    {#- Aparece só se este treino estiver em andamento (registro
+                        minimizado): ver cadastrar-treinos.js -#}
+                    <div class="etv-aviso-andamento" id="ctAvisoAndamento" role="alert" hidden>
+                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                        <span>Há um treino em andamento; remover exercícios descarta o que já foi lançado neles.</span>
+                    </div>
                     <div class="row g-2 ct-modal-dados-treino">
                         <div class="col-12">
                             <label class="etv-field-label">Nome do treino</label>

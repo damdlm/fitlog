@@ -289,6 +289,16 @@ document.addEventListener('DOMContentLoaded', function () {
         selecaoAtual = treinoVersaoId;
         aplicarSelecao(treinoVersaoId);
 
+        // Este treino está com registro em andamento (minimizado)? Ao
+        // voltar, o registro segue a ficha nova e o que foi lançado num
+        // exercício removido daqui se perde -- avisa antes.
+        const avisoAndamento = document.getElementById('ctAvisoAndamento');
+        if (avisoAndamento) {
+            const emAndamento = window.FitLogTreinoMinimizado && window.FitLogTreinoMinimizado.estado();
+            avisoAndamento.hidden = !(emAndamento && !modoAdicionar && treinoVersaoId &&
+                String(emAndamento.treino) === String(treinoVersaoId));
+        }
+
         // Restaura o botão que abriu o modal ao estado normal -- o
         // spinner (ver listener de 'click' acima) já cumpriu seu papel.
         // (a rede de segurança em 'hidden.bs.modal' cobre os casos em
