@@ -5,7 +5,7 @@ from services.versao_service import VersaoService
 from services.exercicio_service import ExercicioService
 from services.registro_service import RegistroService
 from services.notificacao_service import NotificacaoService
-from services.cardio import MODO_TEMPO, cardio_inicial, ler_cardio_do_formulario, opcoes_tipo_cardio
+from services.cardio import MODO_TEMPO, cardio_inicial, formatar_duracao, ler_cardio_do_formulario, opcoes_tipo_cardio
 from utils.date_utils import data_para_periodo, data_para_semana, formatar_data_br, validar_data
 from utils.format_utils import data_atual_iso, _agora_brasil
 import logging
@@ -94,6 +94,7 @@ def _cardios_fora_da_ficha(exercicios, registros_map, chaves_oficiais):
             'tipo': chave,
             'nome': nome,
             'duracao_min': round(serie.duracao_segundos / 60, 2),
+            'duracao_txt': formatar_duracao(serie.duracao_segundos),
             'distancia_km': float(serie.distancia_km) if serie.distancia_km is not None else None,
             'intensidade': serie.intensidade or '',
         }

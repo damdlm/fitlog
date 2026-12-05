@@ -38,7 +38,7 @@ class TestLinhaAvulsa:
         ]))
         html = client.get(_url(ctx, ctx['caminhada'])).get_data(as_text=True)
         assert 'exercise-row--cardio' in html and f'name="duracao_{ctx["caminhada"]}"' in html
-        assert 'value="18"' in html
+        assert 'value="18:00"' in html
 
     def test_recusa_exercicio_de_outro_usuario_treino_alheio_e_data_invalida(self, client, app):
         with app.app_context():

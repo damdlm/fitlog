@@ -93,7 +93,7 @@
                                 {% endif %}
                                 {% if eh_cardio_ex and ultimas and ultimas[0].duracao_segundos %}
                                 <div class="dash-registro-badges">
-                                    <span class="dash-badge dash-badge--cardio">Última: {{ '%g'|format(((ultimas[0].duracao_segundos / 60)|round(1))) }} min{% if ultimas[0].distancia_km %} · {{ '%g'|format(ultimas[0].distancia_km) }} km{% endif %}</span>
+                                    <span class="dash-badge dash-badge--cardio">Última: {{ '%02d:%02d'|format((ultimas[0].duracao_segundos|int) // 60, (ultimas[0].duracao_segundos|int) % 60) }}{% if ultimas[0].distancia_km %} · {{ '%g'|format(ultimas[0].distancia_km) }} km{% endif %}</span>
                                 </div>
                                 {% elif ultimas and not eh_cardio_ex %}
                                 {# R3: um selo só. Os campos abaixo já vêm preenchidos com
@@ -187,7 +187,8 @@
                     {% set serie_cardio = registro_atual.series[0] if (registro_atual and registro_atual.series and registro_atual.series[0].eh_cardio) else none %}
                     {% set ultima_cardio = ultimas[0] if (ultimas and ultimas[0].duracao_segundos) else none %}
                     {% set fonte_cardio = serie_cardio or ultima_cardio %}
-                    {% set cardio_min = ('%g'|format(((fonte_cardio.duracao_segundos / 60)|round(2)))) if fonte_cardio else '' %}
+                    {% set _cardio_seg = (fonte_cardio.duracao_segundos or 0)|int if fonte_cardio else 0 %}
+                    {% set cardio_min = ('%02d:%02d'|format(_cardio_seg // 60, _cardio_seg % 60)) if _cardio_seg else '' %}
                     {% set cardio_km = ('%g'|format(fonte_cardio.distancia_km|float)) if (fonte_cardio and fonte_cardio.distancia_km) else '' %}
                     {% set cardio_int = (fonte_cardio.intensidade or '') if fonte_cardio else '' %}
                     <div class="col-12 col-md-6">
@@ -205,7 +206,7 @@
                                 </select>
                             </div>
                             <div class="inputs-row-labels">
-                                <span class="inputs-row-label">Minutos</span>
+                                <span class="inputs-row-label">Tempo</span>
                                 <span class="inputs-row-label">Km</span>
                                 <span class="inputs-row-label">Intensidade</span>
                             </div>
@@ -220,10 +221,10 @@
                             </div>
                             <div class="inputs-row">
                                 <div>
-                                    <input type="number" name="duracao_{{ chave_ex }}"
-                                           class="form-control cardio-campo cardio-duracao"
-                                           placeholder="0" step="any" min="0" max="600" inputmode="decimal"
-                                           aria-label="Tempo em minutos" value="{{ cardio_min }}">
+                                    <input type="text" name="duracao_{{ chave_ex }}"
+                                           class="form-control cardio-campo cardio-duracao fl-tempo-mmss"
+                                           placeholder="mm:ss" inputmode="numeric" maxlength="6" autocomplete="off"
+                                           aria-label="Tempo (minutos:segundos)" value="{{ cardio_min }}">
                                 </div>
                                 <div>
                                     <input type="number" name="distancia_{{ chave_ex }}"

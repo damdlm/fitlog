@@ -508,10 +508,13 @@ def _carga_kg(valor):
 
 
 def _resumo_exercicio(ex):
-    """'4 × 10–12 · até 40 kg' (musculação) ou '30 min · 5 km' (cardio)."""
+    """'4 × 10–12 · até 40 kg' (musculação) ou '30:00 · 5 km' (cardio, tempo em mm:ss)."""
     if ex.get('cardio') is True:
         km = _num(ex.get('km'))
-        return ' · '.join([_txt(ex.get('minutos'), 6) + ' min'] + ([_decimal(km) + ' km'] if km > 0 else []))
+        tempo = _txt(ex.get('minutos'), 6)
+        if tempo and ':' not in tempo:
+            tempo += ' min'  # formato antigo (só minutos)
+        return ' · '.join([tempo] + ([_decimal(km) + ' km'] if km > 0 else []))
     series, reps, carga = _txt(ex.get('series'), 3), _txt(ex.get('reps'), 9), _txt(ex.get('carga'), 8)
     partes = []
     if series and reps:

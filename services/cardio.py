@@ -59,17 +59,35 @@ def eh_cardio(exercicio) -> bool:
 
 
 def formatar_duracao(segundos) -> str:
-    """1500 -> '25 min'; 5400 -> '1h30'; 90 -> '1min30s'."""
-    if not segundos:
-        return '0 min'
-    segundos = int(segundos)
-    horas, resto = divmod(segundos, 3600)
-    minutos, seg = divmod(resto, 60)
-    if horas:
-        return f'{horas}h{minutos:02d}' if minutos else f'{horas}h'
-    if seg and minutos < 10:
-        return f'{minutos}min{seg:02d}s' if minutos else f'{seg}s'
-    return f'{minutos} min'
+    """Tempo do cardio em mm:ss: 1500 -> '25:00'; 750 -> '12:30';
+    90 -> '01:30'; 5400 -> '90:00' (os minutos passam de 59)."""
+    segundos = int(round(float(segundos or 0)))
+    minutos, seg = divmod(max(0, segundos), 60)
+    return f'{minutos:02d}:{seg:02d}'
+
+
+def segundos_do_campo(texto):
+    """Campo de tempo do cardio -> segundos (int) ou None.
+
+    Aceita 'mm:ss' ('12:30'), 'h:mm:ss' e, do formato antigo (rascunhos e
+    fila offline), um número sozinho em minutos ('20', '12,5')."""
+    if texto is None:
+        return None
+    texto = str(texto).strip()
+    if not texto:
+        return None
+    if ':' in texto:
+        partes = texto.split(':')
+        if len(partes) > 3 or not all(p.isdigit() or p == '' for p in partes):
+            return None
+        total = 0
+        for p in partes:
+            total = total * 60 + int(p or 0)
+        return total
+    minutos = _numero(texto)
+    if minutos is None:
+        return None
+    return int(round(minutos * 60))
 
 
 def formatar_distancia(km) -> str:
@@ -120,15 +138,15 @@ def ler_cardio_do_formulario(form, chave):
     """Lê os campos de cardio de uma linha da tela de registro.
 
     Campos (mesma convenção de chave dos de força, ex.: "b_12"):
-      duracao_<chave>     minutos (obrigatório, > 0)
+      duracao_<chave>     tempo mm:ss (obrigatório, > 0; número sozinho = minutos)
       distancia_<chave>   km (opcional)
       intensidade_<chave> leve | moderada | forte (opcional)
 
     Retorna dict {duracao_segundos, distancia_km, intensidade} ou None
     quando não há tempo válido (linha não preenchida = não treinou).
     """
-    minutos = _numero(form.get(f'duracao_{chave}'))
-    if minutos is None or minutos <= 0 or minutos > DURACAO_MAX_MINUTOS:
+    segundos = segundos_do_campo(form.get(f'duracao_{chave}'))
+    if segundos is None or segundos <= 0 or segundos > DURACAO_MAX_MINUTOS * 60:
         return None
     distancia = _numero(form.get(f'distancia_{chave}'))
     if distancia is not None and (distancia <= 0 or distancia > DISTANCIA_MAX_KM):
@@ -137,7 +155,7 @@ def ler_cardio_do_formulario(form, chave):
     if intensidade not in INTENSIDADES_VALIDAS:
         intensidade = None
     return {
-        'duracao_segundos': int(round(minutos * 60)),
+        'duracao_segundos': segundos,
         'distancia_km': round(distancia, 2) if distancia is not None else None,
         'intensidade': intensidade,
     }
@@ -218,22 +236,25 @@ def resumo_cardio_semana(user_id, hoje=None, recentes=5):
         return ex.nome if ex else 'Cardio'
 
     minutos_por_dia = [0.0] * 7
+    segundos_por_dia = [0] * 7
     # o que foi feito em cada dia (tocar na coluna mostra), na ordem do registro
     sessoes_por_dia = [[] for _ in range(7)]
     km_total = 0.0
     for serie in sorted(da_semana, key=lambda s: (s.registro_ref.data_registro, s.id)):
         dia = serie.registro_ref.data_registro.date()
         minutos_por_dia[(dia - inicio).days] += serie.duracao_segundos / 60
+        segundos_por_dia[(dia - inicio).days] += serie.duracao_segundos
         sessoes_por_dia[(dia - inicio).days].append({'nome': _nome(serie), 'resumo': resumo_serie_cardio(serie)})
         km_total += float(serie.distancia_km or 0)
     maximo = max(minutos_por_dia) or 1
 
     return {
         'minutos': round(sum(minutos_por_dia)),
+        'tempo': formatar_duracao(sum(segundos_por_dia)),
         'km': round(km_total, 1),
         'sessoes': len(da_semana),
         'dias': [
-            {'rotulo': DIAS_SEMANA_CURTOS[i], 'minutos': round(m),
+            {'rotulo': DIAS_SEMANA_CURTOS[i], 'minutos': round(m), 'tempo': formatar_duracao(segundos_por_dia[i]),
              'pct': round(m / maximo * 100), 'hoje': inicio + timedelta(days=i) == hoje,
              'data': inicio + timedelta(days=i), 'sessoes': sessoes_por_dia[i]}
             for i, m in enumerate(minutos_por_dia)
@@ -274,6 +295,7 @@ def ultimo_cardio(user_id):
         'nome': ex.nome if ex else 'Cardio',
         'tipo_valido': ex is not None and getattr(ex, 'modo_registro', None) == MODO_TEMPO,
         'duracao_min': round(serie.duracao_segundos / 60, 2),
+        'duracao_txt': formatar_duracao(serie.duracao_segundos),
         'distancia_km': float(serie.distancia_km) if serie.distancia_km is not None else None,
         'intensidade': serie.intensidade or '',
     }
@@ -297,6 +319,7 @@ def cardio_inicial(user_id, opcoes=None):
         'tipo': chave,
         'nome': CARDIO_PADRAO['tipo_rotulo'],
         'duracao_min': CARDIO_PADRAO['duracao_min'],
+        'duracao_txt': formatar_duracao(CARDIO_PADRAO['duracao_min'] * 60),
         'distancia_km': CARDIO_PADRAO['distancia_km'],
         'intensidade': CARDIO_PADRAO['intensidade'],
     }

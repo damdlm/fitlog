@@ -273,6 +273,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ static_v('js/tempo-cardio.js') }}"></script>
 <!-- FullCalendar JS -->
 <script src="{{ static_v('vendor/fullcalendar/main.min.js') }}"></script>
 <script src="{{ static_v('vendor/fullcalendar/locales/pt-br.js') }}"></script>
@@ -793,13 +794,13 @@
                 <span class="editar-registro-badge-cardio">Cardio</span>
             </div>
             <div class="editar-registro-labels">
-                <span>Minutos</span>
+                <span>Tempo</span>
                 <span>Km</span>
                 <span>Intensidade</span>
             </div>
             <div class="editar-registro-inputs">
-                <input type="number" name="duracao_${escapeHtml(k)}" min="0" max="600" step="any" inputmode="decimal"
-                       aria-label="Tempo em minutos" value="${ex.duracao_min}">
+                <input type="text" name="duracao_${escapeHtml(k)}" class="fl-tempo-mmss" inputmode="numeric" maxlength="6"
+                       placeholder="mm:ss" autocomplete="off" aria-label="Tempo (minutos:segundos)" value="${escapeHtml(ex.duracao_txt || '')}">
                 <input type="number" name="distancia_${escapeHtml(k)}" min="0" max="500" step="any" inputmode="decimal"
                        aria-label="Distância em km" value="${ex.distancia_km}">
                 <select name="intensidade_${escapeHtml(k)}" aria-label="Intensidade">
@@ -968,13 +969,14 @@
     }
 
     function formatarDuracaoTreino(segundosTotais) {
-        const segundos = Math.max(0, Math.round(segundosTotais || 0));
-        const horas = Math.floor(segundos / 3600);
-        const minutos = Math.floor((segundos % 3600) / 60);
+        const total = Math.max(0, Math.round(segundosTotais || 0));
+        const horas = Math.floor(total / 3600);
+        const minutos = Math.floor((total % 3600) / 60);
+        const segundos = total % 60;
         const pad = n => String(n).padStart(2, '0');
-        // HH:MM -- treinos raramente passam de 1 dia, então 2 dígitos de
-        // hora bastam (e mantém o formato "00:00" pedido).
-        return `${pad(horas)}:${pad(minutos)}`;
+        // HH:MM:SS -- treinos raramente passam de 1 dia, então 2 dígitos de
+        // hora bastam.
+        return `${pad(horas)}:${pad(minutos)}:${pad(segundos)}`;
     }
 
     function mostrarDetalhesEvento(event) {

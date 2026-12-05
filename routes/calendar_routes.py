@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, jsonify, request
 from flask_login import login_required, current_user
 from services.registro_service import RegistroService
-from services.cardio import eh_cardio, serie_para_dict, volume_da_serie
+from services.cardio import eh_cardio, formatar_duracao, serie_para_dict, volume_da_serie
 from services.treino_service import TreinoService
 from utils.decorators import acesso_premium_required
 from datetime import datetime, timezone, timedelta
@@ -463,6 +463,7 @@ def _cardio_json(chave, nome, chave_tipo, registro, avulso):
         'cardio': True,
         'cardio_tipo': chave_tipo,
         'duracao_min': round(serie.duracao_segundos / 60, 1) if serie and serie.duracao_segundos else '',
+        'duracao_txt': formatar_duracao(serie.duracao_segundos) if serie and serie.duracao_segundos else '',
         'distancia_km': float(serie.distancia_km) if serie and serie.distancia_km is not None else '',
         'intensidade': (serie.intensidade or '') if serie else '',
         'avulso': avulso,

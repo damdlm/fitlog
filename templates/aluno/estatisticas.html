@@ -216,7 +216,7 @@
     </div>
     <div class="card-body">
         <div class="est-cardio-kpis">
-            <div><div class="est-cardio-valor">{{ cardio_semana.minutos }}</div><div class="est-cardio-rotulo">minutos</div></div>
+            <div><div class="est-cardio-valor">{{ cardio_semana.tempo }}</div><div class="est-cardio-rotulo">tempo</div></div>
             <div><div class="est-cardio-valor">{{ ('%g'|format(cardio_semana.km)).replace('.', ',') }}</div><div class="est-cardio-rotulo">km</div></div>
             <div><div class="est-cardio-valor">{{ cardio_semana.sessoes }}</div><div class="est-cardio-rotulo">sess{{ 'ão' if cardio_semana.sessoes == 1 else 'ões' }}</div></div>
         </div>
@@ -225,7 +225,7 @@
         <div class="est-cardio-barras" id="cardioBarras" aria-label="Minutos de cardio por dia nesta semana. Toque no dia para ver o que foi feito.">
             {% for d in cardio_semana.dias %}
             <button type="button" class="est-cardio-dia{% if d.hoje %} is-hoje{% endif %}" data-dia="{{ loop.index0 }}" aria-pressed="false"
-                    title="{{ d.rotulo }}: {{ d.minutos }} min">
+                    title="{{ d.rotulo }}: {{ d.tempo }}">
                 <span class="est-cardio-barra-wrap"><span class="est-cardio-barra" style="height: {{ [d.pct, 4 if d.minutos else 0]|max }}%;"></span></span>
                 <span>{{ d.rotulo }}</span>
             </button>
@@ -233,7 +233,7 @@
         </div>
         {% for d in cardio_semana.dias %}
         <div class="est-cardio-detalhe" data-dia="{{ loop.index0 }}" hidden>
-            <div class="est-cardio-recentes-titulo">{{ d.rotulo }}, {{ d.data.strftime('%d/%m') }}{% if d.minutos %} · {{ d.minutos }} min{% endif %}</div>
+            <div class="est-cardio-recentes-titulo">{{ d.rotulo }}, {{ d.data.strftime('%d/%m') }}{% if d.minutos %} · {{ d.tempo }}{% endif %}</div>
             {% if d.sessoes %}
             <ul class="est-cardio-recentes">
                 {% for x in d.sessoes %}

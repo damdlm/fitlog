@@ -86,13 +86,16 @@ class TestLerCardioDoFormulario:
             'duracao_segundos': 600, 'distancia_km': None, 'intensidade': None}
 
     def test_formatos_e_resumo(self):
-        assert cardio.formatar_duracao(1500) == '25 min'
-        assert cardio.formatar_duracao(5400) == '1h30'
+        # tempo do cardio em mm:ss (os minutos passam de 59)
+        assert cardio.formatar_duracao(1500) == '25:00'
+        assert cardio.formatar_duracao(750) == '12:30'
+        assert cardio.formatar_duracao(90) == '01:30'
+        assert cardio.formatar_duracao(5400) == '90:00'
         assert cardio.formatar_distancia(2.5) == '2,5 km'
         assert cardio.ritmo_e_velocidade(1500, 5) == ('5:00 /km', '12,0 km/h')
         assert cardio.ritmo_e_velocidade(1500, None) == (None, None)
         serie = SimpleNamespace(duracao_segundos=1500, distancia_km=8.5, intensidade='forte', carga=None, repeticoes=None)
-        assert cardio.resumo_serie_cardio(serie) == '25 min · 8,5 km · Forte'
+        assert cardio.resumo_serie_cardio(serie) == '25:00 · 8,5 km · Forte'
         assert cardio.volume_da_serie(serie) == 0
         assert cardio.serie_para_dict(serie)['cardio'] is True
         forca = SimpleNamespace(duracao_segundos=None, carga=40, repeticoes=10)
@@ -223,11 +226,11 @@ class TestRegistrarCardio:
         })
         # mesmo dia (edição) e dia seguinte (histórico "última")
         html = client.get(f'/registrar/registrar-treino?data={DATA}&treino={ctx["treino_id"]}').get_data(as_text=True)
-        assert 'value="20"' in html and 'value="3"' in html
+        assert 'value="20:00"' in html and 'value="3"' in html
         assert '<option value="forte" selected>' in html
         html2 = client.get(f'/registrar/registrar-treino?data=2026-01-06&treino={ctx["treino_id"]}')
         assert html2.status_code == 200
-        assert 'Última: 20 min · 3 km' in html2.get_data(as_text=True)
+        assert 'Última: 20:00 · 3 km' in html2.get_data(as_text=True)
         assert 'None' not in html2.get_data(as_text=True).split('data-ultima-carga=')[1][:10]
 
 
@@ -247,10 +250,10 @@ class TestRegistrarCardio:
         ]))
         html = client.get(f'/registrar/registrar-treino?data={DATA}&treino={ctx["treino_id"]}').get_data(as_text=True)
         assert f'<option value="{ctx["bike"]}" selected>' in html
-        assert f'name="duracao_{ctx["esteira"]}"' in html and 'value="25"' in html
+        assert f'name="duracao_{ctx["esteira"]}"' in html and 'value="25:00"' in html
         salvos = json.loads(re.search(r'id="cardiosSalvosJson">(.*?)</script>', html, re.S).group(1))
         assert salvos == [{'tipo': ctx['caminhada'], 'nome': 'Caminhada', 'duracao_min': 15.0,
-                           'distancia_km': 1.5, 'intensidade': 'leve'}]
+                           'duracao_txt': '15:00', 'distancia_km': 1.5, 'intensidade': 'leve'}]
 
 
     def test_mais_cardio_vem_com_padrao_e_depois_com_o_ultimo_cardio(self, client, app):
@@ -278,7 +281,8 @@ class TestRegistrarCardio:
             ('duracao_cardio1', '35'), ('distancia_cardio1', '12'), ('intensidade_cardio1', 'forte'),
         ]))
         assert inicial('2026-01-07') == {'tipo': ctx['bike'], 'nome': 'Bicicleta ergométrica',
-                                         'duracao_min': 35.0, 'distancia_km': 12.0, 'intensidade': 'forte'}
+                                         'duracao_min': 35.0, 'duracao_txt': '35:00', 'distancia_km': 12.0,
+                                         'intensidade': 'forte'}
 
 
     def test_mais_cardio_nao_herda_tipo_que_deixou_de_ser_cardio(self, client, app):
@@ -351,11 +355,11 @@ class TestProgressoCardio:
             assert [d['minutos'] for d in resumo['dias']] == [20, 0, 25, 0, 0, 0, 0]
             assert resumo['dias'][2]['hoje'] and resumo['dias'][2]['pct'] == 100
             assert [r['nome'] for r in resumo['recentes']] == ['Bicicleta ergométrica', 'Esteira', 'Bicicleta ergométrica']
-            assert resumo['recentes'][0]['resumo'] == '25 min · 8 km'
+            assert resumo['recentes'][0]['resumo'] == '25:00 · 8 km'
             # tocar na coluna do dia mostra o que foi feito naquele dia
             assert resumo['dias'][0]['data'] == date(2026, 1, 5)
-            assert resumo['dias'][0]['sessoes'] == [{'nome': 'Esteira', 'resumo': '20 min · 3 km'}]
-            assert resumo['dias'][2]['sessoes'] == [{'nome': 'Bicicleta ergométrica', 'resumo': '25 min · 8 km'}]
+            assert resumo['dias'][0]['sessoes'] == [{'nome': 'Esteira', 'resumo': '20:00 · 3 km'}]
+            assert resumo['dias'][2]['sessoes'] == [{'nome': 'Bicicleta ergométrica', 'resumo': '25:00 · 8 km'}]
             assert resumo['dias'][1]['sessoes'] == []
 
     def test_cartao_aparece_so_pra_quem_tem_cardio(self, client, app):
@@ -376,7 +380,7 @@ class TestProgressoCardio:
         })
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
         assert 'id="cardioSemana"' in html
-        assert 'Sessões recentes' in html and '25 min · 8 km' in html and '05/01' in html
+        assert 'Sessões recentes' in html and '25:00 · 8 km' in html and '05/01' in html
 
 
 # ---------------------------------------------------------------- exercício próprio
