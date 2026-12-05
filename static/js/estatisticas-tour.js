@@ -66,7 +66,7 @@
                 element: '#cardioSemana .card-header',
                 popover: {
                     title: 'Cardio da semana',
-                    description: 'Minutos por dia e os últimos cardios. Toque num dia para ver o que foi feito.',
+                    description: 'Tempo por dia e os últimos cardios. Toque num dia para ver o que foi feito.',
                     side: 'bottom', align: 'center'
                 }
             },

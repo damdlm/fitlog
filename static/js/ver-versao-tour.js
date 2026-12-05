@@ -186,7 +186,7 @@
                 element: '#etvGrid .etv-obs-toggle',
                 popover: {
                     title: 'Meta e observação',
-                    description: 'Defina a meta (ex.: 4 séries de 10 a 12) e, se quiser, '
+                    description: 'Defina a meta (carga, repetições e séries, ex.: 14 kg, 12 repetições, 4 séries) e, se quiser, '
                         + 'uma observação curta como "pegada fechada". A meta aparece no registro do treino.',
                     side: 'top',
                     align: 'start'

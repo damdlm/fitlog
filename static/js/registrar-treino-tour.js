@@ -70,7 +70,7 @@
                     title: 'De onde vêm os valores',
                     description: '<b>Último treino</b>: o que você fez da última vez. '
                         + '<b>Melhor treino</b>: a sua melhor sessão em cada exercício. '
-                        + '<b>Meta</b>: as séries e repetições da ficha. '
+                        + '<b>Meta</b>: a carga, as repetições e as séries da ficha. '
                         + 'A escolha fica salva para os próximos treinos.',
                     side: 'top',
                     align: 'center'

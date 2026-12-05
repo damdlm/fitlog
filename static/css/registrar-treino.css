@@ -400,7 +400,6 @@
         background: var(--fl-c-sup, #fff); color: var(--fl-c-txt-azul, #1F7A8C); font-weight: 700;
     }
     .cardio-stepper input { width: 96px; text-align: center; font-size: 1.6rem; font-weight: 700; border: none; border-bottom: 2px solid #1F7A8C; outline: none; }
-    .cardio-stepper .cardio-unidade { color: var(--fl-c-txt2, #6b665c); font-weight: 600; }
     .cardio-distancia-linha { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
     .cardio-distancia-linha input { max-width: 120px; }
     .cardio-velocidade { font-size: 0.85rem; color: var(--fl-c-txt-azul, #1F7A8C); min-height: 1.3em; margin-bottom: 16px; }
