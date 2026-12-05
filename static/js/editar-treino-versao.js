@@ -422,44 +422,72 @@ document.addEventListener('DOMContentLoaded', function () {
         // desabilita (e não envia valor) quando o card é desmarcado.
         const obsInput = card?.querySelector('.etv-obs-input');
         if (obsInput) obsInput.disabled = !checkbox.checked;
-        // T4: idem para a meta (séries × repetições) -- criada só quando o
-        // exercício é marcado (ver etvGarantirMeta).
+        // T4: idem para a meta (carga, repetições e séries) -- criada só
+        // quando o exercício é marcado (ver etvGarantirMeta).
         if (checkbox.checked && card) etvGarantirMeta(card);
         card?.querySelectorAll('.etv-meta-input').forEach(function (i) { i.disabled = !checkbox.checked; });
     }
 
-    // T4: linha "Meta [séries] × [reps] a [máx]" do card. Não vem no HTML do
-    // catálogo (~1.360 cards: seria +1 MB e ~9.500 elementos a mais); é
-    // montada aqui só para os exercícios marcados, que são os únicos
-    // enviados no formulário.
+    // T4: linha "Meta" do card com Carga, Repetições e Séries -- os mesmos
+    // campos, na mesma ordem e com os mesmos rótulos do registro do treino.
+    // Não vem no HTML do catálogo (~1.360 cards: seria +1 MB e ~9.500
+    // elementos a mais); é montada aqui só para os exercícios marcados,
+    // que são os únicos enviados no formulário.
     function etvGarantirMeta(card) {
         let linha = card.querySelector('.etv-meta-row');
         if (linha) return linha;
-        if (card.dataset.cardio) return null; // cardio: tempo e distância, sem meta de séries × reps
+        if (card.dataset.cardio) return null; // cardio: tempo e distância, sem meta de carga × reps
         const valor = card.dataset.valor || card.querySelector('.etv-checkbox')?.value;
         if (!valor) return null;
         linha = document.createElement('div');
         linha.className = 'etv-meta-row';
         linha.addEventListener('click', function (e) { e.stopPropagation(); });
-        const campo = function (cls, nome, max, ph, rotulo) {
+        const caixa = function (rotulo, controle) {
+            const l = document.createElement('label');
+            l.className = 'etv-meta-campo';
+            const r = document.createElement('span');
+            r.className = 'etv-meta-lbl';
+            r.textContent = rotulo;
+            l.appendChild(r);
+            l.appendChild(controle);
+            return l;
+        };
+        const numero = function (cls, nome, atributos, rotulo) {
             const i = document.createElement('input');
             i.type = 'number';
             i.className = 'etv-meta-input ' + cls;
             i.name = nome + valor;
-            i.min = '1';
-            i.max = String(max);
-            i.inputMode = 'numeric';
-            i.placeholder = ph;
+            Object.keys(atributos).forEach(function (k) { i.setAttribute(k, atributos[k]); });
+            i.placeholder = '0';
             i.setAttribute('aria-label', rotulo);
             return i;
         };
-        const txt = function (cls, t) { const s = document.createElement('span'); s.className = cls; s.textContent = t; return s; };
-        linha.appendChild(txt('etv-meta-rot', 'Meta'));
-        linha.appendChild(campo('etv-meta-series', 'meta_series_', 10, 'séries', 'Séries da meta'));
-        linha.appendChild(txt('etv-meta-x', '×'));
-        linha.appendChild(campo('etv-meta-reps-min', 'meta_reps_min_', 100, 'reps', 'Repetições da meta (mínimo)'));
-        linha.appendChild(txt('etv-meta-x', 'a'));
-        linha.appendChild(campo('etv-meta-reps-max', 'meta_reps_max_', 100, 'máx', 'Repetições da meta (máximo, opcional)'));
+        const series = document.createElement('select');
+        series.className = 'etv-meta-input etv-meta-series';
+        series.name = 'meta_series_' + valor;
+        series.setAttribute('aria-label', 'Séries da meta');
+        const vazia = document.createElement('option');
+        vazia.value = '';
+        vazia.textContent = '—';
+        series.appendChild(vazia);
+        for (let n = 1; n <= 10; n++) {
+            const o = document.createElement('option');
+            o.value = String(n);
+            o.textContent = n + (n === 1 ? ' série' : ' séries');
+            series.appendChild(o);
+        }
+        const rot = document.createElement('span');
+        rot.className = 'etv-meta-rot';
+        rot.textContent = 'Meta';
+        linha.appendChild(rot);
+        const campos = document.createElement('div');
+        campos.className = 'etv-meta-campos';
+        campos.appendChild(caixa('Carga', numero('etv-meta-carga', 'meta_carga_',
+            { min: '0', max: '9999', step: '0.5', inputmode: 'decimal' }, 'Carga da meta em quilos')));
+        campos.appendChild(caixa('Repetições', numero('etv-meta-reps', 'meta_reps_',
+            { min: '1', max: '100', inputmode: 'numeric' }, 'Repetições da meta')));
+        campos.appendChild(caixa('Séries', series));
+        linha.appendChild(campos);
         const obs = card.querySelector('.etv-obs-input');
         if (obs) obs.parentNode.insertBefore(linha, obs);
         else card.querySelector('.etv-card-body')?.appendChild(linha);

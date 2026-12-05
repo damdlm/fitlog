@@ -48,7 +48,8 @@ class TestMetaUtil:
     def test_parse_form_so_devolve_quem_tem_meta(self):
         form = {'meta_series_b_1': '4', 'meta_reps_min_b_1': '10', 'meta_reps_max_b_1': '12',
                 'meta_series_u_2': '', 'meta_reps_min_u_2': '', 'meta_reps_max_u_2': ''}
-        assert parse_meta_form(form, ['b_1', 'u_2', 'b_3']) == {'b_1': (4, 10, 12)}
+        # formato antigo (faixa) continua aceito; a 4ª posição é a carga
+        assert parse_meta_form(form, ['b_1', 'u_2', 'b_3']) == {'b_1': (4, 10, 12, None)}
 
     @pytest.mark.parametrize('meta, texto', [
         ((4, 10, 12), '4 × 10–12'), ((4, 10, 10), '4 × 10'), ((1, None, None), '1 série'),
@@ -111,7 +112,7 @@ class TestSalvarMeta:
             assert ve.observacao == 'pegada aberta' and ve.meta_texto == '4 × 10–12'
         html = client.get('/aluno/cadastrar-treinos').get_data(as_text=True)
         assert '<span class="ct-ex-meta" title="Meta">4 × 10–12</span>' in html
-        assert f'"{chave}": {{"max": 12, "min": 10, "s": 4}}' in html  # window.CT_TREINO_METAS
+        assert f'"{chave}": {{"c": null, "max": 12, "min": 10, "s": 4}}' in html  # window.CT_TREINO_METAS
 
     def test_salvar_sem_meta_limpa_a_meta(self, client, app):
         with app.app_context():

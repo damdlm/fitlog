@@ -1,12 +1,17 @@
-"""Meta de séries × repetições de um exercício da ficha (lote 6b, T4).
+"""Meta de um exercício da ficha (lote 6b, T4): carga, repetições e séries.
 
 Formulário (modal "Editar treino", fichas do aluno e do professor): por
-exercício marcado, três campos opcionais com a mesma chave da observação --
-meta_series_<chave>, meta_reps_min_<chave>, meta_reps_max_<chave>.
+exercício marcado, três campos opcionais com a mesma chave da observação,
+na ordem do registro do treino -- meta_carga_<chave>, meta_reps_<chave> e
+meta_series_<chave>. Repetições é um número só (grava min = max); o
+formato antigo com faixa (meta_reps_min_<chave> / meta_reps_max_<chave>)
+continua aceito.
 """
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 SERIES_MAX = 10
 REPS_MAX = 100
+CARGA_MAX = 9999.9  # historico_treino.carga / versao_exercicios.meta_carga: Numeric(5, 1)
 
 
 def _inteiro(valor, minimo, maximo):
@@ -33,15 +38,35 @@ def normalizar_meta(series, reps_min, reps_max):
     return s, rmin, rmax
 
 
+def normalizar_carga(valor):
+    """Carga da meta em kg ("14", "14,5", "14.5") -> float com 1 casa, ou
+    None (vazio, inválido, zero ou acima do máximo)."""
+    if valor is None:
+        return None
+    texto = str(valor).strip().replace(',', '.')
+    if not texto:
+        return None
+    try:
+        n = Decimal(texto)
+    except InvalidOperation:
+        return None
+    if not n.is_finite() or n <= 0 or n > Decimal(str(CARGA_MAX)):
+        return None
+    return float(n.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
+
+
 def parse_meta_form(form, chaves):
-    """{chave: (series, reps_min, reps_max)} para as chaves com alguma meta."""
+    """{chave: (series, reps_min, reps_max, carga)} para as chaves com alguma meta."""
     metas = {}
     for chave in chaves:
-        meta = normalizar_meta(
-            form.get(f'meta_series_{chave}'),
-            form.get(f'meta_reps_min_{chave}'),
-            form.get(f'meta_reps_max_{chave}'),
-        )
+        if f'meta_reps_{chave}' in form:
+            reps = form.get(f'meta_reps_{chave}')
+            reps_min = reps_max = reps
+        else:  # formato antigo, com faixa
+            reps_min = form.get(f'meta_reps_min_{chave}')
+            reps_max = form.get(f'meta_reps_max_{chave}')
+        meta = normalizar_meta(form.get(f'meta_series_{chave}'), reps_min, reps_max)
+        meta = meta + (normalizar_carga(form.get(f'meta_carga_{chave}')),)
         if any(v is not None for v in meta):
             metas[chave] = meta
     return metas
@@ -68,21 +93,42 @@ def formatar_reps(reps_min, reps_max):
     return f'{reps_min}–{reps_max}'
 
 
-def formatar_meta(series, reps_min, reps_max):
-    """'4 × 10–12', '4 × 10', '4 séries', '10–12 reps' ou ''."""
+def formatar_carga(carga):
+    """14.0 -> '14 kg', 14.5 -> '14,5 kg', None/0 -> ''."""
+    if carga is None:
+        return ''
+    try:
+        n = float(carga)
+    except (TypeError, ValueError):
+        return ''
+    if n <= 0:
+        return ''
+    texto = f'{n:.1f}'.rstrip('0').rstrip('.').replace('.', ',')
+    return f'{texto} kg'
+
+
+def formatar_meta(series, reps_min, reps_max, carga=None):
+    """'4 × 12 · 14 kg', '4 × 10–12', '4 × 10', '4 séries', '10–12 reps',
+    '14 kg' ou ''."""
     reps = formatar_reps(reps_min, reps_max)
     if series and reps:
-        return f'{series} × {reps}'
-    if series:
-        return f'{series} série' + ('s' if series != 1 else '')
-    if reps:
-        return f'{reps} reps'
-    return ''
+        texto = f'{series} × {reps}'
+    elif series:
+        texto = f'{series} série' + ('s' if series != 1 else '')
+    elif reps:
+        texto = f'{reps} reps'
+    else:
+        texto = ''
+    kg = formatar_carga(carga)
+    if kg:
+        return f'{texto} · {kg}' if texto else kg
+    return texto
 
 
-def meta_para_json(series, reps_min, reps_max):
+def meta_para_json(series, reps_min, reps_max, carga=None):
     """Formato usado no JavaScript do editor (CT_TREINO_METAS)."""
-    return {'s': series, 'min': reps_min, 'max': reps_max}
+    return {'s': series, 'min': reps_min, 'max': reps_max,
+            'c': float(carga) if carga is not None else None}
 
 
 def sugestao_progressao(ultimas_series, reps_min, reps_max):

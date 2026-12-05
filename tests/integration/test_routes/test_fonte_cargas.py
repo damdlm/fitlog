@@ -123,7 +123,7 @@ class TestMeta:
             db.session.commit()
         _login(client, 'fonte_meta')
         html = client.get(f'/registrar/registrar-treino?treino={treino}').get_data(as_text=True)
-        assert _attr(html, 'data-meta') == [4, 8, 12]
+        assert _attr(html, 'data-meta') == [4, 8, 12, None]
         lista = html.split('class="pre-inicio-lista"')[1].split('class="pre-inicio-footer"')[0]
         assert 'value="meta"' in lista and '> Meta' in lista
 
@@ -133,12 +133,13 @@ class TestMeta:
         html = client.get(f'/registrar/registrar-treino?treino={treino}').get_data(as_text=True)
         assert _attr(html, 'data-meta') == []
 
-    def test_meta_usa_series_e_topo_da_faixa_mantendo_a_carga(self):
+    def test_meta_usa_series_topo_da_faixa_e_carga_da_meta(self):
         tpl = _ler('templates/register/registrar_treino.html')
         modulo = tpl.split('window.FitLogFonteCargas = (function () {')[1].split('\n})();')[0]
         aplicar = modulo.split('function aplicarMeta(row) {')[1].split('\n    }\n')[0]
         assert 'm[2]' in aplicar and "'.reps-input'" in aplicar     # reps = topo da faixa
-        assert "'.carga-input'" not in aplicar                       # carga fica a do último treino
+        # carga da meta quando tem; sem ela fica a do último treino (já no campo)
+        assert "'.carga-input'" in aplicar and 'if (carga && !vazio(m[3])) carga.value = m[3];' in aplicar
         assert "flag.value = 'uniforme'" in aplicar
         assert "v === 'meta'" in modulo                              # escolha salva aceita "meta"
         assert 'opMeta.remove()' in modulo                           # some quando nenhum exercício tem meta

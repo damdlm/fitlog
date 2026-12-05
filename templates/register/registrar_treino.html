@@ -2293,9 +2293,9 @@ function inicializarSeriesNoCard() {
    repetições; empate, mais volume). Com "Melhor", ao iniciar, cada
    exercício troca para os valores da melhor sessão, série a série.
    Com "Meta", séries e repetições vêm da meta cadastrada no treino
-   (data-meta: [séries, reps mín., reps máx.]; repetições = o topo da
-   faixa, o alvo) e a carga continua a do último treino (a meta não tem
-   carga); exercício sem meta (ou avulso) fica com o último treino.
+   (data-meta: [séries, reps mín., reps máx., carga]; repetições = o topo
+   da faixa, o alvo) e a carga da meta -- sem carga na meta, continua a do
+   último treino; exercício sem meta (ou avulso) fica com o último treino.
    Exercício que já tem registro no dia (edição) fica como está. A
    escolha fica salva no aparelho, por conta. */
 window.FitLogFonteCargas = (function () {
@@ -2324,12 +2324,13 @@ window.FitLogFonteCargas = (function () {
     function meta(row) {
         try {
             const m = JSON.parse(row.getAttribute('data-meta') || '[]');
-            return Array.isArray(m) && m.length === 3 ? m : null;
+            return Array.isArray(m) && (m.length === 3 || m.length === 4) ? m : null;
         } catch (e) { return null; }
     }
 
-    // Meta: séries da meta, repetições no topo da faixa (o alvo), carga
-    // do último treino (já está no campo); tudo uniforme.
+    // Meta: séries da meta, repetições no topo da faixa (o alvo) e a carga
+    // da meta; sem carga na meta, fica a do último treino (já está no
+    // campo); tudo uniforme.
     function aplicarMeta(row) {
         const m = meta(row);
         if (!m) return false;
@@ -2339,6 +2340,8 @@ window.FitLogFonteCargas = (function () {
         if (sel && series) sel.value = String(Math.min(series, sel.options.length));
         const rep = row.querySelector('.reps-input');
         if (rep && !vazio(reps)) rep.value = reps;
+        const carga = row.querySelector('.carga-input');
+        if (carga && !vazio(m[3])) carga.value = m[3];
         const flag = row.querySelector('.modo-series-flag');
         if (flag) flag.value = 'uniforme';
         row.querySelectorAll('.carga-serie-input, .reps-serie-input').forEach(function (o) { o.value = ''; });

@@ -34,8 +34,9 @@ def mapas_da_ficha(treinos_versao):
             chaves.append(chave)
             if ve.observacao:
                 obs_tv[chave] = ve.observacao
-            if ve.meta_series or ve.meta_reps_min:
-                metas_tv[chave] = meta_para_json(ve.meta_series, ve.meta_reps_min, ve.meta_reps_max)
+            if ve.meta_series or ve.meta_reps_min or ve.meta_carga:
+                metas_tv[chave] = meta_para_json(ve.meta_series, ve.meta_reps_min, ve.meta_reps_max,
+                                                 ve.meta_carga)
         exercicios[tv.id] = chaves
         observacoes[tv.id] = obs_tv
         metas[tv.id] = metas_tv

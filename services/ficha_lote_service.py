@@ -304,6 +304,7 @@ class FichaLoteService:
                     treino_versao_id=novo_tv.id, exercicio_usuario_id=eu_id,
                     exercicio_base_id=ve.exercicio_base_id, ordem=ve.ordem, observacao=ve.observacao,
                     meta_series=ve.meta_series, meta_reps_min=ve.meta_reps_min, meta_reps_max=ve.meta_reps_max,
+                    meta_carga=ve.meta_carga,
                 ))
         db.session.commit()
         return nova
@@ -485,7 +486,7 @@ class FichaLoteService:
                         else ve.exercicio_base.nome if ve.exercicio_base else None)
                 if nome:
                     itens.append({'nome': nome, 'meta': formatar_meta(ve.meta_series, ve.meta_reps_min,
-                                                                      ve.meta_reps_max)})
+                                                                      ve.meta_reps_max, ve.meta_carga)})
             treinos.append({'codigo': tv.codigo, 'nome': tv.nome_treino, 'exercicios': itens})
         return treinos
 

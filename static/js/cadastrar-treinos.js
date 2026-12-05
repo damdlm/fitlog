@@ -350,16 +350,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 obsInput.value = deveEstarMarcado ? (observacoes[cb.value] || '') : '';
             }
 
-            // T4: meta salva (séries × repetições) deste exercício.
+            // T4: meta salva (carga, repetições e séries) deste exercício.
             const meta = deveEstarMarcado ? (metas[cb.value] || null) : null;
             if (deveEstarMarcado && card && window.FitLogEtvMeta) window.FitLogEtvMeta.garantir(card);
-            [['.etv-meta-series', 's'], ['.etv-meta-reps-min', 'min'], ['.etv-meta-reps-max', 'max']].forEach(function (cfg) {
+            [['.etv-meta-carga', 'c'], ['.etv-meta-reps', 'max'], ['.etv-meta-series', 's']].forEach(function (cfg) {
                 const inp = card?.querySelector(cfg[0]);
                 if (!inp) return;
                 inp.disabled = !deveEstarMarcado;
                 let v = meta ? meta[cfg[1]] : null;
-                // número fixo ("4 × 10") vem com min = max: mostra só o mínimo
-                if (cfg[1] === 'max' && meta && meta.max === meta.min) v = null;
+                // repetições é um número só: meta antiga com faixa ("10 a 12")
+                // mostra o topo, que é o alvo
+                if (cfg[1] === 'max' && meta && (v === null || v === undefined)) v = meta.min;
                 inp.value = (v === null || v === undefined) ? '' : String(v);
             });
 

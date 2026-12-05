@@ -212,19 +212,19 @@ class VersaoService(BaseService):
             base_ids = []
             ordem_map = {}
             observacao_map = {}
-            meta_map = {}  # T4: (series, reps_min, reps_max) da ficha
+            meta_map = {}  # T4: (series, reps_min, reps_max, carga) da ficha
             
             for idx, ve in enumerate(ve_list):
                 if ve.exercicio_usuario_id is not None:
                     usuario_ids.append(ve.exercicio_usuario_id)
                     ordem_map[('usuario', ve.exercicio_usuario_id)] = idx
                     observacao_map[('usuario', ve.exercicio_usuario_id)] = ve.observacao
-                    meta_map[('usuario', ve.exercicio_usuario_id)] = (ve.meta_series, ve.meta_reps_min, ve.meta_reps_max)
+                    meta_map[('usuario', ve.exercicio_usuario_id)] = (ve.meta_series, ve.meta_reps_min, ve.meta_reps_max, ve.meta_carga)
                 elif ve.exercicio_base_id is not None:
                     base_ids.append(ve.exercicio_base_id)
                     ordem_map[('base', ve.exercicio_base_id)] = idx
                     observacao_map[('base', ve.exercicio_base_id)] = ve.observacao
-                    meta_map[('base', ve.exercicio_base_id)] = (ve.meta_series, ve.meta_reps_min, ve.meta_reps_max)
+                    meta_map[('base', ve.exercicio_base_id)] = (ve.meta_series, ve.meta_reps_min, ve.meta_reps_max, ve.meta_carga)
             
             exercicios = []
 
@@ -260,7 +260,7 @@ class VersaoService(BaseService):
                         ex.musculo_nome = ex.musculo_ref.nome_exibicao if ex.musculo_ref else 'N/A'
                         ex.musculo = ex.musculo_nome
                         ex.observacao_treino = observacao_map.get(('usuario', ex.id))
-                        ex.meta_treino = meta_map.get(('usuario', ex.id), (None, None, None))
+                        ex.meta_treino = meta_map.get(('usuario', ex.id), (None, None, None, None))
                         # Normalizado com ex_base abaixo para o tooltip da tela de
                         # registrar treino: descricao_completa junta o texto livre
                         # cadastrado; exercícios de usuário não têm músculos
@@ -294,7 +294,7 @@ class VersaoService(BaseService):
                         # musculo_nome já é property (= musculo_principal)
                         ex.musculo = ex.musculo_principal or 'N/A'
                         ex.observacao_treino = observacao_map.get(('base', ex.id))
-                        ex.meta_treino = meta_map.get(('base', ex.id), (None, None, None))
+                        ex.meta_treino = meta_map.get(('base', ex.id), (None, None, None, None))
                         # instrucao_pt é o texto livre de descrição do exercício
                         # (equivalente ao "descricao" de ExercicioUsuario);
                         # musculos_secundarios já vem como lista no JSON.
@@ -451,7 +451,7 @@ class VersaoService(BaseService):
         usuarios_ids = usuarios_ids or []
         bases_ids = bases_ids or []
         observacoes = observacoes or {}
-        metas = metas or {}  # T4: {chave: (series, reps_min, reps_max)} já validado (parse_meta_form)
+        metas = metas or {}  # T4: {chave: (series, reps_min, reps_max, carga)} já validado (parse_meta_form)
         
       #  if not usuarios_ids and not bases_ids:
       #      raise ValueError("Pelo menos um exercício é obrigatório")
@@ -488,7 +488,8 @@ class VersaoService(BaseService):
             ve.exercicio_base_id = ex_id if tipo == 'b' else None
             ve.ordem = ordem
             ve.observacao = obs
-            ve.meta_series, ve.meta_reps_min, ve.meta_reps_max = metas.get(f"{tipo}_{ex_id}", (None, None, None))
+            ve.meta_series, ve.meta_reps_min, ve.meta_reps_max, ve.meta_carga = (
+                tuple(metas.get(f"{tipo}_{ex_id}", ())) + (None, None, None, None))[:4]
             db.session.add(ve)
         
         db.session.flush()
@@ -1160,6 +1161,7 @@ class VersaoService(BaseService):
                         meta_series=ve.meta_series,
                         meta_reps_min=ve.meta_reps_min,
                         meta_reps_max=ve.meta_reps_max,
+                        meta_carga=ve.meta_carga,
                     ))
 
             db.session.commit()
@@ -1280,6 +1282,7 @@ class VersaoService(BaseService):
                         meta_series=ve.meta_series,
                         meta_reps_min=ve.meta_reps_min,
                         meta_reps_max=ve.meta_reps_max,
+                        meta_carga=ve.meta_carga,
                     ))
 
             db.session.commit()
@@ -1459,6 +1462,7 @@ class VersaoService(BaseService):
                             meta_series=ve.meta_series,  # T4: a meta vem junto
                             meta_reps_min=ve.meta_reps_min,
                             meta_reps_max=ve.meta_reps_max,
+                            meta_carga=ve.meta_carga,
                         ))
 
             logger.info(

@@ -1137,20 +1137,26 @@ class VersaoExercicio(db.Model):
     observacao = db.Column(db.String(60))
 
     # Meta deste exercício neste treino (T4): "4 × 10–12" = meta_series 4,
-    # meta_reps_min 10, meta_reps_max 12; número fixo grava min = max.
+    # meta_reps_min 10, meta_reps_max 12; número fixo grava min = max (o
+    # cadastro atual tem um campo só de repetições e grava sempre min = max;
+    # faixas antigas continuam valendo).
     # Tudo opcional -- aparece na tela de registro (séries iniciais, selo
     # "Meta" e dica de progressão). Validação em parse_meta_form.
     meta_series = db.Column(db.SmallInteger)
     meta_reps_min = db.Column(db.SmallInteger)
     meta_reps_max = db.Column(db.SmallInteger)
+    # Carga da meta (kg), opcional -- o cadastro tem Carga, Repetições e
+    # Séries como o registro. Com "Meta" escolhido no registrar treino, a
+    # carga vem daqui; sem ela, continua a do último treino.
+    meta_carga = db.Column(db.Numeric(5, 1))
 
     @property
     def meta_texto(self):
-        """'4 × 10–12', '4 séries', '10–12 reps' ou '' (sem meta)."""
+        """'4 × 12 · 14 kg', '4 × 10–12', '4 séries', '10–12 reps' ou '' (sem meta)."""
         ex = self.exercicio_base or self.exercicio_usuario
         if ex is not None and getattr(ex, 'modo_registro', None) == 'tempo':
             return ''  # cardio: tempo e distância, sem séries × repetições
-        return formatar_meta(self.meta_series, self.meta_reps_min, self.meta_reps_max)
+        return formatar_meta(self.meta_series, self.meta_reps_min, self.meta_reps_max, self.meta_carga)
 
     # Relacionamentos
     treino_versao = db.relationship('TreinoVersao', back_populates='exercicios')

@@ -268,12 +268,13 @@
     font-size: .68rem;
 }
 
-/* T4: meta "séries × repetições" do exercício neste treino (aparece junto
-   com a observação, no "Meta e obs." do card). */
+/* T4: meta do exercício neste treino (aparece junto com a observação, no
+   "Meta e obs." do card): Carga, Repetições e Séries, com os rótulos em
+   cima, na mesma ordem do registro do treino. */
 .etv-meta-row {
     margin-top: 6px;
-    align-items: center;
-    gap: 5px;
+    align-items: flex-end;
+    gap: 8px;
     font-size: .78rem;
     color: var(--fl-c-txt2, #495057);
 }
@@ -283,20 +284,65 @@
     text-transform: uppercase;
     letter-spacing: .04em;
     color: var(--fl-c-txt2, #5c636a);
-    margin-right: 2px;
+    padding-bottom: 7px;
 }
-.etv-meta-x { color: var(--fl-c-txt2, #5c636a); }
+.etv-meta-campos {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 280px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.35fr;
+    gap: 6px;
+}
+.etv-meta-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+}
+.etv-meta-lbl {
+    font-size: .6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--fl-c-txt2, #6c757d);
+    text-align: center;
+    white-space: nowrap;
+}
 .etv-meta-input {
-    width: 3.6rem;
+    width: 100%;
     min-width: 0;
     font-size: .78rem;
-    padding: 4px 6px;
+    padding: 5px 6px;
     border: 1px solid var(--fl-c-borda, #e9ecef);
     border-radius: 8px;
-    color: var(--fl-c-txt2, #495057);
+    color: var(--fl-c-txt, #212529);
     background: var(--fl-c-sup, #fff);
     text-align: center;
     -moz-appearance: textfield;
+}
+select.etv-meta-input {
+    -moz-appearance: auto;
+    text-align: left;
+    padding-right: 2px;
+    cursor: pointer;
+}
+.etv-meta-input:focus {
+    outline: none;
+    border-color: var(--primary-orange);
+    box-shadow: 0 0 0 2px rgba(242, 140, 51, .15); /* tema: fixo */
+}
+/* Celular: os campos ficam com 16px (base.css, evita o zoom do iOS ao
+   tocar), então "Meta" vai para a linha de cima e os três campos usam a
+   largura toda do card. */
+@media (max-width: 768px) {
+    .etv-meta-row { flex-wrap: wrap; row-gap: 2px; }
+    .etv-meta-rot { flex: 0 0 100%; padding-bottom: 0; }
+    .etv-meta-campos { max-width: none; grid-template-columns: .9fr 1fr 1.7fr; gap: 4px; }
+    .etv-meta-lbl { font-size: .56rem; letter-spacing: .02em; }
+    .etv-meta-input { padding: 4px 4px; }
+    select.etv-meta-input { padding-left: 4px; padding-right: 0; }
 }
 .etv-meta-input::-webkit-outer-spin-button,
 .etv-meta-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

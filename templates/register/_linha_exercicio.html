@@ -10,9 +10,10 @@
             {% set ultimas = historico_series.get(chave_ex, []) %}
             {% set ultima_carga = ultimas[0].carga if (ultimas and ultimas[0].carga is not none) else '' %}
             {% set ultimas_reps = ultimas[0].repeticoes if (ultimas and ultimas[0].repeticoes is not none) else '' %}
-            {#- T4: meta da ficha (séries, reps mín., reps máx.); avulso não tem -#}
-            {% set meta_s, meta_rmin, meta_rmax = ex.meta_treino if ex.meta_treino is defined and ex.meta_treino else (none, none, none) %}
-            {% set meta_txt = formatar_meta(meta_s, meta_rmin, meta_rmax) %}
+            {#- T4: meta da ficha (séries, reps mín., reps máx., carga); avulso não tem -#}
+            {% set _meta4 = ((ex.meta_treino|list) if (ex.meta_treino is defined and ex.meta_treino) else []) + [none, none, none, none] %}
+            {% set meta_s, meta_rmin, meta_rmax, meta_carga = _meta4[0], _meta4[1], _meta4[2], _meta4[3] %}
+            {% set meta_txt = formatar_meta(meta_s, meta_rmin, meta_rmax, meta_carga) %}
             {% set ultimas_series = ultimas|length if ultimas else (meta_s or 3) %}
             {#- Cada série do último treino, na ordem (ex.: [[60, 12], [60, 11], [60, 9]]):
                 a coluna "Anterior" da tabela de séries mostra a série correspondente.
@@ -57,7 +58,7 @@
                  data-recorde-carga="{{ rec_ex.carga if rec_ex and rec_ex.carga is not none else '' }}"
                  data-recorde-reps="{{ rec_ex.reps if rec_ex and rec_ex.reps is not none else '' }}"
                  data-meta-texto="{{ meta_txt if not eh_cardio_ex else '' }}"
-                 data-meta='{{ ([meta_s, meta_rmin, meta_rmax] if (not eh_cardio_ex and (meta_s or meta_rmin or meta_rmax)) else [])|tojson }}'>
+                 data-meta='{{ ([meta_s, meta_rmin, meta_rmax, (meta_carga|float if meta_carga is not none else none)] if (not eh_cardio_ex and (meta_s or meta_rmin or meta_rmax or meta_carga)) else [])|tojson }}'>
                 {% if ex.avulso %}
                 <button type="button" class="btn-remover-avulso" data-exercicio-id="{{ chave_ex }}"
                         aria-label="Remover {{ ex.nome }} desta sessão">
