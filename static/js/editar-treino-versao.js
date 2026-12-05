@@ -495,6 +495,22 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     window.FitLogEtvMeta = { garantir: etvGarantirMeta };
 
+    // Abrir/fechar "Meta e obs." do card. Tratado na fase de captura da
+    // janela e parado ali: o Bootstrap escuta todo clique na fase de
+    // captura do document e, a cada clique, roda ~11 querySelectorAll no
+    // DOM inteiro (dropdown, modal, collapse...). Com o catálogo inteiro
+    // no modal (~1.800 cards) isso deixava o abrir/fechar lento e
+    // travando no celular. Parando o evento na janela, ele nem chega lá.
+    window.addEventListener('click', function (e) {
+        const bt = e.target && e.target.closest ? e.target.closest('.etv-obs-toggle') : null;
+        if (!bt) return;
+        const card = bt.closest('.etv-card');
+        if (!card) return;
+        e.preventDefault();
+        e.stopPropagation();
+        card.classList.toggle('etv-obs-open');
+    }, true);
+
     function atualizarContador() {
         const total = checkboxes().filter(cb => cb.checked).length;
         contadoresSelecionados.forEach(el => { el.textContent = String(total); });
@@ -770,8 +786,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     '<div class="etv-card-nome">' + nome + '</div>' +
                     '<div class="etv-card-row2">' +
                         '<span class="badge etv-card-musculo">' + musculo + '</span>' +
-                        '<button type="button" class="etv-obs-toggle" title="Meta de séries × repetições e observação" ' +
-                            'onclick="event.preventDefault(); event.stopPropagation(); this.closest(\'.etv-card\').classList.toggle(\'etv-obs-open\');">' +
+                        '<button type="button" class="etv-obs-toggle" title="Meta (carga, repetições e séries) e observação">' +
                             'Meta e obs. <i class="bi bi-chevron-down"></i>' +
                         '</button>' +
                     '</div>' +

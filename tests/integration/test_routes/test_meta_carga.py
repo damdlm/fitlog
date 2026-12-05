@@ -1,4 +1,3 @@
-
 """Meta do exercício da ficha com Carga, Repetições e Séries (como no
 registro do treino): coluna versao_exercicios.meta_carga, campo único de
 repetições no cadastro, texto da meta com a carga e "Meta" no registrar
@@ -198,3 +197,21 @@ class TestEditor:
         css = _ler('static/css/editar-treino-versao.css')
         assert '.etv-meta-campos {' in css and '.etv-meta-lbl {' in css
         assert '.etv-meta-x' not in css
+
+
+class TestAbrirFecharMeta:
+    def test_meta_vem_fechada_ao_abrir_o_editar_treino(self):
+        js = _ler('static/js/cadastrar-treinos.js')
+        assert "if (card) card.classList.remove('etv-obs-open');" in js
+        assert "card.classList.toggle('etv-obs-open', deveEstarMarcado" not in js
+
+    def test_toque_tratado_na_captura_da_janela(self):
+        # o Bootstrap escuta todo clique na captura do document e varre o DOM
+        # inteiro; o toggle para o evento antes, na captura da janela
+        js = _ler('static/js/editar-treino-versao.js')
+        bloco = js.split("window.addEventListener('click', function (e) {")[1].split('}, true);')[0]
+        assert "closest('.etv-obs-toggle')" in bloco
+        assert 'e.stopPropagation();' in bloco and "card.classList.toggle('etv-obs-open');" in bloco
+        # sem o onclick embutido (o evento nem chega ao botão)
+        assert "onclick=\"event.preventDefault(); event.stopPropagation(); this.closest(\\'.etv-card\\')" not in js
+        assert 'onclick=' not in _ler('templates/aluno/_etv_cards.html').split('etv-obs-toggle')[1].split('</button>')[0]

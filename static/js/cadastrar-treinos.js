@@ -364,10 +364,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 inp.value = (v === null || v === undefined) ? '' : String(v);
             });
 
-            // Campo de observação vem fechado por padrão (mais compacto) --
-            // só abre sozinho se este exercício já tinha uma observação ou
-            // meta salva, pra ela não ficar escondida sem indicação nenhuma.
-            if (card) card.classList.toggle('etv-obs-open', deveEstarMarcado && (!!(observacoes[cb.value] || '').trim() || !!meta));
+            // "Meta e obs." sempre vem fechado ao abrir o editar treino,
+            // mesmo com meta ou observação salva (abre no toque).
+            if (card) card.classList.remove('etv-obs-open');
         });
 
         // Recalcula o contador (1 vez só) e traz os exercícios já
