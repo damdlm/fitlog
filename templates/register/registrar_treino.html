@@ -3505,7 +3505,8 @@ function tocarBipe() {
     // Preferência de ligado/desligado fica salva no aparelho (localStorage),
     // então continua do jeito que a pessoa deixou da última vez.
     var ALARME_STORAGE_KEY = 'fitlog_alarme_intervalo_ativo';
-    var alarmeAtivo = localStorage.getItem(ALARME_STORAGE_KEY) !== '0';
+    var alarmeAtivo = true;
+    try { alarmeAtivo = localStorage.getItem(ALARME_STORAGE_KEY) !== '0'; } catch (e) { /* sem armazenamento: ligado */ }
     var audioAlarme = null;
 
     function getAudioAlarme() {
@@ -3565,7 +3566,7 @@ function tocarBipe() {
         atualizarBotaoAlarme();
         elBtnAlarme.addEventListener('click', function () {
             alarmeAtivo = !alarmeAtivo;
-            localStorage.setItem(ALARME_STORAGE_KEY, alarmeAtivo ? '1' : '0');
+            try { localStorage.setItem(ALARME_STORAGE_KEY, alarmeAtivo ? '1' : '0'); } catch (e) { /* armazenamento cheio ou bloqueado */ }
             atualizarBotaoAlarme();
             if (alarmeAtivo) destravarAudioAlarme();
         });

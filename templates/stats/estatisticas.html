@@ -375,7 +375,7 @@
         const url = treinoId === 'todos' ? '/api/progresso' : `/api/progresso?treino=${treinoId}`;
 
         fetch(url)
-            .then(r => r.json())
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(data => {
                 if (evolucaoChart) evolucaoChart.destroy();
 
@@ -402,7 +402,9 @@
                         }
                     }
                 });
-            });
+            })
+            // Sem internet (ou erro do servidor): fica o gráfico que já estava.
+            .catch(() => {});
     }
 
     document.getElementById('filtrosEvolucao').addEventListener('click', function(evento) {

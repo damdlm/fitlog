@@ -565,13 +565,16 @@ window.CARDIO_SEMANA = {
     function carregarMusculoStats(params) {
         const meu = reqPeriodo;
         fetch(comAluno('/api/musculo-stats' + (params ? `?${params}` : '')))
-            .then(r => r.json())
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(data => {
                 if (meu !== reqPeriodo) return;
                 muscleData = data.musculos || {};
                 renderizarMuscleChart(data.musculos || {});
                 renderizarRankingMusculo(data.musculos || {}, data.volume_maximo || 0);
-            });
+            })
+            // Sem internet (ou erro do servidor): fica o que já estava na
+            // tela -- sem isso a falha virava "Promise rejeitada".
+            .catch(() => {});
     }
 
     const filtroPeriodo = document.getElementById('filtroPeriodoGlobal');
@@ -802,7 +805,7 @@ window.CARDIO_SEMANA = {
         // resposta antiga sobrescrever a mais nova.
         const meu = ++reqEvolucao;
         fetch(comAluno(`/api/progresso?${params.toString()}`))
-            .then(r => r.json())
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(data => {
                 if (meu !== reqEvolucao) return;
                 if (evolucaoChart) { evolucaoChart.destroy(); evolucaoChart = null; }
@@ -857,6 +860,14 @@ window.CARDIO_SEMANA = {
                                                                   estiloEvolucaoTela(isMobile)));
                 // o mesmo gráfico vai para a imagem de compartilhar
                 ultimaEvolucao.grafico = { labels: data.semanas, barras: datasetsBarras, volumes: data.volumes, escalaRaiz: escalaRaiz };
+            })
+            // Sem internet (ou erro do servidor): mostra o "sem dados" no
+            // lugar do gráfico, como na tela do professor.
+            .catch(() => {
+                if (meu !== reqEvolucao) return;
+                if (evolucaoChart) { evolucaoChart.destroy(); evolucaoChart = null; }
+                document.getElementById('evolucaoChart').style.display = 'none';
+                document.getElementById('evolucaoVazio').style.display = 'flex';
             });
     }
 
