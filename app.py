@@ -804,6 +804,66 @@ def create_app(config_class=None):
         else:
             print(f"{total_crashes} crash log(s) antigo(s) removido(s).")
 
+    @app.cli.command("crash-logs-resumo")
+    @click.option("--horas", default=24, show_default=True, type=click.IntRange(1, 24 * 30),
+                  help="Janela analisada, em horas até agora.")
+    @click.option("--base-dias", default=7, show_default=True, type=click.IntRange(0, 30),
+                  help="Dias antes da janela usados pra decidir se um problema é NOVO.")
+    @click.option("--origem", type=click.Choice(["frontend", "backend"]), default=None,
+                  help="Só uma origem (padrão: as duas).")
+    @click.option("--limite", default=20, show_default=True, type=click.IntRange(1, 500),
+                  help="Máximo de problemas listados.")
+    @click.option("--json", "como_json", is_flag=True, help="Saída em JSON.")
+    def crash_logs_resumo(horas, base_dias, origem, limite, como_json):
+        """Resumo dos travamentos (/admin/crash-logs) agrupados por problema:
+        ocorrências, usuários afetados, tela, aparelhos e se é NOVO (não
+        apareceu nos dias anteriores). Só leitura. Uso: depois de um deploy
+        ou pra revisar o dia -- `flask crash-logs-resumo --horas 48`."""
+        import json as _json
+        from services.crash_log_service import CrashLogService, FUSO_BR
+        try:
+            r = CrashLogService.resumo(horas=horas, base_dias=base_dias, origem=origem)
+        except Exception:
+            app.logger.exception("Erro ao gerar resumo de crash logs")
+            print("Falha ao gerar o resumo de crash logs (ver logs).")
+            raise SystemExit(1)
+
+        def _br(dt):
+            return dt.astimezone(FUSO_BR).strftime('%d/%m %H:%M')
+
+        grupos = r['grupos'][:limite]
+        if como_json:
+            print(_json.dumps({
+                'desde': r['desde'].isoformat(), 'ate': r['ate'].isoformat(),
+                'total': r['total'], 'problemas': len(r['grupos']),
+                'novos': sum(1 for g in r['grupos'] if g['novo']),
+                'grupos': [dict(g, primeira=g['primeira'].isoformat(),
+                                ultima=g['ultima'].isoformat(),
+                                aparelhos=[f'{a} {n}' for a, n in g['aparelhos']])
+                           for g in grupos],
+            }, ensure_ascii=False, indent=2))
+            return
+
+        novos = sum(1 for g in r['grupos'] if g['novo'])
+        print(f"Crash logs de {_br(r['desde'])} até {_br(r['ate'])} (Brasília)")
+        if not r['grupos']:
+            print("Nenhum travamento no período.")
+            return
+        print(f"{len(r['grupos'])} problema(s), {r['total']} ocorrência(s), "
+              f"{novos} novo(s) (sem registro nos {r['base_dias']} dia(s) anteriores)")
+        for g in grupos:
+            marca = "[NOVO] " if g['novo'] else ""
+            print()
+            print(f"{marca}{g['origem']} {g['tipo']} -- {g['ocorrencias']}x, "
+                  f"{g['usuarios']} usuário(s), {g['anonimos']} sem login")
+            print(f"  {g['mensagem']}")
+            print(f"  tela: {g['tela']}")
+            if g['aparelhos']:
+                print("  aparelhos: " + ", ".join(f"{a} {n}" for a, n in g['aparelhos']))
+            print(f"  primeira {_br(g['primeira'])} · última {_br(g['ultima'])}")
+        if len(r['grupos']) > limite:
+            print(f"\n... e mais {len(r['grupos']) - limite} problema(s) (use --limite).")
+
     # =============================================================
     # COMANDOS CLI (versões de treino)
     # =============================================================

@@ -17,7 +17,11 @@ impedir a recuperação em si (nem o reload do frontend, nem a resposta
 500 do backend), por isso todo método aqui engole exceção própria."""
 
 import logging
+import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from models import db, CrashLog
 
@@ -29,6 +33,71 @@ logger = logging.getLogger(__name__)
 RETENCAO_DIAS = 30
 
 TIPOS_FRONTEND_VALIDOS = {'js_error', 'promise_rejeitada', 'ui_travada', 'crash_anterior'}
+
+FUSO_BR = ZoneInfo('America/Sao_Paulo')
+
+# Resumo (comando `flask crash-logs-resumo`): o mesmo erro chega com
+# números diferentes (linha:coluna, ids, tempos) -- normaliza pra agrupar.
+_RE_HEX_LONGO = re.compile(r'\b[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b', re.I)
+_RE_NUMERO = re.compile(r'\d+')
+_RE_ESPACOS = re.compile(r'\s+')
+
+
+def _normalizar_mensagem(mensagem):
+    m = _RE_HEX_LONGO.sub('#', mensagem or '')
+    m = _RE_NUMERO.sub('#', m)
+    return _RE_ESPACOS.sub(' ', m).strip()[:200] or '(sem mensagem)'
+
+
+def _normalizar_tela(url):
+    """Só o caminho, sem domínio/query, com ids trocados por :id --
+    /aluno/treino/123?x=1 e /aluno/treino/456 viram a mesma tela."""
+    if not url:
+        return '-'
+    try:
+        caminho = urlsplit(url).path or '/'
+    except ValueError:
+        return '-'
+    partes = [':id' if _RE_NUMERO.fullmatch(p) or _RE_HEX_LONGO.fullmatch(p) else p
+              for p in caminho.split('/')]
+    return '/'.join(partes)[:120]
+
+
+def _aparelho(user_agent):
+    """Resumo grosseiro do user agent: sistema/navegador."""
+    ua = user_agent or ''
+    if not ua:
+        return None
+    if 'iPhone' in ua or 'iPad' in ua:
+        sistema = 'iOS'
+    elif 'Android' in ua:
+        sistema = 'Android'
+    elif 'Windows' in ua:
+        sistema = 'Windows'
+    elif 'Mac OS' in ua:
+        sistema = 'Mac'
+    elif 'Linux' in ua:
+        sistema = 'Linux'
+    else:
+        sistema = 'Outro'
+    if 'SamsungBrowser' in ua:
+        nav = 'Samsung'
+    elif 'Edg/' in ua:
+        nav = 'Edge'
+    elif 'Firefox/' in ua or 'FxiOS' in ua:
+        nav = 'Firefox'
+    elif 'CriOS' in ua or 'Chrome/' in ua:
+        nav = 'Chrome'
+    elif 'Safari/' in ua:
+        nav = 'Safari'
+    else:
+        nav = 'outro'
+    return f'{sistema}/{nav}'
+
+
+def _utc(dt):
+    # SQLite (testes) devolve datetime sem fuso; o gravado é sempre UTC.
+    return dt.replace(tzinfo=timezone.utc) if dt is not None and dt.tzinfo is None else dt
 
 
 class CrashLogService:
@@ -115,3 +184,64 @@ class CrashLogService:
             db.session.rollback()
             logger.exception("CrashLog: falha ao limpar travamentos antigos")
             return None
+
+    @staticmethod
+    def resumo(horas=24, base_dias=7, origem=None, agora=None):
+        """Agrupa os travamentos das últimas `horas` por problema (origem,
+        tipo, mensagem e tela normalizadas) -- uma linha por problema em vez
+        de uma por ocorrência. `novo=True` marca o problema que não apareceu
+        nos `base_dias` dias anteriores à janela (provável efeito de um
+        deploy recente). Ordem: novos primeiro, depois mais ocorrências.
+
+        Só leitura. Devolve dict com 'desde', 'ate', 'total' e 'grupos';
+        levanta exceção se o banco falhar (o comando CLI sai com código 1)."""
+        agora = agora or datetime.now(timezone.utc)
+        desde = agora - timedelta(hours=horas)
+        inicio_base = desde - timedelta(days=base_dias)
+
+        query = (db.session.query(CrashLog.origem, CrashLog.tipo, CrashLog.mensagem,
+                                  CrashLog.url, CrashLog.user_agent,
+                                  CrashLog.usuario_id, CrashLog.criado_em)
+                 .filter(CrashLog.criado_em >= inicio_base,
+                         CrashLog.criado_em <= agora))
+        if origem in ('frontend', 'backend'):
+            query = query.filter(CrashLog.origem == origem)
+
+        grupos, vistos_antes = {}, set()
+        for org, tipo, msg, url, ua, uid, criado in query.all():
+            chave = (org, tipo, _normalizar_mensagem(msg), _normalizar_tela(url))
+            criado = _utc(criado)
+            if criado < desde:
+                vistos_antes.add(chave)
+                continue
+            g = grupos.get(chave)
+            if g is None:
+                g = grupos[chave] = {
+                    'origem': org, 'tipo': tipo, 'mensagem': chave[2],
+                    'tela': chave[3], 'ocorrencias': 0, 'usuarios': set(),
+                    'anonimos': 0, 'aparelhos': Counter(),
+                    'primeira': criado, 'ultima': criado,
+                }
+            g['ocorrencias'] += 1
+            if uid is None:
+                g['anonimos'] += 1
+            else:
+                g['usuarios'].add(uid)
+            ap = _aparelho(ua)
+            if ap:
+                g['aparelhos'][ap] += 1
+            g['primeira'] = min(g['primeira'], criado)
+            g['ultima'] = max(g['ultima'], criado)
+
+        lista = []
+        for chave, g in grupos.items():
+            g['novo'] = chave not in vistos_antes
+            g['usuarios'] = len(g['usuarios'])
+            g['aparelhos'] = g['aparelhos'].most_common(3)
+            lista.append(g)
+        lista.sort(key=lambda g: (not g['novo'], -g['ocorrencias'], -g['usuarios']))
+        return {
+            'desde': desde, 'ate': agora, 'base_dias': base_dias,
+            'total': sum(g['ocorrencias'] for g in lista),
+            'grupos': lista,
+        }
