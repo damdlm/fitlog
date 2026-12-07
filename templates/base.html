@@ -1055,13 +1055,8 @@
             if (!alertas.length) return;
 
             function fecharAlerta(el) {
-                // Bootstrap não protege contra close() duplo: timer + clique
-                // durante o fade geravam "null is not an object
-                // (evaluating 'this._element')" no _destroyElement.
                 if (!document.body.contains(el) || el.dataset.fechando) return;
-                el.dataset.fechando = '1';
-                const instancia = bootstrap.Alert.getOrCreateInstance(el);
-                instancia.close();
+                bootstrap.Alert.getOrCreateInstance(el).close();
             }
 
             alertas.forEach(function (el) {
@@ -1070,8 +1065,19 @@
                     fecharAlerta(el);
                 }, duracaoMs);
 
-                // Se o usuário fechar manualmente antes, cancela o timer
-                el.addEventListener('closed.bs.alert', function () {
+                // Bootstrap não protege contra close() duplo: o "x" do
+                // alerta (que o Bootstrap fecha sozinho, sem passar por
+                // fecharAlerta) + o timer ou um toque fora durante o fade
+                // geravam "null is not an object (evaluating
+                // 'this._element')" no _destroyElement. O primeiro fechar,
+                // venha de onde vier, marca o alerta e cancela o timer;
+                // qualquer outro é barrado aqui.
+                el.addEventListener('close.bs.alert', function (ev) {
+                    if (el.dataset.fechando) {
+                        ev.preventDefault();
+                        return;
+                    }
+                    el.dataset.fechando = '1';
                     clearTimeout(timer);
                 });
             });

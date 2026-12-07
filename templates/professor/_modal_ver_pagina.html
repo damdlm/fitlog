@@ -384,7 +384,11 @@
         try {
             var janela = frame.contentWindow;
             if (!janela || typeof janela.ppGerarImagem !== 'function') {
-                return Promise.reject(new Error('Gerador de imagem indisponível.'));
+                // Sem o gerador (iframe vazio ou ainda carregando): a falha
+                // fica guardada e tratada aqui, como os outros erros --
+                // antes voltava sem .catch e aparecia como "Promise
+                // rejeitada" no relatório de erros do site.
+                throw new Error('Gerador de imagem indisponível.');
             }
             imagemPromise = janela.ppGerarImagem(!!forcar);
         } catch (e) {
@@ -531,6 +535,13 @@
         // A cada carga do iframe (abrir o modal, trocar de professor,
         // atualizar o preview) gera a imagem de novo, já em segundo plano.
         frame.addEventListener('load', function () {
+            // Ao fechar o modal o iframe vai para about:blank (ver abaixo):
+            // essa carga não é a página do professor, não há o que gerar.
+            if (!frame.src || frame.src === 'about:blank') {
+                frameCarregado = false;
+                imagemPromise = null;
+                return;
+            }
             frameCarregado = true;
             imagemPromise = null;
             setTimeout(function () { if (!imagemPromise) iniciarImagem(false); }, 400);
