@@ -44,15 +44,31 @@
     var JANELA_RELOADS_MS = 120000; // 2 minutos
     var MAX_RELOADS_NA_JANELA = 3;
 
+    // Página aberta dentro de um iframe (ex.: "Ver minha página" do
+    // professor, que carrega a página pública com este mesmo base.html).
+    // O sessionStorage é o da aba, compartilhado com a página de fora --
+    // que está viva e com o heartbeat em dia --, então a checagem de
+    // "crash da sessão anterior" acusava um crash que não existiu. Dentro
+    // de iframe o watchdog não lê nem grava o heartbeat/saída limpa
+    // (os outros detectores seguem valendo).
+    var EM_IFRAME = (function () {
+        try { return window.self !== window.top; } catch (e) { return true; }
+    })();
+
     function ss() {
         try { return window.sessionStorage || null; } catch (e) { return null; }
+    }
+
+    // sessionStorage para o heartbeat e a saída limpa: nenhum dentro de iframe
+    function ssHeartbeat() {
+        return EM_IFRAME ? null : ss();
     }
 
     // =============================================
     // Checagem de crash da sessão anterior (roda uma vez, no boot)
     // =============================================
     (function checarCrashAnterior() {
-        var s = ss();
+        var s = ssHeartbeat();
         if (!s) return;
         try {
             var hb = s.getItem(HB_KEY);
@@ -82,7 +98,7 @@
     })();
 
     function marcarSaidaLimpa() {
-        var s = ss();
+        var s = ssHeartbeat();
         if (!s) return;
         try { s.setItem(CLEAN_KEY, '1'); } catch (e) { /* ignora */ }
     }
@@ -314,7 +330,7 @@
         var agoraMs = Date.now();
         if (agoraMs - ultimaEscritaHeartbeat > 1000) {
             ultimaEscritaHeartbeat = agoraMs;
-            var s = ss();
+            var s = ssHeartbeat();
             if (s) {
                 try {
                     s.setItem(HB_KEY, String(agoraMs));

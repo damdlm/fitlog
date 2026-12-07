@@ -1,1176 +1,610 @@
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-    <!-- Detecção síncrona de "app instalado" -- roda antes de qualquer
-         CSS/JS pesado, só pra decidir se o splash inicial (ver início do
-         <body>) deve aparecer. Como o FitLog navega com recarregamento de
-         página completo (não é uma SPA), "está em standalone" seria
-         verdade em toda navegação -- por isso o splash só aparece uma vez
-         por sessão do navegador (sessionStorage), não a cada troca de
-         tela. Se a checagem falhar por qualquer motivo (navegador muito
-         antigo, sessionStorage bloqueado), a classe simplesmente não é
-         adicionada e o splash nunca aparece -- fallback seguro. -->
-    <script>
-        (function () {
-            try {
-                var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-                    || window.navigator.standalone === true;
-                var jaMostrouNestaSessao = window.sessionStorage
-                    && window.sessionStorage.getItem('fitlog_pwa_splash_shown') === '1';
-                if (standalone && !jaMostrouNestaSessao) {
-                    document.documentElement.classList.add('pwa-standalone-launch');
-                }
-            } catch (e) { /* segue sem splash */ }
-        })();
-    </script>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="fitlog-user-id" content="{{ current_user.id if current_user.is_authenticated else '' }}">
+{# Modal "Ver página" -- AUTOSSUFICIENTE (marcação + CSS + JS aqui
+   dentro). Qualquer tela só precisa de um botão com
+   data-bs-toggle="modal" data-bs-target="#ppVerPaginaModal" e de um
+   {% include "professor/_modal_ver_pagina.html" %}.
 
-    <!-- Bloqueio de pinça-zoom "à moda antiga", via JS -- redundante com
-         touch-action: pan-x pan-y (ver static/css/base.css), mas
-         necessário porque touch-action não é confiável em todo contexto
-         no iOS, principalmente no modo standalone/PWA (app instalado na
-         tela de início, sem a barra do Safari) -- é exatamente esse modo
-         que o ícone de status sem barra de navegador no problema
-         relatado sugere. gesturestart/gesturechange são eventos
-         proprietários do WebKit para o gesto de pinça, separados dos
-         eventos de touch comuns, e existem desde muito antes do
-         touch-action existir -- por isso funcionam onde o CSS falha.
-         O listener de touchmove com 2+ dedos é uma segunda camada de
-         segurança para o mesmo caso. { passive: false } é obrigatório
-         para o preventDefault() funcionar. -->
-    <script>
-        (function () {
-            document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
-            document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
-            document.addEventListener('touchmove', function (e) {
-                if (e.touches && e.touches.length > 1) { e.preventDefault(); }
-            }, { passive: false });
-        })();
-    </script>
+   Dois jeitos de indicar QUAL professor mostrar:
+   1) Slug fixo, conhecido em quem inclui o partial: por padrão usa
+      current_user.professor_slug (professor vendo a própria página,
+      em dashboard.html/editar_pagina_publica.html); passe
+      professor_slug pra mostrar a de outro professor conhecido de
+      antemão (aluno vendo o professor vinculado, em
+      aluno/meu_professor.html).
+   2) Slug dinâmico, só conhecido no momento do clique (várias
+      pessoas diferentes na mesma tela: mapa de professores, lista de
+      busca etc.): passe pp_modal_force=true ao incluir o partial
+      (só pra garantir que o modal é renderizado mesmo sem slug
+      nenhum de antemão) e, em cada botão/gatilho,
+      data-professor-slug="<slug>" no lugar de um href.
 
-    <!-- Crash Watchdog -- carregado o mais cedo possível de propósito,
-         pra capturar erro/promise rejeitada mesmo de scripts que
-         carregam depois dele. static_v() evita servir uma versão em
-         cache desse script específico depois de um deploy (ver
-         app.py:static_v -- o mesmo problema já causou uma saga de
-         travamento no modal de exercícios documentada no projeto). -->
-    <script src="{{ static_v('js/crash-watchdog.js') }}"></script>
+   Rodapé opcional "Solicitar vínculo" (só no mapa do aluno): defina
+   pp_modal_solicitar_url = url_for('aluno.enviar_solicitacao',
+   professor_id=0) antes do include e, em cada gatilho, além do
+   data-professor-slug, data-professor-id="<id>". O botão fica FORA do
+   iframe de propósito: um POST de dentro dele redirecionaria a tela
+   inteira pra dentro do iframe.
+   Opcional: pp_modal_ja_tem_professor = true faz o clique mostrar um
+   aviso no próprio rodapé em vez de enviar o pedido.
 
-    <title>{% block title %}FitLog — Seu treino, sempre com você{% endblock %}</title>
-    <meta name="description"
-          content="{% block meta_description %}Registre seus treinos, acompanhe sua evolução e mantenha sua rotina de exercícios organizada em um só lugar com o FitLog.{% endblock %}">
-    {% block canonical %}<link rel="canonical" href="{{ canonical_url() }}">{% endblock %}
-    {% block robots_meta %}{% endblock %}
-    {% if google_site_verification %}
-    <meta name="google-site-verification" content="{{ google_site_verification }}">
-    {% endif %}
-
-    <!-- Open Graph / redes sociais -->
-    <meta property="og:site_name" content="FitLog">
-    <meta property="og:type" content="{% block og_type %}website{% endblock %}">
-    <meta property="og:title" content="{% block og_title %}FitLog — Seu treino, sempre com você{% endblock %}">
-    <meta property="og:description"
-          content="{% block og_description %}Registre seus treinos, acompanhe sua evolução e mantenha sua rotina de exercícios organizada em um só lugar com o FitLog.{% endblock %}">
-    <meta property="og:url" content="{% block og_url %}{{ canonical_url() }}{% endblock %}">
-    <meta property="og:image" content="{% block og_image %}{{ canonical_url('/static/images/og-fitlog.jpg') }}{% endblock %}">
-    <meta property="og:locale" content="pt_BR">
-
-    <!-- Twitter Card (reaproveita os mesmos campos de Open Graph) -->
-    <meta name="twitter:card" content="summary_large_image">
-
-    <!-- PWA: instalar como app no celular -->
-    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-    <meta name="theme-color" content="#F28C33">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="FitLog">
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
-    
-    <!-- Bootstrap CSS (servido localmente — ver static/vendor/README.md
-         sobre por que trocamos o CDN pelo self-host) -->
-    <link href="{{ static_v('vendor/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-    
-    <!-- Bootstrap Icons -->
-    <link rel="stylesheet" href="{{ static_v('vendor/bootstrap-icons/font/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ static_v('css/page-transition.css') }}">
-    <link rel="stylesheet" href="{{ static_v('css/fitbot-chat.css') }}">
-    <!-- Fora do if de usuário logado: o aviso da fila offline também aparece
-         deslogado ("entre na sua conta para enviar"). -->
-    <link rel="stylesheet" href="{{ static_v('css/fila-offline.css') }}">
-    {% if current_user.is_authenticated %}
-    <link rel="stylesheet" href="{{ static_v('css/pwa-install.css') }}">
-    <link rel="stylesheet" href="{{ static_v('css/notificacoes.css') }}">
-    <link rel="stylesheet" href="{{ static_v('css/treino-minimizado.css') }}">
-    {% endif %}
-    
-    <!-- CSS Personalizado (static/css/base.css) -->
-    <link rel="stylesheet" href="{{ static_v('css/base.css') }}">
-    
-    {% block extra_css %}{% endblock %}
-    {#- C2 (lote 6e): tema System / Dark / Light, escolhido no menu do
-        avatar e guardado no aparelho (localStorage "fitlog:tema": "sistema",
-        "escuro" ou "claro"; padrão: claro). Só na área logada: landing,
-        login, preços etc. têm visual próprio (a página pode ligar
-        tema_sempre_claro). Aplicado aqui, antes da primeira pintura, para
-        não piscar o claro; static/js/tema.js cuida do seletor e de
-        "System" mudando junto com o aparelho com a página aberta. -#}
-    {% if current_user.is_authenticated and not tema_sempre_claro %}
-    <link rel="stylesheet" href="{{ static_v('css/tema-escuro.css') }}">
-    <script>
-        (function () {
-            try {
-                var pref = localStorage.getItem('fitlog:tema');
-                if (pref !== 'claro' && pref !== 'escuro' && pref !== 'sistema') {
-                    // Quem tinha escolhido o escuro no interruptor do calendário
-                    // (removido no lote 6e) continua no escuro, agora no app todo.
-                    pref = localStorage.getItem('fitlog_calendar_theme') === 'dark' ? 'escuro' : 'claro';
-                    localStorage.setItem('fitlog:tema', pref);
-                }
-                var escuro = pref === 'escuro' || (pref === 'sistema' && !!window.matchMedia
-                    && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                document.documentElement.setAttribute('data-bs-theme', escuro ? 'dark' : 'light');
-            } catch (e) { /* sem storage: fica no claro */ }
-        })();
-    </script>
-    {% endif %}
-    <script>
-        /* Sidebar desktop: restaura "recolhida" antes da primeira pintura
-           pra não piscar expandida -> recolhida a cada navegação. */
-        try { if (localStorage.getItem('fl.sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
-    </script>
-</head>
-<body class="{{ 'has-bottom-nav has-sidebar' if current_user.is_authenticated else '' }}">
-    <!-- Splash leve do PWA instalado. Só aparece se <html> tiver a classe
-         pwa-standalone-launch (setada de forma síncrona no <head>, antes
-         de qualquer CSS/JS pesado) -- ou seja, nunca numa aba comum do
-         navegador. Remove-se sozinho assim que a página carregar de
-         verdade, com um teto de segurança (ver script logo abaixo) pra
-         nunca ficar preso na tela se algo falhar. -->
-    <div id="pwaSplash" aria-hidden="true">
-        <img src="{{ url_for('static', filename='icons/icon-192.png') }}" alt="">
-    </div>
-    <script>
-        (function () {
-            var splash = document.getElementById('pwaSplash');
-            if (!splash) return;
-
-            var removido = false;
-            function remover() {
-                if (removido) return;
-                removido = true;
-                try {
-                    if (window.sessionStorage) window.sessionStorage.setItem('fitlog_pwa_splash_shown', '1');
-                } catch (e) { /* sem sessionStorage -- splash pode reaparecer, sem problema */ }
-                splash.classList.add('pwa-splash-hide');
-                window.setTimeout(function () {
-                    if (splash.parentNode) splash.parentNode.removeChild(splash);
-                }, 300);
-            }
-
-            window.addEventListener('load', remover);
-            // Teto de segurança: nunca deixa o splash preso na tela por
-            // mais de 2.5s, mesmo se o evento load demorar ou falhar.
-            // Troca consciente: em conexão muito lenta, é possível que a
-            // página ainda não esteja 100% pronta quando esse teto age --
-            // preferimos isso a arriscar o splash ficar preso pra sempre.
-            window.setTimeout(remover, 2500);
-        })();
-    </script>
-    <!-- Loading Spinner Global -->
-    <div id="global-loader">
-        <div class="loader-spinner"></div>
-        <div class="loader-text">Carregando...</div>
-    </div>
-    
-    <!-- Navbar -->
-{% macro ph(fg, bg=None) %}<svg class="ph-icon" viewBox="0 0 256 256" aria-hidden="true">{% if bg %}<path d="{{ bg }}" opacity="0.2"/>{% endif %}<path d="{{ fg }}"/></svg>{% endmacro %}
-
-    <nav class="navbar navbar-expand-lg bg-white shadow-sm">
-        <div class="container">
-            <a class="navbar-brand" href="{{ url_for('main.index') }}">
-                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="FitLog" style="height: 50px; width: auto;">
-            </a>
-
-            <span class="navbar-brand-title d-lg-none d-flex align-items-end gap-1">
-                {% block page_icon %}<i class="bi bi-house" style="color: #F28C33;"></i>{% endblock %}{% block page_title %}FitLog{% endblock %}
-            </span>
-
-            {% if current_user.is_authenticated %}
-            <!-- ========================================= -->
-            <!-- MEGA-MENU (desktop, >= lg)                -->
-            <!-- ========================================= -->
-
-            {% set _titulo_tela = self.page_title()|trim %}
-            {% if _titulo_tela and _titulo_tela != 'FitLog' %}
-            <!-- Título da tela (só desktop; no mobile já existe .navbar-brand-title). -->
-            <div class="topbar-title d-none d-lg-flex align-items-center">{{ self.page_icon() }}<span>{{ _titulo_tela }}</span></div>
-            {% endif %}
-
-            <!-- Ação rápida + avatar (desktop e mobile) -->
-            <div class="d-flex align-items-center gap-2 order-lg-2">
-                {% if current_user.pode_gerenciar_treino_proprio() and not current_user.is_admin %}                
-                <a href="{{ url_for('register.registrar_treino') }}" class="btn btn-registrar-treino d-none d-lg-inline-flex align-items-center justify-content-center" title="Registrar treino" aria-label="Registrar treino">
-                    {{ ph('M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z') }}
-                    <span class="btn-registrar-label">Registrar treino</span>
+   Carrega a versão "embed" da página pública (?embed=1, sem a navbar
+   do site) num iframe, sem sair da tela nem abrir aba nova. Sem
+   cabeçalho de título: só um botão X flutuante (círculo "vidro") por cima. #}
+{% set pp_modal_slug = professor_slug if professor_slug is defined and professor_slug else current_user.professor_slug %}
+{% if pp_modal_slug or (pp_modal_force is defined and pp_modal_force) %}
+{% set pp_modal_com_rodape = pp_modal_solicitar_url is defined and pp_modal_solicitar_url %}
+<div class="modal fade{{ ' epp-com-rodape' if pp_modal_com_rodape }}" id="ppVerPaginaModal" tabindex="-1" aria-label="Página pública" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
+        <div class="modal-content epp-preview-content">
+            <button type="button" class="epp-preview-close" data-bs-dismiss="modal" aria-label="Fechar">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+            </button>
+            {# Compartilhar: logo abaixo do X. Compartilha a IMAGEM do pôster
+               (1080x1920, formato Stories). No celular abre direto a folha
+               de compartilhamento do sistema (Instagram, WhatsApp...); no
+               computador abre o menu abaixo (baixar/copiar imagem). #}
+            <button type="button" class="epp-preview-share" id="ppShareModalBtn"
+                    title="Compartilhar" aria-label="Compartilhar página"
+                    aria-haspopup="true" aria-expanded="false">
+                <i class="bi bi-share-fill" aria-hidden="true"></i>
+            </button>
+            <div class="epp-share-menu" id="ppShareMenu" role="menu" aria-label="Compartilhar página" hidden>
+                <button type="button" class="epp-share-item" role="menuitem" data-canal="baixar">
+                    <i class="bi bi-download" aria-hidden="true"></i> Baixar imagem
+                </button>
+                <button type="button" class="epp-share-item" role="menuitem" data-canal="copiar-imagem" hidden>
+                    <i class="bi bi-images" aria-hidden="true"></i> Copiar imagem
+                </button>
+                <a class="epp-share-item" role="menuitem" data-canal="whatsapp" target="_blank" rel="noopener" href="#">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i> Enviar link no WhatsApp
                 </a>
-                {% endif %}
-                <!-- X6: tutorial da tela atual (aparece só onde a tela tem um
-                     botão [data-tour-pagina]; ver script no fim do base). -->
-                <button type="button" id="flAjudaTela" class="fl-ajuda-tela d-none d-lg-inline-flex" hidden title="Como usar esta tela" aria-label="Ver o tutorial desta tela">
-                    <i class="bi bi-question-circle" aria-hidden="true"></i>
+                <button type="button" class="epp-share-item" role="menuitem" data-canal="copiar">
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i> Copiar link
                 </button>
-                <button type="button" id="pwaHeaderInstallBtn" class="pwa-header-install-btn" style="display: none;" title="Instalar aplicativo" aria-label="Instalar aplicativo FitLog">
-                    <i class="bi bi-download" aria-hidden="true"></i>
-                </button>
-                <button type="button" class="fitbot-toggle-btn" data-bs-toggle="modal" data-bs-target="#fitbotModal" title="Falar com o FitBot" aria-label="Abrir chat com o FitBot">
-            <!--    <i class="bi bi-robot" aria-hidden="true"></i> -->
-                    <!-- Ícone pequeno (114px, ~16 KB) em vez do fitbot_assist.png de 561px/343 KB
-                         exibido a 38px: carrega rápido mesmo em rede ruim e está no precache do
-                         service worker. Se ainda assim falhar, tenta de novo uma vez. -->
-                    <img src="{{ url_for('static', filename='images/fitbot_icon.png') }}" alt="FitBot" class="fitbot-toggle-icon" width="38" height="38" decoding="async" fetchpriority="high"
-                         onerror="if(!this.dataset.retry){this.dataset.retry='1';var i=this;setTimeout(function(){i.src='{{ url_for('static', filename='images/fitbot_icon.png') }}?r='+Date.now();},700);}">
-                </button>
-
-                <!-- Sino de notificações -->
-                <div class="nav-item dropdown" id="notificacoesDropdownWrapper">
-                    <button class="btn btn-avatar dropdown-toggle notif-bell-btn" type="button" id="notificacoesDropdownToggle" data-bs-toggle="dropdown" aria-expanded="false" title="Notificações">
-                        <i class="bi bi-bell" aria-hidden="true"></i>
-                    </button>
-                    <!-- O badge fica FORA do <button>, e não dentro dele: page-transition.css
-                         aplica "overflow: hidden" em todo <button> (pro efeito de ripple do
-                         clique ficar contido dentro do círculo), o que corta qualquer coisa
-                         posicionada pra fora da borda -- inclusive este badge. O wrapper
-                         #notificacoesDropdownWrapper tem exatamente o mesmo tamanho/posição
-                         do botão (herda position:relative de .dropdown do Bootstrap) mas SEM
-                         esse overflow:hidden, então o badge é ancorado nele em vez do botão. -->
-                    <span class="badge rounded-pill bg-danger notif-bell-badge" id="notifBellBadge" style="display: none;">0</span>
-                    <ul class="dropdown-menu dropdown-menu-end notif-dropdown-menu" aria-labelledby="notificacoesDropdownToggle">
-                        <li class="notif-dropdown-header">
-                            <span>Notificações</span>
-                            <button type="button" class="notif-marcar-todas-link" id="notifMarcarTodasLink">Marcar todas como lidas</button>
-                        </li>
-                        <li>
-                            <div id="notifDropdownList" class="notif-dropdown-list">
-                                <div class="notif-dropdown-empty" id="notifDropdownEmpty">Nenhuma notificação por aqui ainda.</div>
-                            </div>
-                        </li>
-                        <li class="notif-dropdown-footer">
-                            <a href="{{ url_for('notificacao.listar') }}">Ver todas as notificações</a>
-                        </li>
-                    </ul>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="ppVerPaginaFrame"
+                        {% if pp_modal_slug %}data-src="{{ url_for('professor.pagina_publica', slug=pp_modal_slug, embed=1) }}"
+                        data-share-url="{{ canonical_url(url_for('professor.pagina_publica', slug=pp_modal_slug)) }}"{% endif %}
+                        data-src-template="{{ url_for('professor.pagina_publica', slug='__SLUG__', embed=1) }}"
+                        data-share-template="{{ canonical_url(url_for('professor.pagina_publica', slug='__SLUG__')) }}"
+                        title="Prévia da página pública"></iframe>
+            </div>
+            {% if pp_modal_com_rodape %}
+            <div class="modal-footer epp-preview-footer">
+                <div id="ppSolicitarAviso" class="epp-solicitar-aviso" role="alert" hidden>
+                    <i class="bi bi-info-circle-fill"></i>
+                    <span>Você já tem um professor vinculado. Para solicitar outro, remova o vínculo atual primeiro.</span>
                 </div>
-
-                <div class="nav-item dropdown" id="userMenuDropdownWrapper">
-                    <button class="btn btn-avatar dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ current_user.username }}">
-                        <span class="avatar-circle">{{ current_user.username[0]|upper }}</span>
-                    </button>
-                    <!-- Mesmo motivo do badge do sino acima: fica fora do <button> pra não
-                         ser cortado pelo overflow:hidden do ripple em page-transition.css. -->
-                    {# Solicitações pendentes do professor: no celular o número fica em
-                       "Alunos", na barra inferior (Pr1); o menu continua com o item. #}
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><h6 class="dropdown-header">{{ current_user.username }}</h6></li>
-                        <li>
-                            <a class="dropdown-item" href="{{ url_for('auth.profile') }}">
-                                <i class="bi bi-person"></i> Meu Perfil
-                            </a>
-                        </li>
-                        {% if (current_user.is_professor() or current_user.is_aluno()) and not current_user.is_admin and tela_assinatura_ativa %}
-                        <li>
-                            <a class="dropdown-item" href="{{ url_for('billing.minha_assinatura') }}">
-                                <i class="bi bi-credit-card"></i> Minha Assinatura
-                            </a>
-                        </li>
-                        {% endif %}
-                        {% if current_user.is_professor() and not current_user.is_admin %}
-                        <li>
-                            <a class="dropdown-item" href="{{ url_for('professor.editar_pagina_publica') }}">
-                                <i class="bi bi-person-badge"></i> Minha Página
-                            </a>
-                        </li>
-                        {% endif %}
-                        {% if current_user.is_professor() and not current_user.is_admin %}
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('professor.dashboard') }}">
-                                <i class="bi bi-speedometer2"></i> Painel
-                            </a>
-                        </li>
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('professor.listar_alunos') }}">
-                                <i class="bi bi-people"></i> Meus Alunos
-                            </a>
-                        </li>
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('professor.novo_aluno') }}">
-                                <i class="bi bi-person-plus"></i> Novo Aluno
-                            </a>
-                        </li>
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('professor.solicitacoes') }}">
-                                <i class="bi bi-bell"></i> Solicitações
-                                {% if current_user.solicitacoes_pendentes_count > 0 %}
-                                    <span class="badge bg-danger ms-1">{{ current_user.solicitacoes_pendentes_count }}</span>
-                                {% endif %}
-                            </a>
-                        </li>
-                        {% endif %}
-                        {% if current_user.is_aluno() and not current_user.is_admin %}
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('aluno.mapa_professores') }}">
-                                <i class="bi bi-geo-alt"></i> Buscar Professores
-                            </a>
-                        </li>
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('aluno.meu_professor') }}">
-                                <i class="bi bi-person-badge"></i> Meu Professor
-                            </a>
-                        </li>
-                        <li class="d-lg-none">
-                            <a class="dropdown-item" href="{{ url_for('stats.visualizar_tabela') }}">
-                                <i class="bi bi-table"></i> Tabela de Progresso
-                            </a>
-                        </li>
-                        {% endif %}
-                        <li>
-                            <a class="dropdown-item" href="{{ url_for('contato.index') }}">
-                                <i class="bi bi-chat-heart"></i> Contato
-                            </a>
-                        </li>
-                        <li id="pwaMenuInstallItem" style="display: none;">
-                            <a class="dropdown-item" href="#" onclick="return false;">
-                                <i class="bi bi-download"></i> Instalar aplicativo
-                            </a>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        {% if not tema_sempre_claro %}
-                        <li class="dropdown-tema">
-                            <span class="dropdown-tema-rotulo" aria-hidden="true">Tema</span>
-                            {% include "_tema_seletor.html" %}
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        {% endif %}
-                        <li>
-                            <a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}">
-                                <i class="bi bi-box-arrow-right"></i> Sair
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-            {% else %}
-            <!-- Menu para não logados -->
-            {% block header_guest_actions %}
-            <!-- d-none d-lg-flex: escondido no mobile de propósito. O
-                 script static/js/modules/header-title-center.js centraliza
-                 o título do cabeçalho mobile considerando o espaço do
-                 grupo de ícones à direita (.order-lg-2, só existe pro
-                 usuário logado) -- sem usuário logado ele assume que não
-                 tem nada disputando espaço e centraliza na largura
-                 inteira do cabeçalho. Esses botões não tinham essa classe,
-                 então o título podia ficar espremido/colado neles. Nas
-                 poucas telas guest que ainda chegam aqui (reset de senha,
-                 login do financeiro) já existe outro caminho pro login no
-                 próprio conteúdo; ver contato_publico.html tem só a logo
-                 (volta pra landing, que tem os CTAs grandes de sempre). -->
-            <div class="d-none d-lg-flex align-items-center gap-2 ms-auto">
-                <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-box-arrow-in-right"></i> Login
-                </a>
-                <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">
-                    <i class="bi bi-person-plus"></i> Registrar
-                </a> 
-            </div>
-            {% endblock %}
-            {% endif %}
-        </div>
-    </nav>
-
-    {% if current_user.is_authenticated %}
-    <!-- ========================================= -->
-    <!-- SIDEBAR (desktop, >= lg)                  -->
-    <!-- Fica FORA do <nav class="navbar">: a navbar usa backdrop-filter     -->
-    <!-- no desktop, e isso transformaria o position:fixed da sidebar em     -->
-    <!-- relativo à navbar. Mantém as classes .navbar-nav/.mega-trigger e   -->
-    <!-- os atributos title porque o tour (static/js/index-tour.js) os usa. -->
-    <!-- ========================================= -->
-    <aside class="app-sidebar d-none d-lg-flex" id="appSidebar" aria-label="Menu principal">
-        <div class="side-head">
-            <a class="side-brand" href="{{ url_for('main.index') }}" title="FitLog">
-                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="FitLog" class="side-logo-full">
-                <img src="{{ url_for('static', filename='images/logo-icon.png') }}" alt="" class="side-logo-mini" aria-hidden="true">
-            </a>
-        </div>
-            <ul class="navbar-nav mega-nav">
-
-                {% if current_user.is_admin %}
-                <li class="side-sec" role="presentation">Administração</li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'admin.contas' else '' }}" href="{{ url_for('admin.contas') }}" title="Contas e Cobrança" aria-label="Contas e Cobrança">
-                        {{ ph('M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,16V88H32V64Zm0,128H32V104H224v88Zm-16-24a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h32A8,8,0,0,1,208,168Zm-64,0a8,8,0,0,1-8,8H120a8,8,0,0,1,0-16h16A8,8,0,0,1,144,168Z', 'M232,96v96a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V96Z') }}
-                        <span class="mega-label">Contas e Cobrança</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.blueprint == 'financeiro' else '' }}" href="{{ url_for('financeiro.painel') }}" title="Financeiro" aria-label="Financeiro">
-                        {{ ph('M216,64H56a8,8,0,0,1,0-16H192a8,8,0,0,0,0-16H56A24,24,0,0,0,32,56V184a24,24,0,0,0,24,24H216a16,16,0,0,0,16-16V80A16,16,0,0,0,216,64Zm0,128H56a8,8,0,0,1-8-8V78.63A23.84,23.84,0,0,0,56,80H216Zm-48-60a12,12,0,1,1,12,12A12,12,0,0,1,168,132Z', 'M224,80V192a8,8,0,0,1-8,8H56a16,16,0,0,1-16-16V56A16,16,0,0,0,56,72H216A8,8,0,0,1,224,80Z') }}
-                        <span class="mega-label">Financeiro</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'admin.monitoramento' else '' }}" href="{{ url_for('admin.monitoramento') }}" title="Monitoramento" aria-label="Monitoramento">
-                        {{ ph('M240,128a8,8,0,0,1-8,8H204.94l-37.78,75.58A8,8,0,0,1,160,216h-.4a8,8,0,0,1-7.08-5.14L95.35,60.76,63.28,131.31A8,8,0,0,1,56,136H24a8,8,0,0,1,0-16H50.85L88.72,36.69a8,8,0,0,1,14.76.46l57.51,151,31.85-63.71A8,8,0,0,1,200,120h32A8,8,0,0,1,240,128Z', 'M96,40l33.52,88H56Zm104,88H129.52L160,208Z') }}
-                        <span class="mega-label">Monitoramento</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'admin.fitbot' else '' }}" href="{{ url_for('admin.fitbot') }}" title="FitBot: uso e limites" aria-label="FitBot: uso e limites">
-                        <i class="bi bi-robot"></i>
-                        <span class="mega-label">FitBot</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'admin.relatorio_telas' else '' }}" href="{{ url_for('admin.relatorio_telas') }}" title="Telas Mais Acessadas" aria-label="Telas Mais Acessadas">
-                        {{ ph('M224,200h-8V40a8,8,0,0,0-8-8H152a8,8,0,0,0-8,8V80H96a8,8,0,0,0-8,8v40H48a8,8,0,0,0-8,8v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16ZM160,48h40V200H160ZM104,96h40V200H104ZM56,144H88v56H56Z', 'M208,40V208H152V40Z') }}
-                        <span class="mega-label">Telas Mais Acessadas</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'admin.telas_controladas' else '' }}" href="{{ url_for('admin.telas_controladas') }}" title="Telas Controladas" aria-label="Telas Controladas">
-                        {{ ph('M64,105V40a8,8,0,0,0-16,0v65a32,32,0,0,0,0,62v49a8,8,0,0,0,16,0V167a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,56,152Zm80-95V40a8,8,0,0,0-16,0V57a32,32,0,0,0,0,62v97a8,8,0,0,0,16,0V119a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,128,104Zm104,64a32.06,32.06,0,0,0-24-31V40a8,8,0,0,0-16,0v97a32,32,0,0,0,0,62v17a8,8,0,0,0,16,0V199A32.06,32.06,0,0,0,232,168Zm-32,16a16,16,0,1,1,16-16A16,16,0,0,1,200,184Z', 'M80,136a24,24,0,1,1-24-24A24,24,0,0,1,80,136Zm48-72a24,24,0,1,0,24,24A24,24,0,0,0,128,64Zm72,80a24,24,0,1,0,24,24A24,24,0,0,0,200,144Z') }}
-                        <span class="mega-label">Telas Controladas</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.cadastrar_treinos' else '' }}" href="{{ url_for('aluno.cadastrar_treinos') }}" title="Treinos modelo (plano padrão)" aria-label="Treinos modelo (plano padrão)">
-                        <i class="bi bi-clipboard2-plus"></i>
-                        <span class="mega-label">Treinos modelo</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'admin.crash_logs' else '' }}" href="{{ url_for('admin.crash_logs') }}" title="Travamentos" aria-label="Travamentos">
-                        {{ ph('M144,92a12,12,0,1,1,12,12A12,12,0,0,1,144,92ZM100,80a12,12,0,1,0,12,12A12,12,0,0,0,100,80Zm116,64A87.76,87.76,0,0,1,213,167l22.24,9.72A8,8,0,0,1,232,192a7.89,7.89,0,0,1-3.2-.67L207.38,182a88,88,0,0,1-158.76,0L27.2,191.33A7.89,7.89,0,0,1,24,192a8,8,0,0,1-3.2-15.33L43,167A87.76,87.76,0,0,1,40,144v-8H16a8,8,0,0,1,0-16H40v-8a87.76,87.76,0,0,1,3-23L20.8,79.33a8,8,0,1,1,6.4-14.66L48.62,74a88,88,0,0,1,158.76,0l21.42-9.36a8,8,0,0,1,6.4,14.66L213,89.05a87.76,87.76,0,0,1,3,23v8h24a8,8,0,0,1,0,16H216ZM56,120H200v-8a72,72,0,0,0-144,0Zm64,95.54V136H56v8A72.08,72.08,0,0,0,120,215.54ZM200,144v-8H136v79.54A72.08,72.08,0,0,0,200,144Z', 'M208,128v16a80,80,0,0,1-160,0V128Z') }}
-                        <span class="mega-label">Travamentos</span>
-                    </a>
-                </li>
-                {% endif %}
-
-                {% if current_user.is_professor() and not current_user.is_admin %}
-                <li class="side-sec" role="presentation">Alunos</li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'professor.dashboard' else '' }}" href="{{ url_for('professor.dashboard') }}" title="Painel" aria-label="Painel">
-                        {{ ph('M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z', 'M232,152v24a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V153.13C24,95.65,70.15,48.2,127.63,48A104,104,0,0,1,232,152Z') }}
-                        <span class="mega-label">Painel</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'professor.listar_alunos' else '' }}" href="{{ url_for('professor.listar_alunos') }}" title="Meus Alunos" aria-label="Meus Alunos">
-                        {{ ph('M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z', 'M136,108A52,52,0,1,1,84,56,52,52,0,0,1,136,108Z') }}
-                        <span class="mega-label">Meus Alunos</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'professor.novo_aluno' else '' }}" href="{{ url_for('professor.novo_aluno') }}" title="Novo Aluno" aria-label="Novo Aluno">
-                        {{ ph('M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3c14.94-17.78,33.52-30.41,54.17-37.17a68,68,0,1,1,71.9,0C164.6,164.44,183.18,177.07,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z', 'M168,100a60,60,0,1,1-60-60A60,60,0,0,1,168,100Z') }}
-                        <span class="mega-label">Novo Aluno</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'professor.solicitacoes' else '' }}" href="{{ url_for('professor.solicitacoes') }}" title="Solicitações" aria-label="Solicitações">
-                        {{ ph('M224,71.1a8,8,0,0,1-10.78-3.42,94.13,94.13,0,0,0-33.46-36.91,8,8,0,1,1,8.54-13.54,111.46,111.46,0,0,1,39.12,43.09A8,8,0,0,1,224,71.1ZM35.71,72a8,8,0,0,0,7.1-4.32A94.13,94.13,0,0,1,76.27,30.77a8,8,0,1,0-8.54-13.54A111.46,111.46,0,0,0,28.61,60.32,8,8,0,0,0,35.71,72Zm186.1,103.94A16,16,0,0,1,208,200H167.2a40,40,0,0,1-78.4,0H48a16,16,0,0,1-13.79-24.06C43.22,160.39,48,138.28,48,112a80,80,0,0,1,160,0C208,138.27,212.78,160.38,221.81,175.94ZM150.62,200H105.38a24,24,0,0,0,45.24,0ZM208,184c-10.64-18.27-16-42.49-16-72a64,64,0,0,0-128,0c0,29.52-5.38,53.74-16,72Z', 'M208,192H48a8,8,0,0,1-6.88-12C47.71,168.6,56,147.81,56,112a72,72,0,0,1,144,0c0,35.82,8.3,56.6,14.9,68A8,8,0,0,1,208,192Z') }}
-                        <span class="mega-label">Solicitações</span>
-                        {% if current_user.solicitacoes_pendentes_count > 0 %}
-                            <span class="badge rounded-pill bg-danger mega-badge-dot">{{ current_user.solicitacoes_pendentes_count }}</span>
-                        {% endif %}
-                    </a>
-                </li>
-                {% endif %}
-
-                {% if current_user.pode_gerenciar_treino_proprio() and not current_user.is_admin %}
-                <li class="side-sec" role="presentation">Treino</li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.dashboard' else '' }}" href="{{ url_for('aluno.dashboard') }}" title="Início" aria-label="Início">
-                        {{ ph('M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z', 'M232,152v24a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V153.13C24,95.65,70.15,48.2,127.63,48A104,104,0,0,1,232,152Z') }}
-                        <span class="mega-label">Início</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.cadastrar_treinos' else '' }}" href="{{ url_for('aluno.cadastrar_treinos') }}" title="Cadastrar Treinos" aria-label="Cadastrar Treinos">
-                        {{ ph('M168,152a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,152Zm-8-40H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm56-64V216a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V48A16,16,0,0,1,56,32H92.26a47.92,47.92,0,0,1,71.48,0H200A16,16,0,0,1,216,48ZM96,64h64a32,32,0,0,0-64,0ZM200,48H173.25A47.93,47.93,0,0,1,176,64v8a8,8,0,0,1-8,8H88a8,8,0,0,1-8-8V64a47.93,47.93,0,0,1,2.75-16H56V216H200Z', 'M208,48V216a8,8,0,0,1-8,8H56a8,8,0,0,1-8-8V48a8,8,0,0,1,8-8H96a39.83,39.83,0,0,0-8,24v8h80V64a39.83,39.83,0,0,0-8-24h40A8,8,0,0,1,208,48Z') }}
-                        <span class="mega-label">Cadastrar Treinos</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.exercicios' else '' }}" href="{{ url_for('aluno.exercicios') }}" title="Meus Exercícios" aria-label="Meus Exercícios">
-                        {{ ph('M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z', 'M216,64V192H128V64Z') }}
-                        <span class="mega-label">Meus Exercícios</span>
-                    </a>
-                </li>
-                <li class="side-sec" role="presentation">Evolução</li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.blueprint == 'calendar' else '' }}" href="{{ url_for('calendar.calendario') }}" title="Calendário" aria-label="Calendário">
-                        {{ ph('M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z', 'M216,48V88H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z') }}
-                        <span class="mega-label">Calendário</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.estatisticas' else '' }}" href="{{ url_for('aluno.estatisticas') }}" title="Estatísticas" aria-label="Estatísticas">
-                        {{ ph('M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z', 'M224,64V208H32V48H208A16,16,0,0,1,224,64Z') }}
-                        <span class="mega-label">Estatísticas</span>
-                    </a>
-                </li>
-                {% if current_user.is_aluno() %}
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.blueprint == 'stats' else '' }}" href="{{ url_for('stats.visualizar_tabela') }}" title="Tabela de Progresso" aria-label="Tabela de Progresso">
-                        {{ ph('M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM40,112H80v32H40Zm56,0H216v32H96ZM216,64V96H40V64ZM40,160H80v32H40Zm176,32H96V160H216v32Z', 'M88,104v96H32V104Z') }}
-                        <span class="mega-label">Tabela de Progresso</span>
-                    </a>
-                </li>
-                {% endif %}
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.ranking' else '' }}" href="{{ url_for('aluno.ranking') }}" title="Melhores Alunos" aria-label="Melhores Alunos">
-                        {{ ph('M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8Zm144-8.9c0,35.52-29,64.64-64,64.9a64,64,0,0,1-64-64V56H192ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z', 'M200,48v63.1c0,39.7-31.75,72.6-71.45,72.9A72,72,0,0,1,56,112V48Z') }}
-                        <span class="mega-label">Melhores Alunos</span>
-                    </a>
-                </li>
-                {% if current_user.is_aluno() %}
-                <li class="side-sec" role="presentation">Professor</li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.mapa_professores' else '' }}" href="{{ url_for('aluno.mapa_professores') }}" title="Buscar Professores" aria-label="Buscar Professores">
-                        {{ ph('M128,64a40,40,0,1,0,40,40A40,40,0,0,0,128,64Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,128Zm0-112a88.1,88.1,0,0,0-88,88c0,31.4,14.51,64.68,42,96.25a254.19,254.19,0,0,0,41.45,38.3,8,8,0,0,0,9.18,0A254.19,254.19,0,0,0,174,200.25c27.45-31.57,42-64.85,42-96.25A88.1,88.1,0,0,0,128,16Zm0,206c-16.53-13-72-60.75-72-118a72,72,0,0,1,144,0C200,161.23,144.53,209,128,222Z', 'M128,24a80,80,0,0,0-80,80c0,72,80,128,80,128s80-56,80-128A80,80,0,0,0,128,24Zm0,112a32,32,0,1,1,32-32A32,32,0,0,1,128,136Z') }}
-                        <span class="mega-label">Buscar Professores</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.meu_professor' else '' }}" href="{{ url_for('aluno.meu_professor') }}" title="Meu Professor" aria-label="Meu Professor">
-                        {{ ph('M240,192h-8V56a16,16,0,0,0-16-16H40A16,16,0,0,0,24,56V192H16a8,8,0,0,0,0,16H240a8,8,0,0,0,0-16ZM40,56H216V192H200V168a8,8,0,0,0-8-8H120a8,8,0,0,0-8,8v24H72V88H184v48a8,8,0,0,0,16,0V80a8,8,0,0,0-8-8H64a8,8,0,0,0-8,8V192H40ZM184,192H128V176h56Z', 'M192,80v88H120v32H64V80Z') }}
-                        <span class="mega-label">Meu Professor</span>
-                    </a>
-                </li>
-                {% endif %}
-                {% endif %}
-        </ul>
-        <button type="button" class="side-toggle" id="sidebarToggle" aria-expanded="true" aria-controls="appSidebar" title="Recolher menu" aria-label="Recolher menu">
-            <i class="bi bi-chevron-left" aria-hidden="true"></i>
-        </button>
-    </aside>
-    <script>
-        (function () {
-            var btn = document.getElementById('sidebarToggle');
-            var aside = document.getElementById('appSidebar');
-            if (!btn || !aside) return;
-            var root = document.documentElement;
-            function sync() {
-                var c = root.classList.contains('sidebar-collapsed');
-                var t = c ? 'Expandir menu' : 'Recolher menu';
-                btn.setAttribute('aria-expanded', String(!c));
-                btn.setAttribute('title', t);
-                btn.setAttribute('aria-label', t);
-            }
-            sync();
-            btn.addEventListener('click', function () {
-                var c = root.classList.toggle('sidebar-collapsed');
-                try { localStorage.setItem('fl.sidebar', c ? 'collapsed' : 'expanded'); } catch (e) {}
-                hideTip();
-                sync();
-            });
-
-            /* Alinha a linha do cabeçalho da sidebar com a da navbar. */
-            function medirNavbar() {
-                var nav = document.querySelector('.navbar');
-                if (nav && nav.offsetHeight) root.style.setProperty('--topbar-h', nav.offsetHeight + 'px');
-            }
-            medirNavbar();
-            window.addEventListener('resize', medirNavbar);
-            window.addEventListener('load', medirNavbar);
-
-            /* Tooltip: só com a sidebar recolhida. Troca o title nativo
-               (que demora e duplica o rótulo) por um tooltip imediato; o
-               title volta ao sair do item -- o tour (index-tour.js) acha
-               os itens por [title="..."], então ele nunca fica de fora
-               por mais que o tempo do hover. */
-            var tip = null;
-            function hideTip() { if (tip) tip.classList.remove('show'); }
-            function showTip(el, texto) {
-                if (!root.classList.contains('sidebar-collapsed') || !texto) return;
-                if (!tip) { tip = document.createElement('div'); tip.className = 'side-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
-                tip.textContent = texto;
-                var r = el.getBoundingClientRect();
-                tip.style.left = (r.right + 12) + 'px';
-                tip.style.top = (r.top + r.height / 2 - tip.offsetHeight / 2) + 'px';
-                tip.classList.add('show');
-            }
-            function entrar(e) {
-                var el = e.currentTarget, t = el.getAttribute('title');
-                if (t) { el.setAttribute('data-title', t); el.removeAttribute('title'); }
-                showTip(el, el.getAttribute('data-title'));
-            }
-            function sair(e) {
-                var el = e.currentTarget, t = el.getAttribute('data-title');
-                if (t) { el.setAttribute('title', t); el.removeAttribute('data-title'); }
-                hideTip();
-            }
-            aside.querySelectorAll('.mega-trigger, .side-toggle').forEach(function (el) {
-                el.addEventListener('mouseenter', entrar);
-                el.addEventListener('mouseleave', sair);
-                el.addEventListener('focus', entrar);
-                el.addEventListener('blur', sair);
-            });
-        })();
-    </script>
-    {% endif %}
-
-    {% if current_user.is_authenticated %}
-    <!-- ========================================= -->
-    <!-- BARRA INFERIOR (mobile, < lg)              -->
-    <!-- ========================================= -->
-    {% if current_user.is_admin %}
-    <nav class="bottom-nav d-lg-none" aria-label="Navegação principal">
-        <a href="{{ url_for('admin.contas') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'admin.contas' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-cash-coin"></i>
-            <span>Contas</span>
-        </a>
-        <a href="{{ url_for('financeiro.painel') }}" class="bottom-nav-item {{ 'active' if request.blueprint == 'financeiro' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-cash-stack"></i>
-            <span>Financeiro</span>
-        </a>
-        <a href="{{ url_for('admin.monitoramento') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'admin.monitoramento' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-activity"></i>
-            <span>Monitor</span>
-        </a>
-        <a href="{{ url_for('admin.relatorio_telas') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'admin.relatorio_telas' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-bar-chart-line"></i>
-            <span>Acessos</span>
-        </a>
-        <a href="{{ url_for('admin.telas_controladas') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'admin.telas_controladas' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-toggles"></i>
-            <span>Telas</span>
-        </a>
-        <a href="{{ url_for('admin.crash_logs') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'admin.crash_logs' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-bug-fill"></i>
-            <span>Logs</span>
-        </a>
-    </nav>
-    {% elif current_user.is_professor() %}
-    {#- Pr1: barra do professor -- gestão dos alunos à mão; o treino próprio
-        continua a um toque em "Meu treino" (Calendário e Progresso próprios
-        ficam em Ajustes). O número de solicitações pendentes vai em Alunos. -#}
-    {% set em_painel = request.endpoint == 'professor.dashboard' %}
-    {% set em_alunos = request.blueprint == 'professor' and not em_painel %}
-    {% set em_meu_treino = request.endpoint in ('aluno.dashboard', 'aluno.estatisticas') or request.blueprint == 'calendar' %}
-    <nav class="bottom-nav d-lg-none" aria-label="Navegação principal">
-        <a href="{{ url_for('professor.dashboard') }}" class="bottom-nav-item {{ 'active' if em_painel else '' }}" data-fl-click-feedback>
-            <i class="bi bi-speedometer2"></i>
-            <span>Painel</span>
-        </a>
-        <a href="{{ url_for('professor.listar_alunos') }}" class="bottom-nav-item {{ 'active' if em_alunos else '' }}" data-fl-click-feedback
-           {% if current_user.solicitacoes_pendentes_count > 0 %}aria-label="Alunos ({{ current_user.solicitacoes_pendentes_count }} solicitações pendentes)"{% endif %}>
-            <i class="bi bi-people{{ '-fill' if em_alunos else '' }}"></i>
-            <span>Alunos</span>
-            {% if current_user.solicitacoes_pendentes_count > 0 %}
-            <span class="badge rounded-pill bg-danger bottom-nav-badge" aria-hidden="true">{{ current_user.solicitacoes_pendentes_count }}</span>
-            {% endif %}
-        </a>
-        <a href="{{ url_for('register.registrar_treino') }}" class="bottom-nav-cta" aria-label="Registrar meu treino" data-fl-click-feedback>
-            <i class="bi bi-plus-lg"></i>
-        </a>
-        <a href="{{ url_for('aluno.dashboard') }}" class="bottom-nav-item {{ 'active' if em_meu_treino else '' }}" data-fl-click-feedback>
-            <i class="bi bi-person-arms-up"></i>
-            <span>Meu treino</span>
-        </a>
-        <button type="button" class="bottom-nav-item" data-bs-toggle="offcanvas" data-bs-target="#offcanvasMais" aria-controls="offcanvasMais">
-            <i class="bi bi-gear"></i>
-            <span>Ajustes</span>
-        </button>
-    </nav>
-    {% else %}
-    <nav class="bottom-nav d-lg-none" aria-label="Navegação principal">
-        <a href="{{ url_for('aluno.dashboard') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'aluno.dashboard' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-house{{ '-fill' if request.endpoint == 'aluno.dashboard' else '' }}"></i>
-            <span>Início</span>
-        </a>
-        <a href="{{ url_for('calendar.calendario') }}" class="bottom-nav-item {{ 'active' if request.blueprint == 'calendar' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-calendar{{ '-fill' if request.blueprint == 'calendar' else '' }}"></i>
-            <span>Calendário</span>
-        </a>
-        {% if current_user.pode_gerenciar_treino_proprio() %}
-        <a href="{{ url_for('register.registrar_treino') }}" class="bottom-nav-cta" aria-label="Registrar treino" data-fl-click-feedback>
-            <i class="bi bi-plus-lg"></i>
-        </a>
-        {% endif %}
-        <a href="{{ url_for('aluno.estatisticas') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'aluno.estatisticas' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-graph-up-arrow"></i>
-            <span>Estatísticas</span>
-        </a>
-        <button type="button" class="bottom-nav-item" data-bs-toggle="offcanvas" data-bs-target="#offcanvasMais" aria-controls="offcanvasMais">
-            <i class="bi bi-gear"></i>
-            <span>Ajustes</span>
-        </button>
-    </nav>
-    {% endif %}
-
-    <!-- Painel "Mais" (offcanvas inferior, mobile) -->
-    <div class="offcanvas offcanvas-bottom mais-sheet" tabindex="-1" id="offcanvasMais" aria-labelledby="offcanvasMaisLabel">
-        <div class="offcanvas-header">
-            <h5 class="offcanvas-title" id="offcanvasMaisLabel">Ajustes</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
-        </div>
-        <div class="offcanvas-body">
-            {% if current_user.is_professor() and not current_user.is_admin %}
-            <div class="mais-section">
-                <a class="mais-link" href="{{ url_for('calendar.calendario') }}"><i class="bi bi-calendar"></i> Meu calendário</a>
-                <a class="mais-link" href="{{ url_for('aluno.estatisticas') }}"><i class="bi bi-graph-up-arrow"></i> Minhas estatísticas</a>
-            </div>
-            {% endif %}
-            {% if not current_user.is_admin %}
-            <div class="mais-section">
-            <!-- <span class="mais-section-label">Treino</span> -->
-                <a class="mais-link" href="{{ url_for('aluno.cadastrar_treinos') }}"><i class="bi bi-clipboard2-plus"></i> Cadastrar Treinos</a>
-                <a class="mais-link" href="{{ url_for('aluno.exercicios') }}"><i class="bi bi-list-check"></i> Meus Exercícios</a>
-                <a class="mais-link" href="{{ url_for('aluno.ranking') }}"><i class="bi bi-trophy-fill"></i> Melhores Alunos</a>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-    {% endif %}
-    
-    <!-- Flash Messages: flutuam por cima do conteúdo (estilo toast), não
-         empurram a tela -- ver .flash-messages-container em static/css/base.css. -->
-    <div class="flash-messages-container" id="flash-messages" aria-live="polite" aria-atomic="true">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                <div class="alert alert-{{ 'info alert-logout' if category == 'logout' else category }} alert-dismissible fade show" role="alert">
-                    {% if category == 'success' %}
-                        <i class="bi bi-check-circle-fill me-2"></i>{{ message }}
-                    {% elif category == 'boas-vindas' %}
-                        <span class="boas-vindas-text">{{ message }}</span>
-                    {% elif category == 'danger' %}
-                        <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ message }}
-                    {% elif category == 'warning' %}
-                        <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ message }}
-                    {% elif category in ('info', 'logout') %}
-                        <i class="bi bi-info-circle-fill me-2"></i>{{ message }}
-                    {% else %}
-                        {{ message }}
-                    {% endif %}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
-    </div>
-    
-    <!-- Conteúdo Principal -->
-    <main class="container my-4">
-        {#- X2: título principal para leitores de tela (o visível fica no cabeçalho).
-            Telas que já têm o próprio <h1> esvaziam este bloco. -#}
-        {% block h1_tela %}{% set _h1_tela = self.page_title()|striptags|trim %}{% if _h1_tela and _h1_tela != 'FitLog' %}<h1 class="visually-hidden">{{ _h1_tela }}</h1>{% endif %}{% endblock %}
-        {% if confirmar_email_dias %}
-        {# Carência da confirmação de e-mail (ver services/email_verificacao_service.py). #}
-        <div class="aviso-confirmar-email d-flex align-items-start gap-2" role="status">
-            <i class="bi bi-envelope-exclamation"></i>
-            <div class="flex-grow-1">
-                Confirme seu e-mail {% if confirmar_email_dias == 1 %}até amanhã{% else %}em até {{ confirmar_email_dias }} dias{% endif %}.
-                O FitBot é liberado após a confirmação.
-                <form method="post" action="{{ url_for('auth.reenviar_verificacao') }}" class="d-inline m-0">
+                <form id="ppSolicitarForm" method="post" action="" class="w-100"
+                      data-action-template="{{ pp_modal_solicitar_url }}"
+                      data-ja-tem-professor="{{ '1' if pp_modal_ja_tem_professor is defined and pp_modal_ja_tem_professor else '0' }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="next" value="{{ request.full_path }}">
-                    <button type="submit" class="btn btn-link p-0 align-baseline aviso-confirmar-email-link">Reenviar link</button>
+                    <button type="submit" id="ppSolicitarBtn" class="epp-solicitar-btn">
+                        <i class="bi bi-person-plus"></i> Solicitar vínculo
+                    </button>
                 </form>
             </div>
-        </div>
-        {% endif %}
-        {% block content %}{% endblock %}
-    </main>
-    
-    <!-- Footer 
-    <footer>
-        <div class="container text-center">
-            <p class="mb-0">
-                &copy; 2026 FitLog - Sistema de Gerenciamento de Treinos
-            </p>
-            <small>
-                Desenvolvido com <i class="bi bi-heart-fill" style="color: #F28C33;"></i> para sua evolução
-            </small>
-        </div>
-    </footer> -->
-    
-    <!-- Modal global do gif/vídeo de demonstração do exercício -->
-    <div class="modal fade" id="modalImagensExercicio" tabindex="-1" aria-labelledby="modalImagensExercicioLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modalImagensExercicioLabel">
-                        <i class="bi bi-play-circle-fill"></i>
-                        <span id="modalImagensExercicioNome">Exercício</span>
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="exmodal-media-frame">
-                        <div class="exmodal-media-spinner" id="modalImagensExercicioSpinner">
-                            <div class="spinner-border text-light" role="status">
-                                <span class="visually-hidden">Carregando...</span>
-                            </div>
-                        </div>
-                        <!-- Um dos dois é usado por vez, dependendo da extensão do
-                             arquivo (gif_url pode apontar tanto pra um .gif quanto
-                             pra um vídeo .mp4/.webm dentro da pasta "videos/" do
-                             volume) -- o outro fica com d-none. -->
-                        <img id="modalImagensExercicioImg" src="" alt="" class="d-none">
-                        <video id="modalImagensExercicioVideo" class="d-none" autoplay loop muted playsinline disablepictureinpicture disableremoteplayback></video>
-                        <div class="exmodal-media-error" id="modalImagensExercicioErro">
-                            <i class="bi bi-exclamation-triangle-fill"></i>
-                            <span>Não foi possível carregar a demonstração deste exercício.</span>
-                        </div>
-                    </div>
-                    <div class="exmodal-media-caption">
-                        <span class="exmodal-media-caption-label">
-                            <i class="bi bi-info-circle"></i>
-                            Demonstração do exercício
-                        </span>
-                        <span id="modalImagensExercicioContador" class="badge bg-secondary d-none"></span>
-                    </div>
-                </div>
-            </div>
+            {% endif %}
         </div>
     </div>
+</div>
 
-    <!-- Modal global das instruções (passo a passo) do exercício -->
-    <div class="modal fade" id="modalInstrucoesExercicio" tabindex="-1" aria-labelledby="modalInstrucoesExercicioLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modalInstrucoesExercicioLabel">
-                        <i class="bi bi-list-ol"></i>
-                        <span id="modalInstrucoesExercicioNome">Exercício</span>
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-                </div>
-                <div class="modal-body">
-                    <ol id="modalInstrucoesExercicioLista" class="exmodal-steps"></ol>
-                    <!-- Fade que indica "tem mais passo abaixo, role pra ver" --
-                         só fica visível quando o JS detecta que a lista
-                         realmente não cabe inteira (classe .is-rolavel) e
-                         some sozinho ao chegar no fim da lista (classe
-                         .no-fim), pra não ficar sugerindo rolagem que já
-                         não existe mais. Ver static/js/modules/exercicio-imagens.js. -->
-                    <div class="exmodal-scroll-fade" aria-hidden="true"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal do FitBot (chat com IA) -->
-    <div class="modal fade" id="fitbotModal" tabindex="-1" aria-labelledby="fitbotModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-fullscreen fitbot-modal-dialog">
-            <div class="modal-content fitbot-widget is-idle" id="fitbotWidget">
-                <div class="modal-header fitbot-modal-header">
-                    <a href="{{ url_for('main.index') }}" class="fitbot-modal-brand" aria-label="Voltar para o início">
-                        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="FitLog">
-                    <!-- <span class="modal-title" id="fitbotModalLabel">FitBot</span> -->
-                    </a>
-                    <button type="button" class="fitbot-close-btn" data-bs-dismiss="modal" aria-label="Fechar chat">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <!-- Animação do robô, flutuando isolada no cantinho -- sem
-                         texto/status ao lado, só o vídeo mesmo. -->
-                    <div class="fitbot-avatar-frame fitbot-avatar-corner">
-                        <!-- Dois buffers para o idle: enquanto um toca, o outro já carrega o
-                             próximo vídeo por baixo -- permite o crossfade suave em vez de
-                             cortar a tela pra preto ao trocar o src de um único <video>. -->
-                        <video data-state="idle" id="fitbotIdleVideoA" muted loop playsinline autoplay></video>
-                        <video data-state="idle" id="fitbotIdleVideoB" muted loop playsinline autoplay></video>
-                    </div>
-
-                    <!-- Mensagens -->
-                    <div class="fitbot-messages" id="fitbotMessages">
-                        <div class="fitbot-typing" id="fitbotTyping">
-                            <span></span><span></span><span></span>
-                        </div>
-                    </div>
-
-                    <!-- Input -->
-                    <div class="fitbot-input-area">
-                        <div class="fitbot-image-preview" id="fitbotImagePreview">
-                            <img id="fitbotImagePreviewThumb" src="" alt="Prévia da foto">
-                            <span>Foto anexada</span>
-                            <button type="button" class="btn btn-sm btn-link text-danger ms-auto" id="fitbotImageRemoveBtn">Remover</button>
-                        </div>
-                        <form id="fitbotForm" class="fitbot-input-row">
-                            <input aria-label="Enviar imagem para o FitBot" type="file" accept="image/*" capture="environment" id="fitbotImageInput" class="d-none">
-                            <button type="button" class="fitbot-btn-icon" id="fitbotImageBtn" title="Enviar foto do equipamento" aria-label="Enviar foto do equipamento">
-                                <i class="bi bi-camera" aria-hidden="true"></i>
-                            </button>
-                            <textarea aria-label="Mensagem para o FitBot" id="fitbotTextarea" class="form-control" rows="2" placeholder="Pergunte sobre treino, execução de exercícios..."></textarea>
-                            <button type="submit" class="fitbot-btn-icon fitbot-btn-send" id="fitbotSendBtn" title="Enviar" aria-label="Enviar mensagem" data-fl-no-transition>
-                                <i class="bi bi-send-fill" aria-hidden="true"></i>
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===== Modal de confirmação global (substitui window.confirm() nativo) =====
-         Usado em qualquer ação destrutiva/importante do app (excluir, remover,
-         desativar, etc.) -- ver static/js/fl-confirm.js. Segue o mesmo padrão
-         visual do aviso "Cancelar treino?" da tela de registro de treino. -->
-    <div class="modal fade" id="flConfirmModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content fl-confirm-content" id="flConfirmContent">
-                <div class="modal-body text-center p-4">
-                    <div class="fl-confirm-icon" id="flConfirmIconWrap">
-                        <i class="bi" id="flConfirmIcon"></i>
-                    </div>
-                    <h5 class="fl-confirm-title" id="flConfirmTitle">Confirmar ação?</h5>
-                    <p class="fl-confirm-text" id="flConfirmText"></p>
-                    <div class="d-grid gap-2">
-                        <button type="button" id="flConfirmBtnSim" class="btn fl-confirm-btn-primary variant-danger w-100">
-                            Confirmar
-                        </button>
-                        <button type="button" class="btn fl-confirm-btn-cancel w-100" data-bs-dismiss="modal">
-                            Cancelar
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Scripts -->
-    <!-- Bootstrap JS (servido localmente) -->
-    <script src="{{ static_v('vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
-    
-    <!-- Utilitário Global -->
-    <script src="{{ static_v('js/fitlog-utils.js') }}"></script>
-    <script src="{{ static_v('js/page-transition.js') }}"></script>
-    <script src="{{ static_v('js/modules/header-title-center.js') }}"></script>
-    <script src="{{ static_v('js/fl-confirm.js') }}"></script>
-    
-    <!-- CSRF Protection -->
-    <script src="{{ static_v('js/modules/csrf.js') }}"></script>
-
-    <!-- Fila offline de treinos: guarda no aparelho o treino que não
-         conseguiu ser enviado por falta de internet e reenvia sozinho
-         (ver js/modules/fila-offline.js). Carrega também deslogado, para
-         avisar que há treino esperando login. -->
-    <script src="{{ static_v('js/modules/fila-offline.js') }}"></script>
-    <script src="{{ static_v('js/modules/fila-offline-ui.js') }}"></script>
-
-    {% if current_user.is_authenticated %}
-    <!-- Barra "Treino em andamento" com o treino minimizado (ver o
-         auto-save em register/registrar_treino.html) -->
-    <script src="{{ static_v('js/treino-minimizado.js') }}" data-registrar="{{ url_for('register.registrar_treino') }}"></script>
-    {% endif %}
-
-    <!-- Fecha o tooltip dos gráficos ao tocar/clicar fora (todos os gráficos) -->
-    <script src="{{ static_v('js/modules/chart-tooltip-dismiss.js') }}"></script>
-
-    <!-- Modal de imagens do exercício -->
-    <script src="{{ static_v('js/modules/exercicio-imagens.js') }}"></script>
-    <script src="{{ static_v('js/modules/fitbot-chat.js') }}"></script>
-
-    <!-- Instalação do PWA (banner Android/Desktop + tutorial iOS) --
-         só carrega/roda com usuário logado (login, cadastro, landing
-         page etc. não devem sugerir instalação). -->
-    {% if current_user.is_authenticated %}
-    {% if not tema_sempre_claro %}<script src="{{ static_v('js/tema.js') }}"></script>{% endif %}
-    <script src="{{ static_v('js/modules/pwa-install.js') }}"></script>
-    <script src="{{ static_v('js/modules/notificacoes.js') }}"></script>
-    {% endif %}
-    
-    <!-- Bloco para scripts específicos de cada página -->
-    {% block scripts %}{% endblock %}
-    <script>
-    /* X6: o "Tutorial" de cada tela virou o "?" do cabeçalho. O botão da
-       própria tela continua no HTML (escondido, [data-tour-pagina]) e é ele
-       que liga o tour (fl-tour-core.js -> ligarBotao); o "?" só o aciona. */
-    (function () {
-        var alvo = document.querySelector('[data-tour-pagina]');
-        if (!alvo) return;
-        function abrir() { alvo.click(); }
-        // Desktop: botão no cabeçalho, ao lado do FitBot.
-        var ajuda = document.getElementById('flAjudaTela');
-        if (ajuda) {
-            ajuda.hidden = false;
-            ajuda.addEventListener('click', abrir);
+<style>
+    .epp-preview-content {
+        border: none;
+        border-radius: 16px;
+        overflow: hidden;
+    }
+    /* Botão de fechar: círculo translúcido com efeito "vidro" -- legível
+       sobre qualquer estilo de página (claro ou escuro) -- com borda e X
+       laranja (no hover o fundo fica laranja e o X, branco). */
+    .epp-preview-close {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 5;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border: 1.5px solid #F28C33;
+        border-radius: 50%;
+        background: rgba(25, 25, 25, .55);
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+        color: #F28C33;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+        cursor: pointer;
+        transition: background-color .2s ease, color .2s ease,
+                    transform .2s ease, box-shadow .2s ease;
+    }
+    .epp-preview-close svg {
+        transition: transform .25s ease;
+    }
+    .epp-preview-close:hover {
+        background: #F28C33;
+        border-color: #F28C33;
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(242, 140, 51, .45);
+    }
+    .epp-preview-close:hover svg {
+        transform: rotate(90deg);
+    }
+    .epp-preview-close:active {
+        transform: scale(.92);
+    }
+    .epp-preview-close:focus-visible {
+        outline: 3px solid rgba(242, 140, 51, .55);
+        outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .epp-preview-close,
+        .epp-preview-close svg { transition: none; }
+        .epp-preview-close:hover svg { transform: none; }
+    }
+    /* Compartilhar: mesmo "vidro" do X, logo abaixo dele (12px + 38px de
+       altura do X + 10px de respiro). */
+    .epp-preview-share {
+        position: absolute;
+        top: 60px;
+        right: 12px;
+        z-index: 5;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border: 1.5px solid #F28C33;
+        border-radius: 50%;
+        background: rgba(25, 25, 25, .55);
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+        color: #F28C33;
+        font-size: .95rem;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+        cursor: pointer;
+        transition: background-color .2s ease, transform .2s ease,
+                    box-shadow .2s ease;
+    }
+    .epp-preview-share:hover,
+    .epp-preview-share[aria-expanded="true"] {
+        background: #F28C33;
+        border-color: #F28C33;
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(242, 140, 51, .45);
+    }
+    .epp-preview-share:active { transform: scale(.92); }
+    .epp-preview-share:focus-visible {
+        outline: 3px solid rgba(242, 140, 51, .55);
+        outline-offset: 2px;
+    }
+    /* Menu de compartilhar (computador): abre à esquerda do botão. */
+    .epp-share-menu {
+        position: absolute;
+        top: 60px;
+        right: 58px;
+        z-index: 6;
+        display: flex;
+        flex-direction: column;
+        min-width: 172px;
+        padding: 6px;
+        border: 1px solid rgba(255, 255, 255, .14);
+        border-radius: 14px;
+        background: rgba(25, 25, 25, .92);
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+    }
+    .epp-share-menu[hidden] { display: none; }
+    .epp-share-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 9px 12px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: #fff;
+        font-size: .88rem;
+        font-weight: 600;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+    }
+    .epp-share-item .bi { font-size: 1.05rem; color: #F28C33; }
+    .epp-share-item:hover,
+    .epp-share-item:focus-visible {
+        background: rgba(242, 140, 51, .18);
+        color: #fff;
+        outline: none;
+    }
+    /* Gerando a imagem: ícone girando e botão sem clique. */
+    .epp-preview-share.carregando { pointer-events: none; opacity: .85; }
+    .epp-preview-share.carregando .bi { animation: eppShareGiro 1s linear infinite; }
+    @keyframes eppShareGiro { to { transform: rotate(360deg); } }
+    .epp-share-item[hidden] { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+        .epp-preview-share { transition: none; }
+        .epp-preview-share.carregando .bi { animation-duration: 3s; }
+    }
+    #ppVerPaginaFrame {
+        display: block;
+        width: 100%;
+        height: 78vh;
+        border: 0;
+    }
+    /* Rodapé fixo com o "Solicitar vínculo" (só quando o modal é
+       incluído com pp_modal_solicitar_url, ex.: mapa do aluno). */
+    /* Flutuante: sem faixa branca -- o botão fica sobre o rodapé da
+       página, e só ele (e o aviso) captura toques. */
+    .epp-preview-footer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 5;
+        justify-content: center;
+        padding: 0 16px calc(14px + env(safe-area-inset-bottom, 0px));
+        border: 0;
+        background: transparent;
+        pointer-events: none;
+    }
+    .epp-preview-footer > * { pointer-events: auto; }
+    .epp-preview-footer form { width: auto !important; }
+    .epp-solicitar-aviso {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        width: 100%;
+        margin: 0 0 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--fl-c-sup2, #fff4e9);
+        color: var(--fl-c-txt-laranja, #9a4f0a);
+        font-size: .82rem;
+        line-height: 1.35;
+        text-align: left;
+    }
+    .epp-solicitar-aviso .bi {
+        flex: 0 0 auto;
+        margin-top: 1px;
+        color: #F28C33;
+    }
+    .epp-solicitar-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        width: auto;
+        margin: 0 auto;
+        padding: 8px 20px;
+        border: none;
+        border-radius: 999px;
+        background: #F28C33;
+        color: #fff;
+        font-size: .85rem;
+        font-weight: 600;
+        box-shadow: 0 4px 12px rgba(242, 140, 51, .3);
+        transition: background-color .15s ease, transform .15s ease;
+    }
+    .epp-solicitar-btn:hover,
+    .epp-solicitar-btn:focus-visible {
+        background: #e07b22;
+    }
+    .epp-solicitar-btn:active {
+        transform: scale(.98);
+    }
+    .epp-solicitar-btn:disabled {
+        opacity: .7;
+        cursor: wait;
+    }
+    @media (max-width: 575.98px) {
+        .epp-preview-content { border-radius: 0; }
+        .epp-preview-close {
+            top: calc(12px + env(safe-area-inset-top, 0px));
+            width: 42px;
+            height: 42px;
         }
-        // Celular: o "?" entra no lugar do ícone decorativo do título, depois
-        // do nome -- um botão a mais no cabeçalho espremia o título em 360px.
-        var titulo = document.querySelector('.navbar-brand-title');
-        if (titulo) {
-            var icone = titulo.querySelector(':scope > i.bi');
-            if (icone) icone.classList.add('d-none');
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'fl-ajuda-titulo';
-            b.title = 'Como usar esta tela';
-            b.setAttribute('aria-label', 'Ver o tutorial desta tela');
-            b.innerHTML = '<i class="bi bi-question-circle" aria-hidden="true"></i>';
-            b.addEventListener('click', abrir);
-            titulo.appendChild(b);
+        .epp-preview-share {
+            top: calc(64px + env(safe-area-inset-top, 0px));
+            width: 42px;
+            height: 42px;
         }
-    })();
-    </script>
-    
-    <!-- Script para controlar o loader global -->
-    <script>
-        function showGlobalLoader(show = true, message = 'Carregando...') {
-            const loader = document.getElementById('global-loader');
-            if (loader) {
-                const textElement = loader.querySelector('.loader-text');
-                if (textElement) {
-                    textElement.textContent = message;
-                }
-                loader.style.display = show ? 'flex' : 'none';
-            }
+        .epp-share-menu {
+            top: calc(64px + env(safe-area-inset-top, 0px));
+            right: 62px;
         }
-        
-        window.addEventListener('load', function() {
-            showGlobalLoader(false);
-        });
-        
-        document.addEventListener('DOMContentLoaded', function() {
-            if (window.FitLogUtils) {
-                console.log('✅ FitLogUtils carregado');
+        #ppVerPaginaFrame { height: 100vh; }
+    }
+</style>
+
+<script>
+(function () {
+    var modal = document.getElementById('ppVerPaginaModal');
+    var frame = document.getElementById('ppVerPaginaFrame');
+    if (!modal || !frame) return;
+
+    // Recarrega a cada abertura, pra sempre mostrar o que acabou de ser
+    // salvo. O "_" evita que o navegador reaproveite uma versão antiga.
+    // Se quem abriu o modal (event.relatedTarget) tiver
+    // data-professor-slug, monta a URL pra ESSE professor (caso do
+    // mapa/busca, onde cada gatilho é um professor diferente);
+    // senão usa o slug fixo definido no carregamento da página.
+    var formSolicitar = document.getElementById('ppSolicitarForm');
+    var btnSolicitar = document.getElementById('ppSolicitarBtn');
+    var avisoSolicitar = document.getElementById('ppSolicitarAviso');
+
+    // ---- Compartilhar -------------------------------------------------
+    var shareBtn = document.getElementById('ppShareModalBtn');
+    var shareMenu = document.getElementById('ppShareMenu');
+    var shareUrl = frame.dataset.shareUrl || '';
+
+    function tituloParaCompartilhar() {
+        // O iframe é da mesma origem: o <title> é "<Nome> — FitLog".
+        try {
+            var t = frame.contentDocument && frame.contentDocument.title;
+            if (t) return t;
+        } catch (e) { /* sem acesso: usa o texto padrão */ }
+        return 'Página do professor — FitLog';
+    }
+
+    function toast(msg, tipo) {
+        if (window.FitLogUtils && window.FitLogUtils.showToast) {
+            window.FitLogUtils.showToast(msg, tipo);
+        }
+    }
+
+    async function copiarLink(url) {
+        try {
+            if (window.FitLogUtils && window.FitLogUtils.copyToClipboard) {
+                await window.FitLogUtils.copyToClipboard(url);
+            } else {
+                await navigator.clipboard.writeText(url);
             }
-        });
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
 
-        // Fecha as mensagens de alerta (boas-vindas, sucesso, erro etc.)
-        // automaticamente após 3 segundos (1,5 s na mensagem de boas-vindas
-        // do login), ou ao clicar fora delas.
-        (function () {
-            const alertas = document.querySelectorAll('.alert.alert-dismissible');
-            if (!alertas.length) return;
+    // ---- Imagem do pôster (1080x1920) ----------------------------------
+    // Gerada pelo próprio iframe (professor-pagina-imagem.js). Começa a
+    // gerar assim que a página carrega: quando a pessoa toca em
+    // Compartilhar a imagem já está pronta, e o navigator.share roda
+    // dentro do gesto do toque (o iOS recusa se esperar muito).
+    var imagemPromise = null;
+    var frameCarregado = !!(frame.getAttribute('src'));
 
-            function fecharAlerta(el) {
-                if (!document.body.contains(el) || el.dataset.fechando) return;
-                bootstrap.Alert.getOrCreateInstance(el).close();
+    function iniciarImagem(forcar) {
+        try {
+            var janela = frame.contentWindow;
+            if (!janela || typeof janela.ppGerarImagem !== 'function') {
+                // Sem o gerador (iframe vazio ou ainda carregando): a falha
+                // fica guardada e tratada aqui, como os outros erros --
+                // antes voltava sem .catch e aparecia como "Promise
+                // rejeitada" no relatório de erros do site.
+                throw new Error('Gerador de imagem indisponível.');
             }
+            imagemPromise = janela.ppGerarImagem(!!forcar);
+        } catch (e) {
+            imagemPromise = Promise.reject(e);
+        }
+        imagemPromise.catch(function () { /* o erro aparece só no clique */ });
+        return imagemPromise;
+    }
 
-            alertas.forEach(function (el) {
-                const duracaoMs = el.classList.contains('alert-boas-vindas') ? 1500 : 3000;
-                const timer = setTimeout(function () {
-                    fecharAlerta(el);
-                }, duracaoMs);
+    function nomeDoArquivo() {
+        var slug = (shareUrl.split('/').filter(Boolean).pop() || 'professor').split('?')[0];
+        return 'fitlog-' + slug + '-stories.png';
+    }
 
-                // Bootstrap não protege contra close() duplo: o "x" do
-                // alerta (que o Bootstrap fecha sozinho, sem passar por
-                // fecharAlerta) + o timer ou um toque fora durante o fade
-                // geravam "null is not an object (evaluating
-                // 'this._element')" no _destroyElement. O primeiro fechar,
-                // venha de onde vier, marca o alerta e cancela o timer;
-                // qualquer outro é barrado aqui.
-                el.addEventListener('close.bs.alert', function (ev) {
-                    if (el.dataset.fechando) {
-                        ev.preventDefault();
-                        return;
-                    }
-                    el.dataset.fechando = '1';
-                    clearTimeout(timer);
-                });
-            });
+    function baixarBlob(blob, nome) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = nome;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    }
 
-            // Clique em qualquer lugar fora dos alertas fecha todos
-            document.addEventListener('click', function (event) {
-                alertas.forEach(function (el) {
-                    if (document.body.contains(el) && !el.contains(event.target)) {
-                        fecharAlerta(el);
-                    }
-                });
-            });
-        })();
+    function fecharMenu() {
+        if (!shareMenu || shareMenu.hidden) return;
+        shareMenu.hidden = true;
+        shareBtn.setAttribute('aria-expanded', 'false');
+    }
 
-        // PWA: registra o service worker (necessário pro navegador
-        // permitir "Instalar app"). Só roda em HTTPS ou localhost —
-        // não quebra nada se o navegador não suportar.
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function() {
-                navigator.serviceWorker.register('/sw.js')
-                    .then(function(reg) {
-                        console.log('✅ Service worker registrado, escopo:', reg.scope);
-                    })
-                    .catch(function(err) {
-                        console.warn('Service worker não registrado:', err);
+    function abrirMenu() {
+        var texto = encodeURIComponent(tituloParaCompartilhar() + ' ' + shareUrl);
+        shareMenu.querySelector('[data-canal="whatsapp"]').href = 'https://wa.me/?text=' + texto;
+        // "Copiar imagem" só onde o navegador deixa copiar PNG.
+        var podeCopiarImagem = !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+        shareMenu.querySelector('[data-canal="copiar-imagem"]').hidden = !podeCopiarImagem;
+        shareMenu.hidden = false;
+        shareBtn.setAttribute('aria-expanded', 'true');
+        var primeiro = shareMenu.querySelector('.epp-share-item');
+        if (primeiro) primeiro.focus();
+    }
+
+    if (shareBtn && shareMenu) {
+        // Celular/tablet (toque): folha nativa, que já lista Instagram,
+        // WhatsApp, Facebook etc. e aceita a imagem. Computador: menu
+        // próprio (a folha nativa do desktop quase nunca tem essas redes).
+        function usaFolhaNativa() {
+            return !!navigator.share && !!navigator.canShare &&
+                !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        }
+
+        shareBtn.addEventListener('click', async function (event) {
+            event.stopPropagation();
+            if (!shareMenu.hidden) { fecharMenu(); return; }
+
+            // Ainda carregando/gerando? Mostra o ícone girando até ficar pronta.
+            shareBtn.classList.add('carregando');
+            var blob = null;
+            try {
+                if (!frameCarregado) {
+                    // Tocou antes do preview terminar de carregar: espera (até 8s).
+                    await new Promise(function (resolve) {
+                        var t = setTimeout(resolve, 8000);
+                        frame.addEventListener('load', function () { clearTimeout(t); resolve(); }, { once: true });
                     });
-            });
-        }
-    </script>
-
-    <!-- Mega-menu do topo (desktop) -->
-    <script>
-        (function () {
-            var items = document.querySelectorAll('.mega-item');
-            if (!items.length) return;
-
-            function closeAll(except) {
-                items.forEach(function (item) {
-                    if (item !== except) item.classList.remove('open');
-                });
+                }
+                if (!imagemPromise) iniciarImagem(false);
+                blob = await imagemPromise;
+            } catch (err) {
+                blob = null;
+            } finally {
+                shareBtn.classList.remove('carregando');
             }
 
-            // Só ativa hover-intent em telas desktop (>= 992px) com mouse de
-            // verdade (evita conflito em tablets/notebooks touch). Em
-            // qualquer outra situação o menu segue 100% por clique, como já
-            // funcionava antes.
-            var desktopHover = window.matchMedia('(min-width: 992px) and (hover: hover) and (pointer: fine)');
-            var openTimer = null;
-            var closeTimer = null;
+            if (blob && usaFolhaNativa()) {
+                var arquivo = new File([blob], nomeDoArquivo(), { type: 'image/png' });
+                if (navigator.canShare({ files: [arquivo] })) {
+                    var titulo = tituloParaCompartilhar();
+                    try {
+                        await navigator.share({
+                            files: [arquivo],
+                            title: titulo,
+                            text: titulo + ' ' + shareUrl
+                        });
+                        return;
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;  // cancelou
+                        // falhou de outro jeito: cai no menu
+                    }
+                }
+            }
+            if (!blob) {
+                toast('Não foi possível gerar a imagem. Você ainda pode enviar o link.', 'warning');
+            }
+            abrirMenu();
+        });
 
-            items.forEach(function (item) {
-                var trigger = item.querySelector('.mega-trigger');
-                if (!trigger) return;
+        shareMenu.addEventListener('click', async function (event) {
+            event.stopPropagation();
+            var item = event.target.closest('.epp-share-item');
+            if (!item) return;
+            var canal = item.dataset.canal;
 
-                trigger.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    clearTimeout(openTimer);
-                    clearTimeout(closeTimer);
-                    var isOpen = item.classList.contains('open');
-                    closeAll();
-                    if (!isOpen) item.classList.add('open');
-                });
+            if (canal === 'baixar' || canal === 'copiar-imagem') {
+                var imagem = null;
+                try { imagem = await (imagemPromise || iniciarImagem(false)); } catch (err) { imagem = null; }
+                if (!imagem) {
+                    toast('Não foi possível gerar a imagem.', 'danger');
+                } else if (canal === 'baixar') {
+                    baixarBlob(imagem, nomeDoArquivo());
+                    toast('Imagem baixada! Agora é só postar.', 'success');
+                } else {
+                    try {
+                        await navigator.clipboard.write([new ClipboardItem({ 'image/png': imagem })]);
+                        toast('Imagem copiada! Cole na conversa ou no post.', 'success');
+                    } catch (err) {
+                        toast('Não foi possível copiar a imagem. Use "Baixar imagem".', 'danger');
+                    }
+                }
+                fecharMenu();
+            } else if (canal === 'copiar') {
+                var ok = await copiarLink(shareUrl);
+                toast(ok ? 'Link copiado!' : 'Não foi possível copiar o link.', ok ? 'success' : 'danger');
+                fecharMenu();
+            } else {
+                fecharMenu();  // WhatsApp: o <a> abre em nova aba
+            }
+        });
 
-                item.addEventListener('mouseenter', function () {
-                    if (!desktopHover.matches) return;
-                    clearTimeout(closeTimer);
-                    openTimer = setTimeout(function () {
-                        closeAll(item);
-                        item.classList.add('open');
-                    }, 100);
-                });
+        document.addEventListener('click', fecharMenu);
+        // Esc com o menu aberto fecha SÓ o menu. Na fase de captura, pra
+        // rodar antes do Bootstrap, que fecharia o modal inteiro.
+        modal.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !shareMenu.hidden) {
+                event.stopPropagation();
+                event.preventDefault();
+                fecharMenu();
+                shareBtn.focus();
+            }
+        }, true);
+        modal.addEventListener('hidden.bs.modal', fecharMenu);
 
-                item.addEventListener('mouseleave', function () {
-                    if (!desktopHover.matches) return;
-                    clearTimeout(openTimer);
-                    closeTimer = setTimeout(function () {
-                        item.classList.remove('open');
-                    }, 180);
-                });
-            });
+        // A cada carga do iframe (abrir o modal, trocar de professor,
+        // atualizar o preview) gera a imagem de novo, já em segundo plano.
+        frame.addEventListener('load', function () {
+            // Ao fechar o modal o iframe vai para about:blank (ver abaixo):
+            // essa carga não é a página do professor, não há o que gerar.
+            if (!frame.src || frame.src === 'about:blank') {
+                frameCarregado = false;
+                imagemPromise = null;
+                return;
+            }
+            frameCarregado = true;
+            imagemPromise = null;
+            setTimeout(function () { if (!imagemPromise) iniciarImagem(false); }, 400);
+        });
+    }
 
-            document.addEventListener('click', function (e) {
-                if (!e.target.closest('.mega-item')) closeAll();
-            });
+    modal.addEventListener('show.bs.modal', function (event) {
+        var trigger = event.relatedTarget;
+        var slugDinamico = trigger && trigger.getAttribute('data-professor-slug');
+        // Link público do professor deste gatilho (ou o fixo da tela).
+        shareUrl = slugDinamico
+            ? frame.dataset.shareTemplate.replace('__SLUG__', encodeURIComponent(slugDinamico))
+            : (frame.dataset.shareUrl || '');
 
-            document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape') closeAll();
-            });
-
-            window.addEventListener('resize', function () {
-                if (window.innerWidth < 992) closeAll();
-            });
-        })();
-    </script>
-</body>
-</html>
+        // Rodapé "Solicitar vínculo": aponta o formulário pro professor
+        // do gatilho (a URL-modelo termina em /0, trocado pelo id real).
+        // Sem data-professor-id não há a quem solicitar, então esconde.
+        if (formSolicitar) {
+            var professorId = trigger && trigger.getAttribute('data-professor-id');
+            if (professorId && /^\d+$/.test(professorId)) {
+                formSolicitar.action = formSolicitar.dataset.actionTemplate
+                    .replace(/\/0(?=$|\?)/, '/' + professorId);
+                formSolicitar.hidden = false;
+            } else {
+                formSolicitar.hidden = true;
+            }
+            btnSolicitar.disabled = false;
+            avisoSolicitar.hidden = true;
+        }
+        var url = slugDinamico
+            ? frame.dataset.srcTemplate.replace('__SLUG__', encodeURIComponent(slugDinamico))
+            : frame.dataset.src;
+        if (!url) return;
+        // Na tela "Editar minha página" mostra o estilo escolhido no
+        // seletor, mesmo antes de salvar (a rota só aceita ?estilo=
+        // do próprio dono; pra qualquer outro, vale o estilo salvo).
+        var estiloEscolhido = slugDinamico
+            ? null
+            : document.querySelector('select[name="estilo_pagina"]');
+        if (estiloEscolhido && estiloEscolhido.value) {
+            url += '&estilo=' + encodeURIComponent(estiloEscolhido.value);
+        }
+        // Vai recarregar o preview: a imagem anterior não vale mais.
+        imagemPromise = null;
+        frameCarregado = false;
+        frame.src = url + '&_=' + Date.now();
+    });
+    modal.addEventListener('hidden.bs.modal', function () {
+        frame.src = 'about:blank';
+    });
+    if (formSolicitar) {
+        formSolicitar.addEventListener('submit', function (event) {
+            // Aluno que já tem professor: valida no clique, sem enviar.
+            // (O servidor valida de novo -- aluno.enviar_solicitacao.)
+            if (formSolicitar.dataset.jaTemProfessor === '1') {
+                event.preventDefault();
+                avisoSolicitar.hidden = false;
+                return;
+            }
+            // Evita pedido duplicado por duplo toque enquanto a requisição segue.
+            btnSolicitar.disabled = true;
+        });
+    }
+})();
+</script>
+{% endif %}

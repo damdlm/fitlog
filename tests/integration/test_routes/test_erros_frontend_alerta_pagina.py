@@ -28,3 +28,17 @@ def test_gerador_de_imagem_sem_promessa_solta():
     assert "imagemPromise.catch(function () {" in funcao
     carga = html.split("frame.addEventListener('load', function () {")[-1].split('});')[0]
     assert "if (!frame.src || frame.src === 'about:blank') {" in carga
+
+
+def test_watchdog_nao_acusa_crash_dentro_de_iframe():
+    # iframe (ex.: "Ver minha página") divide o sessionStorage com a página
+    # de fora, que está viva: não pode ler nem gravar o heartbeat
+    js = _ler('static/js/crash-watchdog.js')
+    assert 'try { return window.self !== window.top; } catch (e) { return true; }' in js
+    assert 'return EM_IFRAME ? null : ss();' in js
+    boot = js.split('(function checarCrashAnterior() {')[1].split('})();')[0]
+    assert 'var s = ssHeartbeat();' in boot
+    saida = js.split('function marcarSaidaLimpa() {')[1].split('}')[0]
+    assert 'var s = ssHeartbeat();' in saida
+    # o limite de recargas continua usando o sessionStorage normal
+    assert 'var s = ss();' in js.split('function podeRecarregar() {')[1].split('function mostrarOverlay')[0]
