@@ -27,7 +27,7 @@ from datetime import timedelta
 from models import db, User, RegistroTreino, HistoricoTreino
 from sqlalchemy import func, case
 from utils.format_utils import data_atual
-from .base_service import BaseService, CacheService
+from .base_service import CacheService
 import logging
 
 logger = logging.getLogger(__name__)

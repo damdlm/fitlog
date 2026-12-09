@@ -12,7 +12,6 @@
 """
 
 import logging
-from datetime import datetime, timezone
 
 from flask import Blueprint, Response, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, logout_user
@@ -20,7 +19,6 @@ from flask_login import current_user, login_required, logout_user
 import json
 
 from extensions import limiter
-from models import ConsentimentoLGPD
 from services.privacidade_service import (
     PrivacidadeService,
     TIPO_FITBOT,

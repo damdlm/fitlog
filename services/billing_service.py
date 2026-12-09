@@ -1447,7 +1447,7 @@ class BillingService:
         if subscription_id:
             assinatura = Assinatura.query.filter_by(gateway_subscription_id=subscription_id).first()
         if assinatura is None and external_reference and external_reference.isdigit():
-            assinatura = Assinatura.query.get(int(external_reference))
+            assinatura = db.session.get(Assinatura, int(external_reference))
         if assinatura is None and customer_id:
             assinatura = Assinatura.query.filter_by(gateway_customer_id=customer_id).first()
         if assinatura and pagamento_api:

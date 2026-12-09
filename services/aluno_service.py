@@ -189,7 +189,6 @@ class AlunoService(BaseService):
                 logger.warning("Tentativa de criar aluno sem permissão de admin")
                 return None
             
-            from werkzeug.security import generate_password_hash
             
             # Criar usuário
             aluno = User(

@@ -718,7 +718,6 @@ def api_reordenar_exercicios():
         data = corpo_json_objeto()
         
         versao_id = data.get('versao_id')
-        user_id = current_user.id
         treino_codigo = data.get('treino_codigo')
         nova_ordem = data.get('nova_ordem')
         
@@ -742,7 +741,7 @@ def api_reordenar_exercicios():
         else:
             return jsonify({"success": False, "error": "Erro ao reordenar"}), 500
         
-    except Exception as e:
+    except Exception:
         logger.exception("Erro na API reordenar-exercicios")
         # CORREÇÃO seção 13 (hardening de segurança): não devolver
         # str(e) ao cliente -- pode vazar detalhes internos (SQL, nomes

@@ -1,4 +1,4 @@
-from flask import render_template, redirect, url_for, flash, request, jsonify
+from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from services.ficha_lote_service import FichaLoteService
 from . import aluno_bp
@@ -301,7 +301,7 @@ def enviar_solicitacao(professor_id):
         flash('Você já tem um professor vinculado. Para solicitar outro, remova o vínculo atual primeiro.', 'warning')
         return redirect(url_for('aluno.meu_professor'))
     
-    professor = User.query.get_or_404(professor_id)
+    professor = db.get_or_404(User, professor_id)
     if professor.tipo_usuario != 'professor':
         flash('Usuário não é um professor válido.', 'danger')
         return redirect(url_for('aluno.buscar_professores'))
@@ -348,7 +348,7 @@ def cancelar_solicitacao(solicitacao_id):
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
 
-    solicitacao = SolicitacaoVinculo.query.get_or_404(solicitacao_id)
+    solicitacao = db.get_or_404(SolicitacaoVinculo, solicitacao_id)
 
     if solicitacao.aluno_id != current_user.id:
         flash('Você não tem permissão para cancelar esta solicitação.', 'danger')

@@ -23,7 +23,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import joinedload
 from sqlalchemy import func
 import logging
-import json
 from utils.validators import corpo_json_objeto
 from services.cardio import volume_da_serie
 from utils.ficha_tela import mapas_da_ficha
@@ -347,7 +346,7 @@ def novo_aluno():
 @professor_acesso_alunos_required
 def visualizar_aluno(aluno_id):
     """Visualiza detalhes de um aluno específico"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para ver este aluno.', 'danger')
@@ -377,7 +376,7 @@ def visualizar_aluno(aluno_id):
 @professor_acesso_alunos_required
 def desativar_aluno(aluno_id):
     """Desativa um aluno — ação restrita ao admin"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not current_user.is_admin:
         flash('Você não tem permissão para desativar este aluno.', 'danger')
@@ -394,7 +393,7 @@ def desativar_aluno(aluno_id):
 @professor_acesso_alunos_required
 def reativar_aluno(aluno_id):
     """Reativa um aluno — ação restrita ao admin"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not current_user.is_admin:
         flash('Você não tem permissão para reativar este aluno.', 'danger')
@@ -411,7 +410,7 @@ def reativar_aluno(aluno_id):
 @professor_acesso_alunos_required
 def remover_vinculo(aluno_id):
     """Remove o vínculo entre professor e aluno"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para remover este vínculo.', 'danger')
@@ -431,7 +430,7 @@ def remover_vinculo(aluno_id):
 @professor_acesso_alunos_required
 def editar_aluno(aluno_id):
     """Edita os dados de um aluno — ação restrita ao admin"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not current_user.is_admin:
         flash('Você não tem permissão para editar este aluno.', 'danger')
@@ -517,7 +516,7 @@ def aprovar_solicitacao(solicitacao_id):
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
     
-    solicitacao = SolicitacaoVinculo.query.get_or_404(solicitacao_id)
+    solicitacao = db.get_or_404(SolicitacaoVinculo, solicitacao_id)
     
     if solicitacao.professor_id != current_user.id and not current_user.is_admin:
         flash('Você não tem permissão para aprovar esta solicitação.', 'danger')
@@ -554,7 +553,7 @@ def recusar_solicitacao(solicitacao_id):
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
     
-    solicitacao = SolicitacaoVinculo.query.get_or_404(solicitacao_id)
+    solicitacao = db.get_or_404(SolicitacaoVinculo, solicitacao_id)
     
     if solicitacao.professor_id != current_user.id and not current_user.is_admin:
         flash('Você não tem permissão para recusar esta solicitação.', 'danger')
@@ -583,7 +582,7 @@ def recusar_solicitacao(solicitacao_id):
 @professor_acesso_alunos_required
 def exercicios_aluno(aluno_id):
     """Lista todos os exercícios do aluno"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para acessar este aluno.', 'danger')
@@ -624,7 +623,7 @@ def exercicios_aluno(aluno_id):
 @professor_acesso_alunos_required
 def novo_exercicio_aluno(aluno_id):
     """Cria um novo exercício para o aluno"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para acessar este aluno.', 'danger')
@@ -667,7 +666,7 @@ def novo_exercicio_aluno(aluno_id):
 @professor_acesso_alunos_required
 def editar_exercicio_aluno(aluno_id, exercicio_id):
     """Edita um exercício do aluno"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para acessar este aluno.', 'danger')
@@ -719,7 +718,7 @@ def editar_exercicio_aluno(aluno_id, exercicio_id):
 @professor_acesso_alunos_required
 def excluir_exercicio_aluno(aluno_id, exercicio_id):
     """Exclui um exercício do aluno"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para acessar este aluno.', 'danger')
@@ -760,7 +759,7 @@ def excluir_exercicio_aluno(aluno_id, exercicio_id):
 @professor_acesso_alunos_required
 def estatisticas_aluno(aluno_id):
     """Estatísticas detalhadas de um aluno"""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para ver as estatísticas deste aluno.', 'danger')
@@ -906,7 +905,7 @@ def progresso_aluno(aluno_id):
     treino=<id>|todos e o período: dias=N, inicio=&fim= ou tudo=1), mas
     para o aluno informado -- /api/progresso só serve o usuário logado.
     O treino filtrado precisa ser do próprio aluno."""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
 
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         return jsonify({'erro': 'Sem permissão para ver este aluno.'}), 403
@@ -934,7 +933,7 @@ def calendario_aluno(aluno_id):
     /calendar/api/eventos já valida (via BaseService.get_target_user_id)
     se este professor tem vínculo ativo com o aluno.
     """
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
 
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para ver o calendário deste aluno.', 'danger')
@@ -1003,7 +1002,7 @@ def api_buscar_alunos():
 def _aluno_ou_negar(aluno_id):
     """Busca o aluno e garante posse (professor dono ou admin). Retorna
     (aluno, None) se ok, ou (None, redirect) se acesso negado."""
-    aluno = User.query.get_or_404(aluno_id)
+    aluno = db.get_or_404(User, aluno_id)
     if not (current_user.is_admin or (current_user.is_professor() and aluno.get_professor() and aluno.get_professor().id == current_user.id)):
         flash('Você não tem permissão para acessar este aluno.', 'danger')
         return None, redirect(url_for('professor.listar_alunos'))
@@ -1363,7 +1362,7 @@ def versao_salvar_treino_aluno(aluno_id, versao_id, treino_versao_id):
     # notificação pro aluno (ver NotificacaoService.montar_diff_exercicios).
     nomes_antes = []
     try:
-        treino_atual = TreinoVersao.query.get(treino_versao_id)
+        treino_atual = db.session.get(TreinoVersao, treino_versao_id)
         if treino_atual:
             nomes_antes = [
                 (ve.exercicio.nome if ve.exercicio else '?') for ve in treino_atual.exercicios

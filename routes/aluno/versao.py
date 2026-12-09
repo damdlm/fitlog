@@ -23,7 +23,7 @@ from services.versao_service import VersaoService
 from services.exercicio_service import ExercicioService
 from services.musculo_service import MusculoService
 from services.notificacao_service import NotificacaoService
-from models import VersaoGlobal, TreinoVersao
+from models import db, VersaoGlobal, TreinoVersao
 from utils.ficha_tela import mapas_da_ficha
 from utils.meta_treino import parse_meta_form
 
@@ -238,7 +238,7 @@ def versao_salvar_treino(versao_id, treino_versao_id):
     # Best effort: se falhar por qualquer motivo, segue sem o diff.
     nomes_antes = []
     try:
-        treino_atual = TreinoVersao.query.get(treino_versao_id)
+        treino_atual = db.session.get(TreinoVersao, treino_versao_id)
         if treino_atual:
             nomes_antes = [
                 (ve.exercicio.nome if ve.exercicio else '?') for ve in treino_atual.exercicios

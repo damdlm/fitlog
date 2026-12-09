@@ -23,7 +23,7 @@ class ConfiguracaoService:
         motivo ainda não existir (ambiente novo sem rodar a migration
         de seed, testes, etc.), nunca derruba a aplicação por causa
         disso."""
-        config = ConfiguracaoApp.query.get(1)
+        config = db.session.get(ConfiguracaoApp, 1)
         if config is None:
             config = ConfiguracaoApp(id=1, cobranca_ativa=True, tela_assinatura_ativa=True)
             db.session.add(config)
@@ -87,7 +87,7 @@ class ConfiguracaoService:
         Só LÊ, nunca cria a linha singleton (nem faz commit): é chamada
         de dentro da transação única do cadastro (auth_routes.register)
         e um commit aqui confirmaria o usuário pela metade."""
-        config = ConfiguracaoApp.query.get(1)
+        config = db.session.get(ConfiguracaoApp, 1)
         return config.versao_padrao_id if config else None
 
     @staticmethod

@@ -765,6 +765,12 @@
                 {% endfor %}
             {% endif %}
         {% endwith %}
+        {% if erro_carregamento %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert" data-fl-erro-carregamento>
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>Não foi possível carregar todos os dados desta tela. Atualize a página; se continuar, fale com o suporte.
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endif %}
     </div>
     
     <!-- Conteúdo Principal -->

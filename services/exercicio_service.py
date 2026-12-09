@@ -222,7 +222,7 @@ class ExercicioService(BaseService):
                     ex.is_custom = True
                     musculo_ref = ex.musculo_ref
                     if not musculo_ref and ex.musculo_id:
-                        musculo_ref = Musculo.query.get(ex.musculo_id)
+                        musculo_ref = db.session.get(Musculo, ex.musculo_id)
                     ex.musculo_nome = musculo_ref.nome_exibicao if musculo_ref else 'Não especificado'
                     ex.musculo = ex.musculo_nome
                     set_committed_value(ex, 'registros', registros_usuario_map.get(ex.id, []))
@@ -300,7 +300,7 @@ class ExercicioService(BaseService):
                         ex.treino_ref = treinos_by_id.get(ex.treino_id)
                         musculo_ref = ex.musculo_ref
                         if not musculo_ref and ex.musculo_id:
-                            musculo_ref = Musculo.query.get(ex.musculo_id)
+                            musculo_ref = db.session.get(Musculo, ex.musculo_id)
                         ex.musculo_nome = musculo_ref.nome_exibicao if musculo_ref else 'Não especificado'
                         ex.musculo = ex.musculo_nome
                         db.session.expunge(ex)
@@ -420,7 +420,7 @@ class ExercicioService(BaseService):
             logger.info(f"Exercício customizado '{nome}' criado para usuário {user_id}")
             return exercicio
         except Exception as e:
-            BaseService.handle_error(e, f"Erro ao criar exercício customizado")
+            BaseService.handle_error(e, "Erro ao criar exercício customizado")
             return None
 
     @staticmethod
@@ -439,7 +439,7 @@ class ExercicioService(BaseService):
         """
         from models import User
 
-        professor = User.query.get(professor_id)
+        professor = db.session.get(User, professor_id)
         if not professor or not professor.is_professor():
             return
 
@@ -485,7 +485,7 @@ class ExercicioService(BaseService):
         """
         from models import User
 
-        professor = User.query.get(exercicio_professor.usuario_id)
+        professor = db.session.get(User, exercicio_professor.usuario_id)
         if not professor or not professor.is_professor():
             return
 
@@ -546,7 +546,7 @@ class ExercicioService(BaseService):
             logger.info(f"Exercício customizado {exercicio_custom_id} atualizado")
             return exercicio
         except Exception as e:
-            BaseService.handle_error(e, f"Erro ao atualizar exercício customizado")
+            BaseService.handle_error(e, "Erro ao atualizar exercício customizado")
             return None
     
     @staticmethod
@@ -590,7 +590,7 @@ class ExercicioService(BaseService):
             logger.info(f"Exercício usuário {exercicio_usuario_id} removido")
             return True
         except Exception as e:
-            BaseService.handle_error(e, f"Erro ao remover exercício usuário")
+            BaseService.handle_error(e, "Erro ao remover exercício usuário")
             return False
     
     @staticmethod
@@ -627,7 +627,7 @@ class ExercicioService(BaseService):
             logger.info(f"Exercício customizado {exercicio_custom_id} excluído")
             return True
         except Exception as e:
-            BaseService.handle_error(e, f"Erro ao excluir exercício customizado")
+            BaseService.handle_error(e, "Erro ao excluir exercício customizado")
             return False
     
     # =============================================
@@ -1066,8 +1066,7 @@ class ExercicioService(BaseService):
     def get_estatisticas_exercicio(exercicio_id, user_id=None):
         """Retorna estatísticas de um exercício"""
         try:
-            from models import RegistroTreino, HistoricoTreino
-            from sqlalchemy import func
+            from models import RegistroTreino
             
             if user_id is None:
                 user_id = BaseService.get_current_user_id()

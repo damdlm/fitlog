@@ -24,7 +24,6 @@ from datetime import datetime, timezone
 
 from models import (
     db,
-    User,
     ConsentimentoLGPD,
     PasswordResetToken,
     AlunoProfessor,
@@ -32,7 +31,6 @@ from models import (
     VersaoGlobal,
     ExercicioUsuario,
     RegistroTreino,
-    Assinatura,
     PagamentoRecebido,
 )
 from services.base_service import CacheService

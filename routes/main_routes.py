@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template
+from flask import Blueprint, redirect, render_template, url_for
 from flask_login import current_user
 from services.treino_service import TreinoService
 
@@ -48,3 +48,11 @@ def faq():
     quem ainda não tem conta, inclusive linkada a partir da tela
     pública de contato (templates/contato_publico.html)."""
     return render_template("faq.html")
+
+
+@main_bp.route("/versao/<int:versao_id>")
+def versao_endereco_antigo(versao_id):
+    """Endereço antigo da ficha. Até 12/2026 a notificação "Sua ficha de
+    treino está expirando" apontava para /versao/<id> (sem o /aluno) e dava
+    404; as notificações já gravadas no banco continuam com esse link."""
+    return redirect(url_for("aluno.ver_versao", versao_id=versao_id), code=301)

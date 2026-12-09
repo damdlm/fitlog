@@ -1,12 +1,12 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, make_response
 from flask_login import login_required, current_user
-from datetime import datetime, timezone
+from datetime import datetime
 from services.versao_service import VersaoService
 from services.exercicio_service import ExercicioService
 from services.registro_service import RegistroService
 from services.notificacao_service import NotificacaoService
 from services.cardio import MODO_TEMPO, cardio_inicial, formatar_duracao, ler_cardio_do_formulario, opcoes_tipo_cardio
-from utils.date_utils import data_para_periodo, data_para_semana, formatar_data_br, validar_data
+from utils.date_utils import data_para_periodo, data_para_semana, validar_data
 from utils.format_utils import data_atual_iso, _agora_brasil
 import logging
 
@@ -286,7 +286,7 @@ def registrar_treino():
                     break
             
             if not treino_valido:
-                flash(f"Treino não encontrado na ficha ativa para esta data!", "warning")
+                flash("Treino não encontrado na ficha ativa para esta data!", "warning")
                 treino_selecionado = None
             else:
                 # Buscar exercícios do treino nesta versão usando o CÓDIGO
@@ -479,7 +479,7 @@ def salvar_registro():
             break
     
     if not treino_valido:
-        flash(f"Treino não encontrado na ficha ativa!", "danger")
+        flash("Treino não encontrado na ficha ativa!", "danger")
         return _redirect_apos_salvar(sucesso=False, data_para_exibir=data_obj.isoformat())
     
     # Calcular período e semana a partir da data
@@ -700,7 +700,7 @@ def api_treinos_por_data():
             "treinos": treinos_disponiveis
         })
         
-    except Exception as e:
+    except Exception:
         logger.exception("Erro na API treinos-por-data")
         # CORREÇÃO seção 13 (hardening de segurança): idem -- não
         # devolver str(e) ao cliente.

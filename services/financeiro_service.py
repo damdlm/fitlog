@@ -19,7 +19,7 @@ mesmo ambiente sandbox/produção) em vez de duplicar a configuração.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 
 import requests
 

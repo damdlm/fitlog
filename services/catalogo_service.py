@@ -2,7 +2,7 @@
 Serviço para gerenciar o catálogo de exercícios - AGORA USA O BANCO DE DADOS
 (catálogo global = exercicios_sistema, importado de data/exercises.json)
 """
-from .base_service import BaseService, CacheService
+from .base_service import CacheService
 from models import db, ExercicioSistema, musculo_principal_de
 from sqlalchemy import or_
 import logging

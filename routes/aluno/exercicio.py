@@ -35,7 +35,7 @@ def exercicios():
                              musculo_destaque=musculo_destaque)
     except Exception:
         logger.exception("Erro ao carregar exercícios")
-        flash(f'Erro ao carregar exercícios.', 'danger')
+        flash('Erro ao carregar exercícios.', 'danger')
         return redirect(url_for('aluno.dashboard'))
 
 @aluno_bp.route('/exercicio/novo', methods=['GET', 'POST'])
@@ -101,7 +101,7 @@ def _buscar_exercicio_proprio_ou_flash(exercicio_id, acao_verbo):
     if exercicio:
         return exercicio
 
-    if ExercicioSistema.query.get(exercicio_id) is not None:
+    if db.session.get(ExercicioSistema, exercicio_id) is not None:
         flash(f'Este exercício faz parte do catálogo geral e não pode ser {acao_verbo}. '
               f'Crie um exercício personalizado se quiser algo diferente.', 'warning')
     else:

@@ -30,7 +30,7 @@ def montar(caminho_db):
     with contextlib.redirect_stdout(io.StringIO()):
         from app import create_app
     from models import (db, User, AlunoProfessor, VersaoGlobal, TreinoVersao, VersaoExercicio, ExercicioSistema,
-                        ExercicioUsuario, RegistroTreino, HistoricoTreino)
+                        ExercicioUsuario, RegistroTreino, HistoricoTreino, Plano)
     from tests.conftest import _seed_telas_controladas, _seed_telas_controladas_professor
     from tests.ux.harness import config_para
     from services.billing_service import BillingService
@@ -54,6 +54,17 @@ def montar(caminho_db):
         db.create_all()
         _seed_telas_controladas()
         _seed_telas_controladas_professor()
+        # Planos como ficam em produção depois das migrações de cobrança
+        # (a7b8c9d0e1f2, b9c0d1e2f3a4, a2b3c4d5e6f7). Sem eles, convidar o
+        # 3º aluno caía em "Nenhum plano de gestão ativo cobre N alunos".
+        db.session.add_all([
+            Plano(codigo='professor_pro', nome='Plano Pró', tipo_usuario='professor',
+                  preco_centavos=1090, min_alunos=3, max_alunos=9, ativo=True),
+            Plano(codigo='professor_premium', nome='Plano Premium', tipo_usuario='professor',
+                  preco_centavos=2990, min_alunos=10, max_alunos=None, ativo=True),
+            Plano(codigo='aluno_fit', nome='Plano Fit', tipo_usuario='aluno',
+                  preco_centavos=599, ativo=True),
+        ])
         with open(sx.JSON_PATH, encoding='utf-8') as f:
             db.session.bulk_insert_mappings(ExercicioSistema, [sx.parse_registro(r) for r in json.load(f)])
         db.session.commit()

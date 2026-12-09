@@ -10,7 +10,9 @@ resolvida no calendário/modal de exercícios), e reporta via POST
 público (sem login) para /admin/crash-logs/api/reportar.
 
 Backend: app.py:erro_500 grava aqui antes de renderizar a página de
-erro genérica.
+erro genérica. Os erros que os serviços capturam e tratam sozinhos
+(BaseService.handle_error: devolvem lista vazia/None e a tela segue)
+também entram, com tipo 'tratado' -- senão só apareceriam no log.
 
 Tudo gravado em best-effort -- uma falha ao registrar o log NUNCA pode
 impedir a recuperação em si (nem o reload do frontend, nem a resposta
@@ -18,6 +20,8 @@ impedir a recuperação em si (nem o reload do frontend, nem a resposta
 
 import logging
 import re
+import time
+import traceback
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -31,6 +35,12 @@ logger = logging.getLogger(__name__)
 # crescer indefinidamente -- limpeza roda junto do cron semanal de
 # notificações (ver app.py, comando `notificacoes-limpar`).
 RETENCAO_DIAS = 30
+
+# Erro tratado que se repete em laço (ex: banco fora do ar, uma tela que
+# chama o mesmo serviço várias vezes) vira UM registro por minuto por
+# contexto em cada worker, em vez de encher a tabela.
+INTERVALO_MINIMO_TRATADO_S = 60
+_ultimo_tratado = {}
 
 TIPOS_FRONTEND_VALIDOS = {'js_error', 'promise_rejeitada', 'ui_travada', 'crash_anterior'}
 
@@ -147,6 +157,53 @@ class CrashLogService:
         except Exception:
             db.session.rollback()
             logger.exception("CrashLog: falha ao registrar travamento de backend")
+            return None
+
+    @staticmethod
+    def registrar_tratado(contexto, erro, url=None, usuario_id=None):
+        """Grava um erro que o serviço capturou e tratou (devolveu lista
+        vazia/None em vez de estourar 500). Chamado por
+        BaseService.handle_error, depois do rollback. Sem request (cron),
+        url e usuário ficam vazios. Repetições do mesmo contexto em menos
+        de INTERVALO_MINIMO_TRATADO_S segundos são ignoradas."""
+        try:
+            chave = _normalizar_mensagem(contexto)
+            agora = time.monotonic()
+            ultimo = _ultimo_tratado.get(chave)
+            if ultimo is not None and agora - ultimo < INTERVALO_MINIMO_TRATADO_S:
+                return None
+            _ultimo_tratado[chave] = agora
+
+            if url is None or usuario_id is None:
+                try:
+                    from flask import has_request_context, request
+                    from flask_login import current_user
+                    if has_request_context():
+                        if url is None:
+                            url = request.path
+                        if usuario_id is None and current_user.is_authenticated:
+                            usuario_id = current_user.id
+                except Exception:
+                    pass
+
+            detalhes = ''.join(traceback.format_exception(type(erro), erro, erro.__traceback__))
+            log = CrashLog(
+                origem='backend',
+                tipo='tratado',
+                mensagem=f'{contexto}: {type(erro).__name__}: {erro}'[:2000],
+                detalhes=detalhes[:8000] or None,
+                url=(url or '')[:500] or None,
+                usuario_id=usuario_id,
+            )
+            db.session.add(log)
+            db.session.commit()
+            return log
+        except Exception:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+            logger.exception("CrashLog: falha ao registrar erro tratado")
             return None
 
     @staticmethod

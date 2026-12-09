@@ -9,11 +9,12 @@ específico.
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy.exc import IntegrityError
 
 from models import db, AcessoTela
+from utils.format_utils import data_atual
 
 logger = logging.getLogger(__name__)
 
@@ -43,20 +44,27 @@ class AcessoTelaService:
             return False
         return True
 
+    @staticmethod
+    def _incrementar(endpoint, papel, dia):
+        """UPDATE atômico (contagem = contagem + 1) direto no banco: uma
+        consulta só, e dois workers contando a mesma tela ao mesmo tempo
+        não perdem acesso -- o antigo ler-somar-gravar em Python perdia.
+        Retorna quantas linhas mudou (0 = ainda não existe a do dia)."""
+        return (AcessoTela.query
+                .filter_by(endpoint=endpoint, papel=papel, data=dia)
+                .update({AcessoTela.contagem: AcessoTela.contagem + 1}, synchronize_session=False))
+
     @classmethod
     def registrar_acesso(cls, endpoint, papel, quando=None):
-        """Incrementa em 1 o contador de hoje para (endpoint, papel).
-        Best-effort: nunca propaga exceção -- uma falha aqui não pode
-        derrubar a resposta normal da página."""
+        """Incrementa em 1 o contador de hoje (dia de Brasília) para
+        (endpoint, papel). Best-effort: nunca propaga exceção -- uma falha
+        aqui não pode derrubar a resposta normal da página."""
         if papel not in _PAPEIS_VALIDOS:
             papel = "anonimo"
-        dia = quando or date.today()
+        dia = quando or data_atual()
 
         try:
-            linha = AcessoTela.query.filter_by(endpoint=endpoint, papel=papel, data=dia).first()
-            if linha:
-                linha.contagem += 1
-            else:
+            if not cls._incrementar(endpoint, papel, dia):
                 db.session.add(AcessoTela(endpoint=endpoint, papel=papel, data=dia, contagem=1))
             db.session.commit()
         except IntegrityError:
@@ -65,10 +73,8 @@ class AcessoTelaService:
             # só precisamos incrementar em cima do que já foi criado.
             db.session.rollback()
             try:
-                linha = AcessoTela.query.filter_by(endpoint=endpoint, papel=papel, data=dia).first()
-                if linha:
-                    linha.contagem += 1
-                    db.session.commit()
+                cls._incrementar(endpoint, papel, dia)
+                db.session.commit()
             except Exception:
                 db.session.rollback()
                 logger.exception("AcessoTela: falha ao registrar acesso (retry) endpoint=%s", endpoint)
@@ -89,7 +95,7 @@ class AcessoTelaService:
         """Ranking de telas mais acessadas nos últimos `dias` dias,
         com o total por papel (aluno/professor/admin/anonimo)."""
         try:
-            desde = date.today() - timedelta(days=dias)
+            desde = data_atual() - timedelta(days=dias)
             linhas = AcessoTela.query.filter(AcessoTela.data >= desde).all()
 
             por_endpoint = {}

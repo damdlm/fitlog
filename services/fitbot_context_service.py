@@ -22,7 +22,7 @@ import logging
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from services.base_service import BaseService, CacheService
+from services.base_service import CacheService
 from services.versao_service import VersaoService
 from services.registro_service import RegistroService
 from services.estatistica_service import EstatisticaService
@@ -218,9 +218,9 @@ class FitBotContextService:
     # ------------------------------------------------------------------
     @staticmethod
     def _contexto_perfil(user_id):
-        from models import User
+        from models import db, User
 
-        usuario = User.query.get(user_id)
+        usuario = db.session.get(User, user_id)
         if not usuario:
             return None
         return {"usuario": {"nome": usuario.nome_completo or usuario.username}}
@@ -248,9 +248,9 @@ class FitBotContextService:
         mesma agregação (e o mesmo cache de 60s) que já alimenta o
         dashboard operacional do professor -- nenhuma query nova.
         """
-        from models import User
+        from models import db, User
 
-        usuario = User.query.get(user_id)
+        usuario = db.session.get(User, user_id)
         if not usuario or not usuario.is_professor():
             return None
 
@@ -302,9 +302,9 @@ class FitBotContextService:
     # ------------------------------------------------------------------
     @staticmethod
     def _contexto_treino_atual(user_id):
-        from models import User
+        from models import db, User
 
-        usuario = User.query.get(user_id)
+        usuario = db.session.get(User, user_id)
         if not usuario:
             return None
 

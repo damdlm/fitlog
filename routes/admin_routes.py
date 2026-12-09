@@ -280,7 +280,7 @@ def exercicio_detalhes(exercicio_id):
         exercicio = exercicio_usuario
         exercicio.tipo = 'usuario'
     else:
-        exercicio_base = ExercicioSistema.query.get(exercicio_id)
+        exercicio_base = db.session.get(ExercicioSistema, exercicio_id)
         if exercicio_base:
             exercicio = exercicio_base
             exercicio.tipo = 'base'

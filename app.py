@@ -504,6 +504,16 @@ def create_app(config_class=None):
         return flask_jsonify({'erro': mensagem, 'resposta': mensagem, 'ok': False}), 403
 
     @app.context_processor
+    def _aviso_erro_carregamento():
+        """Faixa "não foi possível carregar" quando algum serviço tratou
+        um erro nesta requisição (BaseService.handle_error marca o
+        request) -- sem isto a tela vinha vazia ("nenhum treino") sem
+        explicar."""
+        from flask import has_request_context, request as flask_request
+        return {'erro_carregamento': has_request_context()
+                and bool(flask_request.environ.get('fitlog.erro_tratado'))}
+
+    @app.context_processor
     def _aviso_confirmar_email():
         """Faixa "confirme seu e-mail" no topo durante a carência."""
         from flask_login import current_user as flask_current_user

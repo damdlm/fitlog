@@ -28,7 +28,7 @@ from extensions import limiter
 from services.versao_service import VersaoService
 from services.exercicio_service import ExercicioService
 from services.notificacao_service import NotificacaoService
-from models import TreinoVersao
+from models import db, TreinoVersao
 from utils.meta_treino import parse_meta_form
 
 logger = logging.getLogger(__name__)
@@ -209,7 +209,7 @@ def cadastrar_treinos_salvar_treino(versao_id, treino_versao_id):
     # notificação pro professor (ver NotificacaoService.montar_diff_exercicios).
     nomes_antes = []
     try:
-        treino_atual = TreinoVersao.query.get(treino_versao_id)
+        treino_atual = db.session.get(TreinoVersao, treino_versao_id)
         if treino_atual:
             nomes_antes = [
                 (ve.exercicio.nome if ve.exercicio else '?') for ve in treino_atual.exercicios

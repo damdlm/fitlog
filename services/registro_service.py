@@ -239,7 +239,7 @@ class RegistroService(BaseService):
             return registros
             
         except Exception as e:
-            BaseService.handle_error(e, f"Erro ao buscar registros por data")
+            BaseService.handle_error(e, "Erro ao buscar registros por data")
             return []
     
     @staticmethod
@@ -630,7 +630,6 @@ class RegistroService(BaseService):
     def get_estatisticas_exercicio(exercicio_id, user_id=None):
         """Retorna estatísticas de um exercício"""
         try:
-            from sqlalchemy import func
             
             user_id = user_id or BaseService.get_current_user_id()
             if not user_id:

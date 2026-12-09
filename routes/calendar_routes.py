@@ -5,7 +5,6 @@ from services.cardio import eh_cardio, formatar_duracao, serie_para_dict, volume
 from services.treino_service import TreinoService
 from utils.decorators import acesso_premium_required
 from datetime import datetime, timezone, timedelta
-import calendar
 import logging
 
 calendar_bp = Blueprint('calendar', __name__)
@@ -51,7 +50,6 @@ def api_eventos():
         # Parâmetros opcionais de filtro
         ano = request.args.get('ano', type=int)
         mes = request.args.get('mes', type=int)
-        treino_id = request.args.get('treino_id')
         aluno_id = request.args.get('aluno_id', type=int)
 
         # get_target_user_id já valida: se aluno_id não pertencer a este

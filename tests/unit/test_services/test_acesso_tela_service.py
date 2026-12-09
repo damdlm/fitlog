@@ -2,6 +2,7 @@
 tela (ver models.AcessoTela)."""
 from datetime import date, timedelta
 
+from utils.format_utils import data_atual
 from models import db, AcessoTela
 from services.acesso_tela_service import AcessoTelaService
 
@@ -32,7 +33,7 @@ class TestRegistrarAcesso:
             assert linha.endpoint == 'aluno.versoes'
             assert linha.papel == 'aluno'
             assert linha.contagem == 1
-            assert linha.data == date.today()
+            assert linha.data == data_atual()  # dia de Brasília, não o UTC
 
     def test_segundo_acesso_no_mesmo_dia_incrementa(self, app):
         with app.app_context():
@@ -107,3 +108,23 @@ class TestGetRelatorio:
             resultado = AcessoTelaService.get_relatorio(dias=30)
 
         assert resultado['total_geral'] == 1
+
+
+class TestIncrementoAtomico:
+
+    def test_incrementa_sobre_o_valor_do_banco(self, app):
+        """O incremento parte do valor que está no banco (UPDATE contagem =
+        contagem + 1). A corrida real entre dois workers não dá para
+        reproduzir no SQLite dos testes; aqui fica garantido o resultado."""
+        with app.app_context():
+            AcessoTelaService.registrar_acesso('aluno.versoes', 'aluno')
+            linha = AcessoTela.query.one()
+            assert linha.contagem == 1
+            db.session.execute(
+                db.text("UPDATE acessos_tela SET contagem = 10 WHERE id = :id"), {'id': linha.id})
+            db.session.commit()
+
+            AcessoTelaService.registrar_acesso('aluno.versoes', 'aluno')
+
+            db.session.expire_all()
+            assert AcessoTela.query.one().contagem == 11

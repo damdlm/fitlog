@@ -268,10 +268,13 @@ class TestCadastroAplicaPlanoPadrao:
         with app.app_context():
             self._configurar_modelo()
 
-            def _explode(*a, **kw):
-                raise RuntimeError('falha simulada')
-            monkeypatch.setattr(ExercicioUsuario, 'query',
-                                type('Q', (), {'get': staticmethod(_explode)})())
+            get_original = db.session.get
+
+            def _explode(modelo, *a, **kw):
+                if modelo is ExercicioUsuario:
+                    raise RuntimeError('falha simulada')
+                return get_original(modelo, *a, **kw)
+            monkeypatch.setattr(db.session, 'get', _explode)
 
             self._registrar(client, 'aluno_falha')
             aluno = User.query.filter_by(username='aluno_falha').first()

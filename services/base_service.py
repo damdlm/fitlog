@@ -3,7 +3,6 @@
 from flask_login import current_user
 from models import db, User, AlunoProfessor
 import logging
-import time
 from functools import wraps
 
 from extensions import cache as flask_cache
@@ -71,7 +70,6 @@ class CacheService:
             redis_client = getattr(getattr(flask_cache, 'cache', None), '_write_client', None) \
                 or getattr(getattr(flask_cache, 'cache', None), '_read_client', None)
             if redis_client is not None:
-                prefixo = getattr(flask_cache.cache, 'key_prefix', '') or ''
                 chaves_para_apagar = [
                     k for k in redis_client.scan_iter(match=f"*{pattern}*", count=100)
                 ]
@@ -181,6 +179,16 @@ class BaseService:
         """Tratamento padronizado de erros"""
         logger.error(f"{message}: {str(e)}", exc_info=True)
         db.session.rollback()
+        # Também no painel /admin/crash-logs: a tela segue (lista vazia,
+        # None), então sem isto o erro só existiria no log.
+        from services.crash_log_service import CrashLogService
+        CrashLogService.registrar_tratado(message, e)
+        # A tela que estiver sendo montada mostra o aviso de erro de
+        # carregamento (app.py:_aviso_erro_carregamento e base.html). A
+        # marca fica no próprio request: some sozinha na requisição seguinte.
+        from flask import has_request_context, request
+        if has_request_context():
+            request.environ['fitlog.erro_tratado'] = True
         return None
     
     @staticmethod

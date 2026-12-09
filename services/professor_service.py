@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from models import db, User, AlunoProfessor
+from models import db, User
 from .base_service import BaseService
 import logging
 

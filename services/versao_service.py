@@ -1,11 +1,10 @@
 """Serviço para operações com versões de treino"""
 
-from models import db, VersaoGlobal, TreinoVersao, VersaoExercicio, ExercicioCustomizado, Musculo, RegistroTreino, User
+from models import db, VersaoGlobal, TreinoVersao, VersaoExercicio, Musculo, RegistroTreino
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
 from .base_service import BaseService
-from .exercicio_service import ExercicioService
 from utils.date_utils import converter_periodo_para_data
 from utils.format_utils import data_atual
 import logging
@@ -868,7 +867,7 @@ class VersaoService(BaseService):
         if not user_id:
             raise ValueError("Usuário não autenticado.")
 
-        versao = VersaoService._get_versao_editavel(versao_id, user_id, permitir_finalizada=permitir_finalizada)
+        VersaoService._get_versao_editavel(versao_id, user_id, permitir_finalizada=permitir_finalizada)
 
         nome_treino = (nome_treino or '').strip()
         descricao_treino = (descricao_treino or '').strip()
@@ -1313,7 +1312,7 @@ class VersaoService(BaseService):
         if exercicio_professor_id in cache:
             return cache[exercicio_professor_id]
 
-        exercicio_professor = ExercicioUsuario.query.get(exercicio_professor_id)
+        exercicio_professor = db.session.get(ExercicioUsuario, exercicio_professor_id)
         if not exercicio_professor or exercicio_professor.usuario_id != professor_id:
             cache[exercicio_professor_id] = None
             return None
@@ -1379,7 +1378,7 @@ class VersaoService(BaseService):
             if not versao_padrao_id:
                 return None
 
-            origem = VersaoGlobal.query.get(versao_padrao_id)
+            origem = db.session.get(VersaoGlobal, versao_padrao_id)
             if not origem:
                 return None
 
@@ -1421,7 +1420,7 @@ class VersaoService(BaseService):
                 def _exercicio_do_aluno(exercicio_admin_id):
                     if exercicio_admin_id in copias_do_aluno:
                         return copias_do_aluno[exercicio_admin_id]
-                    ex_admin = ExercicioUsuario.query.get(exercicio_admin_id)
+                    ex_admin = db.session.get(ExercicioUsuario, exercicio_admin_id)
                     if not ex_admin or ex_admin.usuario_id != origem.user_id:
                         copias_do_aluno[exercicio_admin_id] = None
                         return None
@@ -1567,7 +1566,7 @@ class VersaoService(BaseService):
                 prazo_txt = f"venceu há {abs(dias)} dia(s)"
 
             nome_dono = dono.nome_completo or dono.username
-            url_versao = f"/versao/{versao.id}"
+            url_versao = f"/aluno/versao/{versao.id}"
 
             try:
                 # Sempre notifica o dono da versão (aluno auto-gerido ou

@@ -1,4 +1,3 @@
-from flask import current_app
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
 from datetime import datetime, timezone, timedelta
@@ -314,7 +313,7 @@ class User(UserMixin, db.Model):
         registro = User._lookup_valid_reset_token(token)
         if registro is None:
             return None
-        return User.query.get(registro.user_id)
+        return db.session.get(User, registro.user_id)
 
     @staticmethod
     def invalidate_reset_token(token):
