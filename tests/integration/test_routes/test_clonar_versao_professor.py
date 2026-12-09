@@ -161,12 +161,14 @@ class TestServicoClonar:
 
         assert nova.numero_versao == 5
 
-    def test_descricao_e_truncada_em_200(self, cenario):
+    def test_descricao_no_limite_de_200_e_mantida(self, cenario):
+        # A coluna é VARCHAR(200): o Postgres recusa descrição maior, então
+        # 200 é o maior caso real (o SQLite dos testes aceitava 300).
         prof, aluno = cenario
-        origem = _versao(prof, 'x' * 300)
+        origem = _versao(prof, 'x' * 200)
         _treino(origem)
 
-        assert len(VersaoService.clonar_versao_de_professor(origem, prof, aluno).descricao) == 200
+        assert VersaoService.clonar_versao_de_professor(origem, prof, aluno).descricao == 'x' * 200
 
     # -- validade -------------------------------------------------------
 

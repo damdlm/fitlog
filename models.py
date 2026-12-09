@@ -64,6 +64,10 @@ class SolicitacaoVinculo(db.Model):
 
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
+    # Busca do mapa por área (migração e2f4a6c8b0d1).
+    __table_args__ = (
+        db.Index('ix_users_professor_geo', 'professor_latitude', 'professor_longitude'),
+    )
     
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
@@ -145,7 +149,7 @@ class User(UserMixin, db.Model):
     # (mesma chamada à BrasilAPI) -- guardados à parte das coordenadas
     # pra permitir busca textual por cidade no mapa (ex: "Jaraguá do Sul"),
     # sem depender de bounding box.
-    professor_cidade = db.Column(db.String(120), nullable=True)
+    professor_cidade = db.Column(db.String(120), nullable=True, index=True)
     professor_uf = db.Column(db.String(2), nullable=True)
     # Opt-in -- o professor só aparece no mapa se marcar isto (padrão False).
     professor_visivel_no_mapa = db.Column(db.Boolean, nullable=False, default=False)
@@ -520,7 +524,7 @@ class Plano(db.Model):
     __tablename__ = 'planos'
 
     id = db.Column(db.Integer, primary_key=True)
-    codigo = db.Column(db.String(30), unique=True, nullable=False)
+    codigo = db.Column(db.String(30), unique=True, index=True, nullable=False)
     nome = db.Column(db.String(60), nullable=False)
     tipo_usuario = db.Column(db.String(20), nullable=False)  # 'aluno' ou 'professor'
     preco_centavos = db.Column(db.Integer, nullable=False)
@@ -611,7 +615,7 @@ class TelaControlada(db.Model):
     __tablename__ = 'telas_controladas'
 
     id = db.Column(db.Integer, primary_key=True)
-    chave = db.Column(db.String(50), unique=True, nullable=False)
+    chave = db.Column(db.String(50), unique=True, index=True, nullable=False)
     nome_exibicao = db.Column(db.String(100), nullable=False)
     bloqueia_sem_plano = db.Column(db.Boolean, nullable=False, default=False)
     atualizado_em = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
@@ -651,7 +655,7 @@ class TelaControladaProfessor(db.Model):
     __tablename__ = 'telas_controladas_professor'
 
     id = db.Column(db.Integer, primary_key=True)
-    chave = db.Column(db.String(50), unique=True, nullable=False)
+    chave = db.Column(db.String(50), unique=True, index=True, nullable=False)
     nome_exibicao = db.Column(db.String(100), nullable=False)
     bloqueia_sem_plano = db.Column(db.Boolean, nullable=False, default=False)
     atualizado_em = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
@@ -845,7 +849,8 @@ class PagamentoRecebido(db.Model):
     taxa_asaas_centavos = db.Column(db.Integer, nullable=True)  # None quando o Asaas não informou netValue no webhook
     valor_liquido_centavos = db.Column(db.Integer, nullable=True)
 
-    confirmado_em = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    confirmado_em = db.Column(db.DateTime(timezone=True), nullable=False, index=True,
+                              default=lambda: datetime.now(timezone.utc))
 
     usuario = db.relationship('User', foreign_keys=[usuario_id])
     plano = db.relationship('Plano', foreign_keys=[plano_id])

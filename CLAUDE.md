@@ -58,6 +58,15 @@ alunos registrarem treinos e professores gerenciarem fichas. Produção no Railw
   `tests/unit/test_services/test_exercicio_service_extra.py` (`_criar_usuario`
   com senha `SenhaForte123!`, `_criar_versao_com_treino`, `_criar_exercicio_base`).
   Recursos premium (estatísticas) precisam de `BillingService.iniciar_trial(u)`.
+- CI cancela a execução anterior quando chega push novo no mesmo branch
+  (`concurrency`); o job "postgres" só roda se o commit mexe em `.py`,
+  `migrations/`, `data/`, `tests/`, requirements ou no CI (job "mudancas").
+- Postgres (job "postgres" do CI, 3 partes): `TEST_DATABASE_URL` roda os
+  testes de integração num Postgres (tabelas criadas uma vez e esvaziadas a
+  cada teste); `MIGRACOES_DATABASE_URL` roda `tests/migracoes/` (upgrade do
+  zero, comparação migrações x models, downgrade/upgrade). Mudou o schema
+  num model? A migração vai no mesmo commit, senão esse job falha. Detalhes
+  em `docs/MIGRATIONS.md`. Use sempre um banco descartável.
 - Teste de migração: carregue o arquivo com `importlib` e rode
   `downgrade`/`upgrade` via `alembic.operations.Operations` (exemplo em
   `tests/integration/test_routes/test_mapa_muscular.py::test_migracao_peso`).

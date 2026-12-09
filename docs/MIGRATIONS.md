@@ -3,22 +3,25 @@
 O FitLog usa uma estratégia **híbrida** para o schema do banco — importante
 entender isso antes de mexer em `models.py` ou em `migrations/`.
 
-## 1. Banco novo (dev local, ambiente novo) → `db.create_all()`
+## 1. Banco novo
 
-Ao subir a aplicação pela primeira vez contra um banco vazio, o
-SQLAlchemy cria todas as tabelas a partir do estado atual de
-`models.py` via `db.create_all()` (chamado no boot da app / nos
-fixtures de teste em `tests/conftest.py`). Não existe uma migração
-Alembic "baseline" com o schema inteiro — isso é proposital, pra não
-manter dois lugares descrevendo a mesma coisa (os models já são a
-fonte da verdade do schema inicial).
+- **Testes e dev local** → `db.create_all()` (boot da app em dev e
+  fixtures de `tests/conftest.py`): rápido, a partir de `models.py`.
+- **Qualquer banco que vai durar** (outro ambiente no Railway, banco
+  recriado do zero) → `alembic upgrade head`. Desde 12/2026 isso funciona
+  num banco vazio: a migração base `0a0b0c0d0e0f` cria as tabelas que já
+  existiam antes de o projeto usar o Alembic (antes, a primeira migração
+  supunha essas tabelas criadas por `create_all()` e o upgrade do zero
+  falhava).
+
+A base é história congelada: nunca é editada. Mudança de schema é sempre
+uma migração nova (seção 2). Produção não executa a base -- o banco já
+está registrado numa revisão posterior.
 
 ## 2. Banco existente (produção) → migrações incrementais do Alembic
 
-Uma vez que o banco de produção já existe e tem dados, `db.create_all()`
-não altera tabelas existentes (ele só cria o que não existe). Qualquer
-mudança de schema em um banco que já está rodando — nova coluna, nova
-tabela, alteração de tipo — **precisa** de uma migração Alembic:
+`db.create_all()` não altera tabelas existentes. Qualquer mudança de
+schema -- coluna, tabela, índice, tipo -- **precisa** de uma migração:
 
 ```bash
 # depois de alterar models.py
@@ -27,19 +30,39 @@ alembic revision --autogenerate -m "descricao da mudanca"
 alembic upgrade head
 ```
 
-Por isso `migrations/versions/` hoje tem só migrações incrementais
-(ex: `a1b2c3d4e5f6_add_tempo_treino_to_historico_treino.py`, que
-adiciona uma coluna) em vez de uma migração completa do zero — elas
-assumem que o schema-base já foi criado por `create_all()` em algum
-momento.
+Encadeie no `down_revision` da última migração (uma única head).
+
+## 3. O CI confere migrações e models (job "postgres")
+
+`tests/migracoes/test_migracoes_postgres.py`, num Postgres 18 igual ao de
+produção:
+
+- `upgrade head` num banco vazio e comparação com os models
+  (`alembic.autogenerate.compare_metadata`): coluna, índice ou restrição
+  no model sem migração -- ou o contrário -- falha o CI e segura o deploy;
+- `downgrade -1` + `upgrade head` (a migração nova desce e sobe);
+- `downgrade base` + `upgrade head` (o histórico inteiro);
+- banco já na head (como produção) não executa nada.
+
+Para rodar localmente, num banco **descartável** (o teste apaga o schema):
+
+```bash
+MIGRACOES_DATABASE_URL=postgresql+psycopg://usuario@localhost/descartavel \
+    python -m pytest tests/migracoes --no-cov
+```
+
+O mesmo job roda `tests/integration` no Postgres (`TEST_DATABASE_URL`).
+
+O job só roda quando o commit mexe em código Python, `migrations/`,
+`data/`, testes, requirements ou no CI (job "mudancas"); commit só de
+CSS/JS/template/imagem o pula.
 
 ## Regra prática ao alterar `models.py`
 
-- **Só mexendo em dev local, sem produção rodando ainda?** Não precisa
-  gerar migração — `create_all()` já resolve.
-- **Mudança que vai rodar contra um banco de produção existente
-  (Railway)?** Sempre gere e commite a migração Alembic correspondente,
-  e rode `alembic upgrade head` como parte do deploy.
+- Toda mudança de schema em `models.py` vai junto com a migração
+  correspondente, no mesmo commit -- sem ela o job "postgres" do CI falha
+  (e o Railway não faz o deploy). O `alembic upgrade head` de produção roda
+  no Pre-Deploy do serviço web.
 
 ## Verificando estado atual
 

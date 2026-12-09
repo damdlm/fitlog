@@ -11,7 +11,7 @@ if hasattr(time, 'tzset'):
     time.tzset()
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from app import create_app
 from models import db as _db
@@ -19,7 +19,18 @@ from config import Config
 
 class TestConfig(Config):
     TESTING = True
-    SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
+    # TEST_DATABASE_URL (opcional) roda os testes num Postgres de verdade --
+    # usado pelo job "postgres" do CI, que pega diferenças entre o SQLite
+    # dos testes e o Postgres da produção. Sem ela, SQLite em memória.
+    # ATENÇÃO: cada teste apaga todas as tabelas no fim (drop_all); nunca
+    # aponte para um banco com dados.
+    SQLALCHEMY_DATABASE_URI = os.environ.get('TEST_DATABASE_URL') or 'sqlite:///:memory:'
+    if SQLALCHEMY_DATABASE_URI.startswith('postgresql'):
+        # Sessão em UTC, como o Postgres de produção (o serviço no Railway
+        # não define fuso): datas gravadas em colunas sem fuso não mudam de
+        # dia conforme a máquina onde o teste roda.
+        SQLALCHEMY_ENGINE_OPTIONS = {**Config.SQLALCHEMY_ENGINE_OPTIONS,
+                                     'connect_args': {'options': '-c timezone=UTC'}}
     WTF_CSRF_ENABLED = False
     # Testes criam usuários direto no banco, sem confirmar e-mail; os testes
     # de verificação de e-mail ligam esta flag explicitamente.
@@ -47,6 +58,35 @@ def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
         cursor.close()
 
 
+_EM_POSTGRES = TestConfig.SQLALCHEMY_DATABASE_URI.startswith('postgresql')
+
+if _EM_POSTGRES:
+    # Começa de um banco limpo (sobra de uma execução interrompida).
+    # As tabelas são criadas uma vez (create_all do create_app) e
+    # esvaziadas depois de cada teste: criar e apagar as 30 tabelas por
+    # teste, como no SQLite em memória, deixava a suíte ~10x mais lenta.
+    from sqlalchemy import create_engine as _create_engine
+    _motor = _create_engine(TestConfig.SQLALCHEMY_DATABASE_URI)
+    _db.metadata.drop_all(_motor)
+    _motor.dispose()
+
+
+def _esvaziar_tabelas_postgres():
+    # Cada teste cria um app (e um pool de conexões) novo; conexões de
+    # testes anteriores que ficaram abertas -- às vezes no meio de uma
+    # transação -- travariam o TRUNCATE. Num banco só de testes, derrubar
+    # todas as outras conexões é o jeito determinístico de seguir.
+    _db.session.execute(text(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+    ))
+    nomes = ', '.join(f'"{t.name}"' for t in _db.metadata.sorted_tables)
+    _db.session.execute(text(f'TRUNCATE {nomes} RESTART IDENTITY CASCADE'))
+    _db.session.commit()
+    _db.session.remove()
+    _db.engine.dispose()
+
+
 @pytest.fixture
 def app():
     app = create_app(TestConfig)
@@ -56,7 +96,10 @@ def app():
         _seed_telas_controladas_professor()
         yield app
         _db.session.remove()
-        _db.drop_all()
+        if _EM_POSTGRES:
+            _esvaziar_tabelas_postgres()
+        else:
+            _db.drop_all()
 
 
 def _seed_telas_controladas():
