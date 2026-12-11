@@ -3854,9 +3854,16 @@ function tocarBipe() {
                 const cargas = [];
                 const repsLista = [];
                 let volumeEx = 0;
+                // Série cujo campo ficou vazio na tabela usa a carga/reps
+                // da linha -- mesmo fallback do backend ao salvar
+                // (routes/register_routes.py) e do atualizarResumo().
+                const cargaPadrao = parseFloat(carga);
+                const repsPadrao = parseInt(reps);
                 for (let n = 1; n <= nSeries; n++) {
-                    const c = parseFloat((box.querySelector(`.carga-serie-input[data-serie="${n}"]`) || {}).value);
-                    const r = parseInt((box.querySelector(`.reps-serie-input[data-serie="${n}"]`) || {}).value);
+                    const cRaw = (box.querySelector(`.carga-serie-input[data-serie="${n}"]`) || {}).value;
+                    const rRaw = (box.querySelector(`.reps-serie-input[data-serie="${n}"]`) || {}).value;
+                    const c = (cRaw === undefined || cRaw === '') ? cargaPadrao : parseFloat(cRaw);
+                    const r = (rRaw === undefined || rRaw === '') ? repsPadrao : parseInt(rRaw);
                     if (!isNaN(c)) cargas.push(c);
                     if (!isNaN(r)) repsLista.push(r);
                     volumeEx += (isNaN(c) ? 0 : c) * (isNaN(r) ? 0 : r);
