@@ -334,10 +334,6 @@ class User(UserMixin, db.Model):
     def is_aluno(self):
         return self.tipo_usuario == 'aluno'
 
-    def pesos_corporais_count(self):
-        """Quantas pesagens o usuário tem (histórico em pesos_corporais)."""
-        return PesoCorporal.query.filter_by(usuario_id=self.id).count()
-
     def pode_gerenciar_treino_proprio(self):
         """
         Retorna True se o usuário pode ter seus próprios exercícios,

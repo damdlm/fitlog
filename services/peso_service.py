@@ -15,6 +15,8 @@ Regras:
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from sqlalchemy.exc import IntegrityError
+
 from models import db, PesoCorporal, User
 
 PESO_MIN = 30
@@ -27,6 +29,7 @@ ALERTA_DIAS_MIN = 21
 ALERTA_DIAS_MAX = 35
 ALERTA_PCT = 3.0            # >= 3% do peso
 ALERTA_PESAGEM_RECENTE = 14  # última pesagem com no máximo 14 dias
+DIAS_MAXIMO_PASSADO = 3660   # pesagem com até ~10 anos (o formulário oferece 10 anos; folga dos bissextos)
 
 
 class PesoInvalido(ValueError):
@@ -41,7 +44,9 @@ def normalizar_peso(valor):
         peso = Decimal(txt).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError):
         raise PesoInvalido('Informe o peso em kg, por exemplo 80,5.')
-    if not (PESO_MIN <= peso <= PESO_MAX):
+    # "NaN"/"Infinity" viram Decimal sem erro, e comparar NaN com a faixa
+    # levanta InvalidOperation (500). Recusa antes de comparar.
+    if not peso.is_finite() or not (PESO_MIN <= peso <= PESO_MAX):
         raise PesoInvalido(f'O peso deve estar entre {PESO_MIN} e {PESO_MAX} kg.')
     return peso
 
@@ -66,19 +71,30 @@ class PesoService:
         Devolve a PesoCorporal. PesoInvalido se o peso não servir;
         ValueError se a data for no futuro."""
         peso = normalizar_peso(peso)
-        data = data or hoje_brasil()
-        if data > hoje_brasil():
+        hoje = hoje_brasil()
+        data = data or hoje
+        if data > hoje:
             raise ValueError('A data da pesagem não pode ser no futuro.')
+        if (hoje - data).days > DIAS_MAXIMO_PASSADO:
+            raise ValueError('A data da pesagem é antiga demais.')
         if origem not in ORIGENS:
             origem = 'manual'
+        valores = {'peso_kg': peso, 'origem': origem, 'registrado_por_id': registrado_por_id,
+                   'criado_em': datetime.now(timezone.utc)}
         p = PesoCorporal.query.filter_by(usuario_id=usuario_id, data=data).first()
         if p is None:
-            p = PesoCorporal(usuario_id=usuario_id, data=data)
-            db.session.add(p)
-        p.peso_kg = peso
-        p.origem = origem
-        p.registrado_por_id = registrado_por_id
-        p.criado_em = datetime.now(timezone.utc)
+            # Savepoint: se outra requisição gravou a pesagem do mesmo dia
+            # entre a consulta e o INSERT (toque duplo, dois aparelhos), a
+            # restrição única dispara e esta vira uma atualização -- sem
+            # derrubar o resto da transação (o perfil grava com commit=False).
+            try:
+                with db.session.begin_nested():
+                    p = PesoCorporal(usuario_id=usuario_id, data=data, **valores)
+                    db.session.add(p)
+            except IntegrityError:
+                p = PesoCorporal.query.filter_by(usuario_id=usuario_id, data=data).one()
+        for campo, valor in valores.items():
+            setattr(p, campo, valor)
         db.session.flush()
         PesoService._sincronizar_perfil(usuario_id)
         if commit:

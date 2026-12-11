@@ -67,6 +67,36 @@
         .ini-card { padding: 20px 22px; }
     }
     @media (max-width: 991.98px) { .ini-col { display: contents; } }
+
+    /* Peso de hoje (static/js/modules/peso-inicio.js) */
+    .ini-peso { padding: 12px 14px; }
+    .ini-peso [hidden] { display: none !important; }
+    .ini-peso-linha { display: flex; align-items: center; gap: 12px; }
+    .ini-peso-icone { flex: 0 0 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+        background: var(--fl-c-tint-laranja, #fff3e0); color: #F28C33; font-size: 1.15rem; }
+    .ini-peso-texto { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+    .ini-peso-titulo { font-weight: 700; font-size: .95rem; color: var(--fl-c-txt, #2D2D2D); }
+    .ini-peso-detalhe { font-size: .8rem; color: var(--fl-c-txt2, #6c757d); }
+    a.ini-peso-texto:hover .ini-peso-titulo { text-decoration: underline; }
+    .ini-peso-btn { flex: 0 0 auto; border-radius: 12px; padding: 7px 14px; font-weight: 700; font-size: .85rem;
+        border: 1px solid var(--fl-c-borda, #dee2e6); background: transparent; color: var(--fl-c-txt2, #6c757d); }
+    .ini-peso-btn.is-principal { border-color: #F28C33; background: #F28C33; color: #fff; }
+    .ini-peso-form { margin-top: 12px; }
+    .ini-peso-campos { display: flex; align-items: center; gap: 8px; }
+    .ini-peso-passo { flex: 0 0 44px; height: 44px; border-radius: 12px; border: 1px solid var(--fl-c-borda, #dee2e6);
+        background: var(--fl-c-sup, #fff); color: var(--fl-c-txt, #2D2D2D); font-size: 1.3rem; line-height: 1; }
+    .ini-peso-campo { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; border-radius: 12px;
+        border: 1px solid var(--fl-c-borda, #dee2e6); padding: 4px 8px; background: var(--fl-c-sup, #fff); }
+    .ini-peso-campo input { width: 6ch; min-width: 0; border: 0; background: transparent; text-align: center; font-size: 1.5rem;
+        font-weight: 700; color: var(--fl-c-txt, #2D2D2D); outline: none; padding: 0; }
+    .ini-peso-campo span { font-size: .9rem; color: var(--fl-c-txt2, #6c757d); }
+    .ini-peso-acoes { display: flex; gap: 8px; margin-top: 10px; }
+    .ini-peso-acoes button { border-radius: 12px; padding: 9px; font-weight: 700; }
+    .ini-peso-cancelar { flex: 1; border: 1px solid var(--fl-c-borda, #dee2e6); background: transparent; color: var(--fl-c-txt2, #6c757d); }
+    .ini-peso-salvar { flex: 2; border: 0; background: #F28C33; color: #fff; }
+    .ini-peso-salvar:disabled { opacity: .6; }
+    .ini-peso-erro { font-size: .8rem; color: var(--fl-c-txt-vermelho, #c0392b); margin-top: 6px; }
+    .ini-peso-erro:empty { display: none; }
 </style>
 
 <div class="ini">
@@ -126,6 +156,47 @@
                 {% endfor %}
             </ol>
         </section>
+
+        <!-- Peso de hoje: registrar sem estar treinando (o resumo pós-treino
+             pergunta também; é a mesma pesagem do dia). services/peso_service.py -->
+        {% set pr = peso_resumo %}
+        {% macro kg(v) %}{{ ('%.1f'|format(v)).replace('.', ',') }}{% endmacro %}
+        <section class="ini-card ini-peso" id="iniPeso" data-hoje="{{ pr.hoje }}"
+                 data-ultimo="{{ pr.ultimo.peso if pr.ultimo else '' }}">
+            <div class="ini-peso-linha">
+                <span class="ini-peso-icone" aria-hidden="true"><i class="bi bi-speedometer2"></i></span>
+                <{{ 'a' if estatisticas_liberadas else 'div' }} class="ini-peso-texto"{% if estatisticas_liberadas %} href="{{ url_for('aluno.estatisticas') }}#pesoCorporal" title="Ver a evolução do peso"{% endif %}>
+                    <span class="ini-peso-titulo" id="iniPesoTitulo">{% if pr.peso_hoje is not none %}{{ kg(pr.peso_hoje) }} kg hoje{% else %}Peso de hoje{% endif %}</span>
+                    <span class="ini-peso-detalhe" id="iniPesoDetalhe">
+                        {%- set t = pr.tendencia -%}
+                        {%- if pr.peso_hoje is not none -%}
+                            {%- if t and t.total_pesagens > 1 -%}
+                                Média 7 dias: {{ kg(t.media7) }} kg{% if t.variacao is not none %} ({{ '+' if t.variacao > 0 else ('−' if t.variacao < 0 else '') }}{{ kg(t.variacao|abs) }} kg em {{ t.dias_comparados }} dias){% endif %}
+                            {%- else -%}Primeira pesagem. A média aparece com as próximas.{%- endif -%}
+                        {%- elif pr.ultimo -%}
+                            Último: {{ kg(pr.ultimo.peso) }} kg em {{ pr.ultimo.data[8:10] }}/{{ pr.ultimo.data[5:7] }}
+                        {%- else -%}Registre para acompanhar sua evolução.{%- endif -%}
+                    </span>
+                </{{ 'a' if estatisticas_liberadas else 'div' }}>
+                <button type="button" class="ini-peso-btn{{ '' if pr.peso_hoje is not none else ' is-principal' }}" id="iniPesoBtn"
+                        aria-expanded="false" aria-controls="iniPesoForm">{{ 'Alterar' if pr.peso_hoje is not none else 'Registrar' }}</button>
+            </div>
+            <form class="ini-peso-form" id="iniPesoForm" hidden novalidate>
+                <div class="ini-peso-campos">
+                    <button type="button" class="ini-peso-passo" id="iniPesoMenos" aria-label="Diminuir 0,1 kg">−</button>
+                    <label class="ini-peso-campo">
+                        <input type="text" inputmode="decimal" id="iniPesoValor" placeholder="80,0" autocomplete="off" aria-label="Peso de hoje em kg">
+                        <span>kg</span>
+                    </label>
+                    <button type="button" class="ini-peso-passo" id="iniPesoMais" aria-label="Aumentar 0,1 kg">+</button>
+                </div>
+                <div class="ini-peso-erro" id="iniPesoErro" role="alert"></div>
+                <div class="ini-peso-acoes">
+                    <button type="button" class="ini-peso-cancelar" id="iniPesoCancelar">Cancelar</button>
+                    <button type="submit" class="ini-peso-salvar" id="iniPesoSalvar">Salvar peso</button>
+                </div>
+            </form>
+        </section>
     </div>
 
     <div class="ini-col">
@@ -161,4 +232,5 @@
     </div>
 </div>
 
+<script src="{{ static_v('js/modules/peso-inicio.js') }}"></script>
 {% endblock %}

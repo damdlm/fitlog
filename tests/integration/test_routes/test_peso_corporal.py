@@ -276,3 +276,238 @@ class TestFitBot:
             assert resumo['peso_corporal']['variacao_da_media_kg'] == -3.0
             assert resumo['peso_corporal']['variacao_em_dias'] == 30
             assert resumo['data_de_hoje'] == HOJE.isoformat()
+
+
+class TestCasosLimite:
+    """Bateria da revisão de dez/2026: entradas malformadas, corrida no
+    mesmo dia, datas, períodos e o ciclo do alerta "visto"."""
+
+    def test_corpo_json_que_nao_e_objeto_da_400_e_nao_500(self, client, app):
+        with app.app_context():
+            _usuario('cl_json')
+        _login(client, 'cl_json')
+        for corpo in ('[1, 2]', '"82"', '82', 'null', '{quebrado', '{"peso_kg": "NaN"}', '{"peso_kg": "Infinity"}'):
+            r = client.post('/api/pesagens', data=corpo, content_type='application/json')
+            assert r.status_code == 400, corpo
+        # aba Força: corpo inválido = vazio (sem pesagem de hoje, nada muda)
+        r = client.post('/api/peso-corporal', data='[1]', content_type='application/json')
+        assert r.status_code == 200 and r.get_json() == {'peso_kg': None}
+
+    def test_pesagem_do_mesmo_dia_criada_no_meio_vira_atualizacao(self, app, monkeypatch):
+        """Toque duplo / dois aparelhos: a consulta não acha a pesagem do
+        dia, mas outra requisição a grava antes do INSERT."""
+        from sqlalchemy.orm import Query
+        with app.app_context():
+            u = _usuario('cl_corrida')
+            db.session.add(PesoCorporal(usuario_id=u.id, data=HOJE, peso_kg=Decimal('80.0'), origem='treino'))
+            db.session.commit()
+            original = Query.first
+            estado = {'enganou': False}
+
+            def first(self):
+                if not estado['enganou'] and self.column_descriptions[0]['entity'] is PesoCorporal:
+                    estado['enganou'] = True
+                    return None
+                return original(self)
+            monkeypatch.setattr(Query, 'first', first)
+            PesoService.registrar(u.id, 81)
+            assert estado['enganou']
+            linhas = PesoCorporal.query.filter_by(usuario_id=u.id).all()
+            assert len(linhas) == 1 and linhas[0].peso_kg == Decimal('81.0')
+            assert u.peso_kg == Decimal('81.0')
+
+    def test_datas_limite(self, client, app):
+        with app.app_context():
+            _usuario('cl_datas')
+        _login(client, 'cl_datas')
+        ok = (HOJE - timedelta(days=3650)).isoformat()
+        velha = (HOJE - timedelta(days=4000)).isoformat()
+        amanha = (HOJE + timedelta(days=1)).isoformat()
+        assert client.post('/api/pesagens', json={'peso_kg': 80, 'data': ok}).status_code == 200
+        r = client.post('/api/pesagens', json={'peso_kg': 80, 'data': velha})
+        assert r.status_code == 400 and 'antiga' in r.get_json()['erro']
+        r = client.post('/api/pesagens', json={'peso_kg': 80, 'data': amanha})
+        assert r.status_code == 400 and 'futuro' in r.get_json()['erro']
+        for ruim in ('2026-13-01', '2026-02-30', 'ontem', '11/12/2026'):
+            assert client.post('/api/pesagens', json={'peso_kg': 80, 'data': ruim}).status_code == 400, ruim
+            assert client.delete(f'/api/pesagens/{ruim.replace("/", "-")}').status_code in (400, 404), ruim
+
+    @pytest.mark.parametrize('valor,esperado', [
+        ('30', 30.0), ('300', 300.0), (' 82,45 ', 82.5), ('82.44', 82.4), (82.05, 82.1), ('1e2', 100.0),
+    ])
+    def test_normalizacao_do_peso(self, valor, esperado):
+        from services.peso_service import normalizar_peso
+        assert float(normalizar_peso(valor)) == esperado
+
+    @pytest.mark.parametrize('valor', ['NaN', 'Infinity', '-80', '82,4 kg', '8 2', True, [80], {'kg': 80}])
+    def test_peso_que_nao_e_numero(self, valor):
+        from services.peso_service import normalizar_peso
+        with pytest.raises(PesoInvalido):
+            normalizar_peso(valor)
+
+    def test_origem_desconhecida_vira_manual(self, app):
+        with app.app_context():
+            u = _usuario('cl_origem')
+            assert PesoService.registrar(u.id, 80, origem='hacker').origem == 'manual'
+
+    def test_periodos_da_api(self, client, app):
+        from services.billing_service import BillingService
+        with app.app_context():
+            u = _usuario('cl_periodo')
+            BillingService.iniciar_trial(u)                 # Estatísticas exige plano
+            db.session.commit()
+            for d in (400, 60, 20, 0):
+                PesoService.registrar(u.id, 80 + d / 100, data=HOJE - timedelta(days=d))
+        _login(client, 'cl_periodo')
+        def datas(q):
+            r = client.get('/api/pesagens' + q)
+            assert r.status_code == 200, (q, r.status_code)
+            return [p['data'] for p in r.get_json()['pontos']]
+        assert len(datas('?dias=30')) == 2
+        assert len(datas('')) == 3                     # padrão: 90 dias
+        assert len(datas('?tudo=1')) == 4
+        ini, fim = (HOJE - timedelta(days=61)).isoformat(), (HOJE - timedelta(days=19)).isoformat()
+        assert len(datas(f'?inicio={ini}&fim={fim}')) == 2
+        assert client.get('/api/pesagens?inicio=2026-99-01&fim=2026-01-01').status_code == 400
+        r = client.get('/api/pesagens?tudo=1').get_json()
+        assert [x['data'] for x in r['recentes']] == sorted([x['data'] for x in r['recentes']], reverse=True)
+
+    def test_sem_pesagens_a_api_responde_vazio(self, client, app):
+        from services.billing_service import BillingService
+        with app.app_context():
+            BillingService.iniciar_trial(_usuario('cl_vazio'))
+            db.session.commit()
+        _login(client, 'cl_vazio')
+        r = client.get('/api/pesagens').get_json()
+        assert r['pontos'] == [] and r['tendencia'] is None and r['recentes'] == []
+        assert client.get('/api/forca-relativa').get_json() == {'exercicios': [], 'sem_peso': True}
+        assert client.get('/api/pesagens/resumo').get_json()['ultimo'] is None
+
+    def test_alerta_visto_some_e_volta_com_pesagem_nova(self, client, app):
+        from services.base_service import CacheService
+        with app.app_context():
+            prof = _usuario('cl_vprof', tipo='professor')
+            a = _usuario('cl_valuno')
+            for d, p in ((28, 80), (27, 80), (1, 76)):
+                PesoService.registrar(a.id, p, data=HOJE - timedelta(days=d))
+            _vincular(a, prof)
+            aluno_id, prof_id = a.id, prof.id
+        _login(client, 'cl_vprof')
+        assert 'pd-alerta pd-alerta--peso' in client.get('/professor/dashboard').get_data(as_text=True)
+        chave = (HOJE - timedelta(days=1)).isoformat()
+        r = client.post('/professor/alertas/visto', json={'aluno_id': aluno_id, 'tipo': 'peso', 'chave': chave})
+        assert r.status_code == 200
+        html = client.get('/professor/dashboard').get_data(as_text=True)
+        lista = html.split('id="pdListaAlertas"', 1)[1].split('pdMostrarMais', 1)[0]
+        assert 'pd-alerta--peso' not in lista
+        with app.app_context():
+            PesoService.registrar(aluno_id, 75.5)       # pesou de novo: alerta volta
+            CacheService.invalidate(f'dashboard_professor:{prof_id}')
+        html = client.get('/professor/dashboard').get_data(as_text=True)
+        lista = html.split('id="pdListaAlertas"', 1)[1].split('pdMostrarMais', 1)[0]
+        assert 'pd-alerta--peso' in lista
+
+    def test_aluno_sem_professor_nao_quebra_registro(self, app):
+        with app.app_context():
+            u = _usuario('cl_semprof')
+            PesoService.registrar(u.id, 70)
+            assert u.peso_kg == Decimal('70.0')
+
+    def test_conta_do_professor_excluida_mantem_pesagem_do_aluno(self, app):
+        """Pesagem lançada pelo professor: se a conta do professor for
+        apagada, a pesagem do aluno fica (registrado_por vira nulo)."""
+        with app.app_context():
+            prof = _usuario('cl_profx', tipo='professor')
+            a = _usuario('cl_alunox')
+            PesoService.registrar(a.id, 70, origem='professor', registrado_por_id=prof.id)
+            db.session.delete(prof)
+            db.session.commit()
+            p = PesoCorporal.query.filter_by(usuario_id=a.id).one()
+            assert p.registrado_por_id is None and p.peso_kg == Decimal('70.0')
+
+    def test_forca_relativa_ignora_cardio_e_carga_zero(self, app):
+        from models import Musculo, VersaoGlobal, TreinoVersao, ExercicioUsuario, RegistroTreino, HistoricoTreino
+        with app.app_context():
+            u = _usuario('cl_forca')
+            m = Musculo(nome='cl_m', nome_exibicao='M')
+            db.session.add(m)
+            db.session.commit()
+            v = VersaoGlobal(numero_versao=1, descricao='B', divisao='A', data_inicio=date(2026, 1, 1), user_id=u.id)
+            db.session.add(v)
+            db.session.commit()
+            t = TreinoVersao(versao_id=v.id, codigo='A', nome_treino='A')
+            esteira = ExercicioUsuario(usuario_id=u.id, nome='Esteira', musculo_id=m.id, modo_registro='tempo')
+            flexao = ExercicioUsuario(usuario_id=u.id, nome='Flexão', musculo_id=m.id)
+            db.session.add_all([t, esteira, flexao])
+            db.session.commit()
+            dia = datetime.combine(HOJE - timedelta(days=1), datetime.min.time())
+            for ex, serie in ((esteira, dict(duracao_segundos=600, distancia_km=Decimal('1.0'))),
+                              (flexao, dict(carga=Decimal('0'), repeticoes=20))):
+                r = RegistroTreino(treino_versao_id=t.id, versao_id=v.id, periodo='x', semana=1,
+                                   exercicio_usuario_id=ex.id, user_id=u.id, data_registro=dia)
+                db.session.add(r)
+                db.session.commit()
+                db.session.add(HistoricoTreino(registro_id=r.id, ordem=0, **serie))
+                db.session.commit()
+            PesoService.registrar(u.id, 80)
+            assert PesoService.forca_relativa(u.id) == {'exercicios': [], 'sem_peso': False}
+
+
+class TestCardDoInicio:
+    """Card "Peso de hoje" no Início: registrar sem estar treinando."""
+
+    def _html(self, client, username):
+        _login(client, username)
+        r = client.get('/aluno/dashboard')
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+        return html.split('id="iniPeso"', 1)[1].split('</section>', 1)[0]
+
+    def test_sem_nenhuma_pesagem(self, client, app):
+        with app.app_context():
+            _usuario('ci_novo')
+        card = self._html(client, 'ci_novo')
+        assert 'Peso de hoje' in card and 'Registre para acompanhar sua evolução.' in card
+        assert '>Registrar</button>' in card and 'is-principal' in card
+
+    def test_com_pesagem_antiga_mostra_a_ultima(self, client, app):
+        with app.app_context():
+            u = _usuario('ci_antiga')
+            PesoService.registrar(u.id, '84,2', data=HOJE - timedelta(days=2))
+        card = self._html(client, 'ci_antiga')
+        d = HOJE - timedelta(days=2)
+        assert f'Último: 84,2 kg em {d:%d/%m}' in card and '>Registrar</button>' in card
+        assert 'data-ultimo="84.2"' in card
+
+    def test_ja_pesou_hoje_mostra_peso_e_media(self, client, app):
+        with app.app_context():
+            u = _usuario('ci_hoje')
+            PesoService.registrar(u.id, 85, data=HOJE - timedelta(days=10))
+            PesoService.registrar(u.id, 83, data=HOJE)
+        card = self._html(client, 'ci_hoje')
+        assert '83,0 kg hoje' in card and 'Média 7 dias: 83,0 kg (−2,0 kg em 10 dias)' in card
+        assert '>Alterar</button>' in card and 'is-principal' not in card
+
+    def test_primeira_pesagem_hoje(self, client, app):
+        with app.app_context():
+            PesoService.registrar(_usuario('ci_primeira').id, 70)
+        card = self._html(client, 'ci_primeira')
+        assert '70,0 kg hoje' in card and 'Primeira pesagem' in card
+
+    def test_link_para_o_grafico_so_com_estatisticas_liberadas(self, client, app):
+        from services.billing_service import BillingService
+        with app.app_context():
+            _usuario('ci_gratis')
+            BillingService.iniciar_trial(_usuario('ci_plano'))
+            db.session.commit()
+        assert 'href="/aluno/estatisticas#pesoCorporal"' not in self._html(client, 'ci_gratis')
+        client.get('/auth/logout')
+        assert 'href="/aluno/estatisticas#pesoCorporal"' in self._html(client, 'ci_plano')
+
+    def test_plano_gratis_registra_pelo_inicio(self, client, app):
+        with app.app_context():
+            _usuario('ci_registra')
+        _login(client, 'ci_registra')
+        r = client.post('/api/pesagens', json={'peso_kg': '77,7'})
+        assert r.status_code == 200 and r.get_json()['salvo']['peso'] == 77.7
+        assert '77,7 kg hoje' in self._html(client, 'ci_registra')

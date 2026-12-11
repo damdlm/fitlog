@@ -384,7 +384,7 @@ def api_peso_corporal():
     histórico (services/peso_service.py). Vazio desfaz a pesagem de hoje
     (o histórico antigo fica; pesagens se apagam no card de peso)."""
     from services.peso_service import PesoService, PesoInvalido
-    dados = request.get_json(silent=True) or {}
+    dados = corpo_json_objeto()
     txt = str(dados.get('peso_kg') if dados.get('peso_kg') is not None else '').strip()
     if not txt:
         PesoService.limpar_peso_atual(current_user.id)
@@ -474,7 +474,7 @@ def api_pesagens_registrar():
     uid, negado = _alvo_pesagem()
     if negado:
         return negado
-    dados = request.get_json(silent=True) or {}
+    dados = corpo_json_objeto()
     try:
         data = _data_da_pesagem(dados.get('data'))
     except ValueError:

@@ -54,10 +54,17 @@
         var dias = (pontos || []).map(function (p) { return p.x; });
         var ini = dias.length ? Math.min.apply(null, dias) : undefined;
         var fim = dias.length ? Math.max.apply(null, dias) : undefined;
-        if (ini === fim && ini !== undefined) { ini -= 3; fim += 3; }
+        if (ini !== undefined) {
+            // Folga nas pontas: o primeiro e o último ponto não saem cortados.
+            var folga = Math.max(1, Math.round((fim - ini) * 0.03));
+            if (ini === fim) folga = 3;
+            ini -= folga;
+            fim += folga;
+        }
         return {
             type: 'linear', min: ini, max: fim,
-            ticks: { maxTicksLimit: 6, color: '#6b6b6b', font: { size: 11 },
+            // Sem rótulo forçado nas bordas (ficava "01/11 03/11" encavalado).
+            ticks: { maxTicksLimit: 6, includeBounds: false, color: '#6b6b6b', font: { size: 11 },
                      callback: function (v) { return rotuloDia(v); } },
             grid: { display: false }
         };
@@ -196,6 +203,7 @@
         f.hidden = false;
         $('pesoFormData').value = hojeIso();
         $('pesoFormData').max = hojeIso();
+        $('pesoFormData').min = (parseInt(hojeIso().slice(0, 4), 10) - 10) + hojeIso().slice(4); // servidor: até 10 anos
         $('pesoFormErro').textContent = '';
         $('pesoFormValor').focus();
     }

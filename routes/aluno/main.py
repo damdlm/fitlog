@@ -187,6 +187,16 @@ def dashboard():
     # meta da semana: quantos treinos a ficha tem (A, B, C = 3), até 7
     meta_semana = min(7, proximo_treino['total_treinos']) if proximo_treino else None
 
+    # Peso de hoje (card do Início): registrar sem estar treinando. Grátis;
+    # o link para o gráfico só aparece para quem acessa as Estatísticas.
+    from services.peso_service import PesoService
+    from services.tela_controlada_service import TelaControladaService
+    from services.billing_service import BillingService
+    peso_resumo = PesoService.resumo_para_registro(current_user.id)
+    estatisticas_liberadas = (current_user.is_admin
+                              or not TelaControladaService.esta_bloqueada('estatisticas')
+                              or BillingService.usuario_tem_acesso_premium(current_user))
+
     hora_atual = datetime.now(ZoneInfo('America/Sao_Paulo')).hour
     if hora_atual < 12:
         saudacao = 'Bom dia'
@@ -204,6 +214,8 @@ def dashboard():
                          treinou_hoje=treinou_hoje,
                          meta_semana=meta_semana,
                          sugestoes_ficha=FichaLoteService.sugestoes_pendentes_do_aluno(current_user.id),
+                         peso_resumo=peso_resumo,
+                         estatisticas_liberadas=estatisticas_liberadas,
                          saudacao=saudacao)
 
 @aluno_bp.route('/meu-professor')
