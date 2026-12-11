@@ -1454,6 +1454,12 @@ window.FitLogCardio = (function () {
         tiposEl.addEventListener('click', function (evt) {
             const b = evt.target.closest('[data-chave]');
             if (!b) return;
+            // Trocou o tipo: os km eram do cardio anterior -- zera.
+            if (b.dataset.chave !== tipoSel) {
+                kmEl.value = '';
+                kmEl.classList.remove('is-invalid');
+                atualizarVelocidade();
+            }
             tipoSel = b.dataset.chave;
             marcar(tiposEl, 'data-chave', tipoSel);
         });
@@ -1572,6 +1578,20 @@ window.FitLogCardio = (function () {
     }
     window.addEventListener('resize', ajustarRotuloIntensidade);
     ajustarRotuloIntensidade();
+
+    // Trocou o tipo no combo da linha (ficha ou avulsa): os km eram do
+    // cardio anterior -- zera. Só para troca feita pelo usuário
+    // (isTrusted): o "Salvar cardio" do modal e o rascunho disparam
+    // 'change' sintético e não podem apagar os km que acabaram de gravar.
+    document.addEventListener('change', function (evt) {
+        const sel = evt.target;
+        if (!evt.isTrusted || !sel.classList || !sel.classList.contains('cardio-tipo')) return;
+        const row = sel.closest('.exercise-row');
+        const km = row && row.querySelector('.cardio-distancia');
+        if (!km || km.value === '') return;
+        km.value = '';
+        avisarMudanca(km, 'input'); // rascunho
+    });
 
     function adicionarCardio() {
         let inicial = null;
