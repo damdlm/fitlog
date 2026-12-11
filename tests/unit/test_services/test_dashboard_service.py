@@ -331,6 +331,23 @@ class TestAderencia:
             assert dados['aderencia']['pct'] == 33.0
 
 
+    def test_aderencia_conta_30_dias_contando_hoje(self, app):
+        """Período = hoje e os 29 dias anteriores: treinar todos os dias dá
+        100% (antes contava 31 dias sobre 30 e dava 103%)."""
+        with app.app_context():
+            prof = _criar_usuario('ds_ad_3', tipo_usuario='professor')
+            aluno = _criar_usuario('ds_ad_3_aluno')
+            _associar(aluno.id, prof.id)
+            versao = _criar_versao(aluno.id)
+            treino = _criar_treino(versao.id)
+            ex = _criar_exercicio_sistema()
+            for dias_atras in range(31):
+                _criar_registro_valido(aluno.id, treino.id, versao.id,
+                                        _hoje_br() - timedelta(days=dias_atras), ex.id)
+
+            dados = DashboardService.dados_professor(prof.id)
+            assert dados['aderencia']['pct'] == 100.0
+
 class TestSeguranca:
     def test_alunos_atencao_nao_vaza_aluno_de_outro_professor(self, app):
         with app.app_context():

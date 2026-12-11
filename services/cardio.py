@@ -104,8 +104,9 @@ def ritmo_e_velocidade(segundos, km):
     if not segundos or not km or float(km) <= 0:
         return None, None
     km = float(km)
-    seg_por_km = segundos / km
-    ritmo = f'{int(seg_por_km // 60)}:{int(round(seg_por_km % 60)):02d} /km'
+    # arredonda o total antes de separar: 359,6 s/km dava "5:60 /km"
+    mm, ss = divmod(int(round(segundos / km)), 60)
+    ritmo = f'{mm}:{ss:02d} /km'
     velocidade = f'{km / (segundos / 3600):.1f}'.replace('.', ',') + ' km/h'
     return ritmo, velocidade
 

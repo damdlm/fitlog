@@ -107,6 +107,24 @@ class TestProgressoDoAlunoPeloProfessor:
         proprio = client.get('/api/kpis?dias=30')
         assert proprio.status_code == 403 and proprio.get_json()['erro'] == 'assinatura_necessaria'
 
+    def test_ultimos_n_dias_inclui_o_primeiro_dia_inteiro(self, client, app):
+        """"7 dias" = hoje e os 6 anteriores, igual à Evolução do volume:
+        o treino de 6 dias atrás (gravado à meia-noite) entra no volume
+        por músculo -- antes ficava de fora (início = agora - 7 dias)."""
+        aluno_id = self._montar(app, 'n7')
+        with app.app_context():
+            aluno = db.session.get(User, aluno_id)
+            from models import VersaoGlobal, TreinoVersao, ExercicioUsuario
+            v = VersaoGlobal.query.filter_by(user_id=aluno_id).first()
+            tid = TreinoVersao.query.filter_by(versao_id=v.id, codigo='A').first().id
+            ex = ExercicioUsuario.query.filter_by(usuario_id=aluno_id).first()
+            _sessao(aluno, v, tid, ex, HOJE - timedelta(days=6), series=((10, 10),))
+            _sessao(aluno, v, tid, ex, HOJE - timedelta(days=7), series=((1, 1),))
+        _login(client, 'pr4_prof_n7')
+        dados = client.get(f'/api/musculo-stats?dias=7&aluno_id={aluno_id}').get_json()
+        total = sum(m['volume_total'] for m in dados['musculos'].values())
+        assert total == 1000 + 100  # ontem + 6 dias atrás; 7 dias atrás fica fora
+
     def test_outro_professor_e_aluno_nao_veem(self, client, app):
         aluno_id = self._montar(app, 'neg')
         with app.app_context():

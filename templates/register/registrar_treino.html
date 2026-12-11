@@ -3844,6 +3844,12 @@ function tocarBipe() {
             const reps = repsInput ? repsInput.value : '';
             const series = seriesSelect ? seriesSelect.value : '';
 
+            // Mesma regra do servidor (register_routes._extrair_dados_exercicio
+            // + RegistroService._dados_validos): sem carga OU sem repetições
+            // (> 0) no card, o exercício não é salvo -- então não entra no
+            // card de compartilhar nem no volume dele.
+            if (carga.trim() === '' || reps.trim() === '' || !parseInt(reps)) return;
+
             // Modo série a série (tabela de séries / 3 painéis): os valores
             // de verdade estão em carga_<id>_<n> / reps_<id>_<n>.
             const wrap = row.closest('.exercise-row-wrap');
@@ -3882,8 +3888,6 @@ function tocarBipe() {
                 });
                 return;
             }
-
-            if (carga === '' && reps === '') return; // exercício não preenchido, não entra no resumo
 
             volumeTotal += (parseFloat(carga) || 0) * (parseInt(reps) || 0) * (parseInt(series) || 0);
 

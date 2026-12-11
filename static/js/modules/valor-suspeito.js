@@ -67,11 +67,24 @@
         const nSeries = sel ? (parseInt(sel.value, 10) || 1) : 1;
         if (flag && flag.value === 'individual') {
             const box = wrap.querySelector('.series-individuais-inputs[data-exercicio-id="' + id + '"]');
+            // Série com o campo vazio usa a carga/reps do card -- mesmo
+            // fallback do backend ao salvar (routes/register_routes.py);
+            // sem isso, uma carga absurda digitada no card passava sem aviso.
+            const cCard = row.querySelector('.carga-input');
+            const rCard = row.querySelector('.reps-input');
             const out = [];
             for (let n = 1; box && n <= nSeries; n++) {
                 const c = box.querySelector('.carga-serie-input[data-serie="' + n + '"]');
                 const r = box.querySelector('.reps-serie-input[data-serie="' + n + '"]');
-                out.push({ serie: n, carga: num(c && c.value), reps: num(r && r.value), campoCarga: c, campoReps: r });
+                const usaCardC = !c || c.value === '';
+                const usaCardR = !r || r.value === '';
+                out.push({
+                    serie: n,
+                    carga: num(usaCardC ? (cCard && cCard.value) : c.value),
+                    reps: num(usaCardR ? (rCard && rCard.value) : r.value),
+                    campoCarga: usaCardC ? cCard : c,
+                    campoReps: usaCardR ? rCard : r
+                });
             }
             return out;
         }
@@ -85,15 +98,24 @@
         const recR = num(row.dataset.recordeReps);
         const ultC = num(row.dataset.ultimaCarga);
         const avisos = [];
+        const vistos = new Set(); // várias séries herdando o mesmo campo do card: um aviso só
         valoresDe(row).forEach(function (v) {
-            const onde = v.serie ? ' (série ' + v.serie + ')' : '';
+            const doCardC = v.campoCarga && !v.campoCarga.closest('.series-individuais-inputs');
+            const doCardR = v.campoReps && !v.campoReps.closest('.series-individuais-inputs');
+            if (doCardC && vistos.has(v.campoCarga)) v = Object.assign({}, v, { carga: null });
+            if (doCardR && vistos.has(v.campoReps)) v = Object.assign({}, v, { reps: null });
+            if (doCardC) vistos.add(v.campoCarga);
+            if (doCardR) vistos.add(v.campoReps);
+            const ondeSerie = v.serie ? ' (série ' + v.serie + ')' : '';
+            const ondeC = doCardC ? '' : ondeSerie; // valor do card vale para as séries vazias
+            const ondeR = doCardR ? '' : ondeSerie;
             if (v.carga !== null && recC !== null && recC > 0 && v.carga > recC * 2 && v.carga - recC >= 10) {
-                avisos.push({ campo: v.campoCarga, texto: fmtKg(v.carga) + onde + ' é mais que o dobro do seu recorde (' + fmtKg(recC) + ').' });
+                avisos.push({ campo: v.campoCarga, texto: fmtKg(v.carga) + ondeC + ' é mais que o dobro do seu recorde (' + fmtKg(recC) + ').' });
             } else if (v.carga !== null && v.carga > 0 && ultC !== null && v.carga < ultC / 2 && ultC - v.carga >= 10) {
-                avisos.push({ campo: v.campoCarga, texto: fmtKg(v.carga) + onde + ' é menos da metade da última vez (' + fmtKg(ultC) + ').' });
+                avisos.push({ campo: v.campoCarga, texto: fmtKg(v.carga) + ondeC + ' é menos da metade da última vez (' + fmtKg(ultC) + ').' });
             }
             if (v.reps !== null && recR !== null && recR > 0 && v.reps > recR * 2 && v.reps - recR >= 10) {
-                avisos.push({ campo: v.campoReps, texto: v.reps + ' repetições' + onde + ' é mais que o dobro do seu máximo (' + recR + ').' });
+                avisos.push({ campo: v.campoReps, texto: v.reps + ' repetições' + ondeR + ' é mais que o dobro do seu máximo (' + recR + ').' });
             }
         });
         return avisos;

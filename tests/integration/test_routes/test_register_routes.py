@@ -150,6 +150,55 @@ class TestSalvarRegistro:
             assert registros[0].data_registro.date() == date(2026, 1, 12)
             assert registros[0].series[0].carga == 55
 
+    def test_mover_sessao_de_data_mantem_tempo_do_treino(self, client, app):
+        """O modal do calendário não manda tempo_treino: mover a sessão
+        para outra data não pode perder a duração gravada."""
+        with app.app_context():
+            u = _criar_usuario('reg_post_mover_tempo')
+            versao, treino_id, ex = _montar_versao_com_treino_e_exercicio(u.id)
+            chave = f'u_{ex.id}'
+
+        _login(client, 'reg_post_mover_tempo')
+        client.post('/registrar/registrar-treino', data={
+            'treino': str(treino_id), 'data': '2026-01-05', 'tempo_treino': '3156',
+            f'carga_{chave}': '50', f'reps_{chave}': '10', f'num_series_{chave}': '3',
+        })
+        client.post('/registrar/registrar-treino', data={
+            'treino': str(treino_id), 'data': '2026-01-12', 'data_original': '2026-01-05',
+            f'carga_{chave}': '55', f'reps_{chave}': '8', f'num_series_{chave}': '3',
+        })
+
+        with app.app_context():
+            registros = RegistroTreino.query.filter_by(exercicio_usuario_id=ex.id).all()
+            assert len(registros) == 1
+            assert registros[0].data_registro.date() == date(2026, 1, 12)
+            assert all(s.tempo_treino == 3156 for s in registros[0].series)
+
+    def test_mover_sessao_com_falha_ao_salvar_mantem_a_original(self, client, app, monkeypatch):
+        """Se salvar na data nova falhar, a sessão da data antiga fica."""
+        from services.registro_service import RegistroService
+        with app.app_context():
+            u = _criar_usuario('reg_post_mover_falha')
+            versao, treino_id, ex = _montar_versao_com_treino_e_exercicio(u.id)
+            chave = f'u_{ex.id}'
+
+        _login(client, 'reg_post_mover_falha')
+        client.post('/registrar/registrar-treino', data={
+            'treino': str(treino_id), 'data': '2026-01-05',
+            f'carga_{chave}': '50', f'reps_{chave}': '10', f'num_series_{chave}': '3',
+        })
+        monkeypatch.setattr(RegistroService, 'salvar_registros', staticmethod(lambda **kw: False))
+        client.post('/registrar/registrar-treino', data={
+            'treino': str(treino_id), 'data': '2026-01-12', 'data_original': '2026-01-05',
+            f'carga_{chave}': '55', f'reps_{chave}': '8', f'num_series_{chave}': '3',
+        })
+
+        with app.app_context():
+            registros = RegistroTreino.query.filter_by(exercicio_usuario_id=ex.id).all()
+            assert len(registros) == 1
+            assert registros[0].data_registro.date() == date(2026, 1, 5)
+            assert registros[0].series[0].carga == 50
+
     def test_editar_sem_mudar_data_nao_afeta_outras_sessoes(self, client, app):
         """data_original igual a data (edição comum, sem mudar o dia) não
         deve disparar a exclusão por data original -- comportamento igual

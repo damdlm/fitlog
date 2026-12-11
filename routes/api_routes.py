@@ -57,6 +57,15 @@ def _uid_alvo():
 # PROGRESSO E GRÁFICOS
 # ============================================================================
 
+def _inicio_do_dia(dia):
+    """Meia-noite do dia (data_registro é gravado como a meia-noite da data
+    do treino). "Últimos N dias" = hoje e os N-1 dias anteriores, inteiros:
+    antes o início era agora - N dias (com hora), e o treino do 1º dia da
+    janela, gravado à meia-noite, ficava de fora -- "7 dias" somava 6 dias
+    e não batia com a Evolução do volume, que conta por dia."""
+    return datetime.combine(dia, datetime.min.time()).replace(tzinfo=timezone.utc)
+
+
 def _periodo_da_requisicao():
     """
     Período escolhido no filtro global da tela de Estatísticas, vindo da
@@ -79,9 +88,10 @@ def _periodo_da_requisicao():
     if dias and dias > 0:
         fim = datetime.now(timezone.utc)
         hoje = EstatisticaService.hoje_brasil()
+        dia_inicio = hoje - timedelta(days=dias - 1)
         return {
-            'inicio': fim - timedelta(days=dias), 'fim': fim, 'dias': dias, 'tudo': False,
-            'dia_inicio': hoje - timedelta(days=dias - 1), 'dia_fim': hoje,
+            'inicio': _inicio_do_dia(dia_inicio), 'fim': fim, 'dias': dias, 'tudo': False,
+            'dia_inicio': dia_inicio, 'dia_fim': hoje,
         }, None
 
     if inicio_str and fim_str:
@@ -315,9 +325,9 @@ def api_musculo_stats():
     fim_str = request.args.get('fim')
 
     data_inicio = data_fim = None
-    if dias:
+    if dias and dias > 0:
         data_fim = datetime.now(timezone.utc)
-        data_inicio = data_fim - timedelta(days=dias)
+        data_inicio = _inicio_do_dia(EstatisticaService.hoje_brasil() - timedelta(days=dias - 1))
     elif inicio_str and fim_str:
         try:
             data_inicio = datetime.strptime(inicio_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)

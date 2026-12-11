@@ -619,14 +619,24 @@ def salvar_registro():
         # Como treino_id (TreinoVersao) pertence a uma única versão fixa, e
         # o treino já foi validado acima contra a versão ativa da data NOVA,
         # sabemos que versao_ativa.id também é a versão da sessão antiga.
+        # Ordem: salva na data nova e SÓ DEPOIS apaga a antiga -- se o
+        # salvamento falhar, a sessão original continua lá (antes apagava
+        # primeiro, com commit próprio, e uma falha perdia o treino).
+        data_original_obj = None
         if data_original and data_original != data_registro:
             data_original_valida, data_original_obj = validar_data(data_original)
-            if data_original_valida:
-                RegistroService.excluir_por_treino_data(
-                    treino_id=treino_id,
-                    versao_id=versao_ativa.id,
-                    data=data_original_obj,
-                )
+            if not data_original_valida:
+                data_original_obj = None
+            else:
+                # O modal do calendário não manda tempo_treino: sem isto, a
+                # sessão movida perdia a duração (na data nova não há sessão
+                # anterior de onde _resolver_tempo_treino herdar o tempo).
+                registros_antigos = RegistroService.get_by_data(treino_id, versao_ativa.id, data_original_obj)
+                tempo_antigo = max(
+                    (s.tempo_treino or 0 for r in registros_antigos for s in (r.series or [])),
+                    default=0,
+                ) or None
+                tempo_treino = RegistroService._resolver_tempo_treino(tempo_treino, tempo_antigo)
 
         if RegistroService.salvar_registros(
             treino_id=treino_id,
@@ -636,6 +646,12 @@ def salvar_registro():
             dados_exercicios=dados_exercicios,
             tempo_treino=tempo_treino
         ):
+            if data_original_obj is not None:
+                RegistroService.excluir_por_treino_data(
+                    treino_id=treino_id,
+                    versao_id=versao_ativa.id,
+                    data=data_original_obj,
+                )
             logger.info(f"Treino {treino_id} salvo para {data_registro} (versão {versao_ativa.numero_versao})")
             flash(f"✅ Treino salvo para {data_obj.strftime('%d/%m/%Y')}!", "success")
             NotificacaoService.notificar_professor(

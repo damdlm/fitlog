@@ -222,12 +222,16 @@ class DashboardService(BaseService):
         if n_alunos == 0:
             return {'pct': None, 'pct_anterior': None}
 
-        inicio_periodo_atual = hoje - timedelta(days=30)
+        # 30 dias contando hoje (hoje-29 .. hoje), igual ao gráfico de 30
+        # dias. Antes começava em hoje-30: o numerador cobria 31 dias para
+        # um denominador de 30 (podia passar de 100%) e a comparação com o
+        # período anterior (30 dias) ficava inflada.
+        inicio_periodo_atual = hoje - timedelta(days=29)
         dias_periodo_atual = DashboardService._dias_distintos_com_treino(
             aluno_ids, inicio_periodo_atual, hoje + timedelta(days=1))
         pct = round(100 * dias_periodo_atual / (30 * n_alunos), 0)
 
-        inicio_periodo_anterior = hoje - timedelta(days=60)
+        inicio_periodo_anterior = inicio_periodo_atual - timedelta(days=30)
         dias_periodo_anterior = DashboardService._dias_distintos_com_treino(
             aluno_ids, inicio_periodo_anterior, inicio_periodo_atual)
         pct_anterior = round(100 * dias_periodo_anterior / (30 * n_alunos), 0)

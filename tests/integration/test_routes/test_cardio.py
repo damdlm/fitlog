@@ -94,6 +94,8 @@ class TestLerCardioDoFormulario:
         assert cardio.formatar_distancia(2.5) == '2,5 km'
         assert cardio.ritmo_e_velocidade(1500, 5) == ('5:00 /km', '12,0 km/h')
         assert cardio.ritmo_e_velocidade(1500, None) == (None, None)
+        # 359,6 s/km arredonda para 6:00, não "5:60"
+        assert cardio.ritmo_e_velocidade(1798, 5)[0] == '6:00 /km'
         serie = SimpleNamespace(duracao_segundos=1500, distancia_km=8.5, intensidade='forte', carga=None, repeticoes=None)
         assert cardio.resumo_serie_cardio(serie) == '25:00 · 8,5 km · Forte'
         assert cardio.volume_da_serie(serie) == 0
