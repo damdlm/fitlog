@@ -2174,3 +2174,63 @@ class TestNotificarProfessoresTierDesatualizado:
             total = BillingService.notificar_professores_tier_desatualizado()
 
             assert total == 0
+
+class TestRenovacaoPixContaDoFimDoPeriodoPago:
+    """Pix confirmado com período pago ainda vigente (ex.: troca de plano
+    no meio do mês): o mês novo conta do fim desse período, sem perder os
+    dias que faltavam. Vencido, estornado ou cancelado: conta de agora."""
+
+    def _assinatura(self, status, dias_ate_fim):
+        aluno = _criar_usuario(f'pix_renova_{id(object())}')
+        assinatura = Assinatura(
+            usuario_id=aluno.id, status=status, forma_pagamento='pix',
+            gateway_customer_id='cus_renova', gateway_ultimo_pagamento_confirmado_id='pay_antigo',
+            periodo_atual_fim=datetime.now(timezone.utc) + timedelta(days=dias_ate_fim),
+        )
+        db.session.add(assinatura)
+        db.session.commit()
+        return assinatura
+
+    def _confirmar(self, assinatura, payment_id):
+        BillingService.processar_webhook({
+            'id': f'evt_{payment_id}', 'event': 'PAYMENT_CONFIRMED',
+            'payment': {'id': payment_id, 'billingType': 'PIX', 'externalReference': str(assinatura.id)},
+        })
+        db.session.refresh(assinatura)
+        return Assinatura._aware(assinatura.periodo_atual_fim)
+
+    def test_periodo_vigente_estende_a_partir_do_fim(self, app):
+        from services.billing_service import _proximo_vencimento_mensal
+        with app.app_context():
+            assinatura = self._assinatura('active', 10)
+            fim_antigo = Assinatura._aware(assinatura.periodo_atual_fim)
+            novo_fim = self._confirmar(assinatura, 'pay_renova_1')
+            assert novo_fim == _proximo_vencimento_mensal(fim_antigo)
+            assert assinatura.status == 'active'
+
+    def test_periodo_vencido_conta_de_agora(self, app):
+        with app.app_context():
+            assinatura = self._assinatura('past_due', -5)
+            antes = datetime.now(timezone.utc)
+            novo_fim = self._confirmar(assinatura, 'pay_renova_2')
+            assert antes + timedelta(days=27) < novo_fim < antes + timedelta(days=32)
+
+    def test_estornado_com_fim_no_futuro_nao_ganha_os_dias(self, app):
+        """Estorno deixa status 'canceled' com o periodo_atual_fim antigo:
+        pagar de novo conta de agora, não do fim do período estornado."""
+        with app.app_context():
+            assinatura = self._assinatura('canceled', 20)
+            antes = datetime.now(timezone.utc)
+            novo_fim = self._confirmar(assinatura, 'pay_renova_3')
+            assert novo_fim < antes + timedelta(days=32)
+
+    def test_reenvio_do_mesmo_pagamento_nao_estende_de_novo(self, app):
+        with app.app_context():
+            assinatura = self._assinatura('active', 10)
+            primeiro = self._confirmar(assinatura, 'pay_renova_4')
+            BillingService.processar_webhook({
+                'id': 'evt_pay_renova_4_received', 'event': 'PAYMENT_RECEIVED',
+                'payment': {'id': 'pay_renova_4', 'billingType': 'PIX', 'externalReference': str(assinatura.id)},
+            })
+            db.session.refresh(assinatura)
+            assert Assinatura._aware(assinatura.periodo_atual_fim) == primeiro

@@ -1641,6 +1641,7 @@ class BillingService:
                 )
                 BillingService._registrar_pagamento_recebido(assinatura, payment)
                 return
+            status_anterior = assinatura.status
             assinatura.status = 'active'
             assinatura.carencia_termina_em = None
             # Regularizou -- para a régua de notificações de vencimento
@@ -1666,8 +1667,18 @@ class BillingService:
                     assinatura.forma_pagamento = 'pix'
                 # Um Pix NOVO foi pago: quem cancelou e voltou a pagar quer
                 # continuar -- limpa o cancelamento agendado.
+                # O mês novo conta do FIM do período já pago, se ele ainda
+                # estiver valendo (ex.: troca de plano no meio do mês) --
+                # antes contava de agora e a pessoa perdia os dias que
+                # faltavam. Só com a assinatura ativa: estorno/chargeback
+                # deixa status 'canceled' com o periodo_atual_fim antigo,
+                # que não pode virar dias grátis. Vencido: conta de agora.
+                periodo_pago = (
+                    BillingService._periodo_pago_vigente(assinatura, agora)
+                    if status_anterior == 'active' else None
+                )
                 assinatura.cancelado_em = None
-                assinatura.periodo_atual_fim = _proximo_vencimento_mensal(agora)
+                assinatura.periodo_atual_fim = _proximo_vencimento_mensal(periodo_pago or agora)
                 assinatura.cartao_ultimos_digitos = None
                 assinatura.cartao_bandeira = None
                 if assinatura.gateway_subscription_id:
