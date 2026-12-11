@@ -2092,7 +2092,25 @@ window.FitLogSeries = (function () {
         const estavaFeito = feito(row);
         if (set.has(n)) set.delete(n); else set.add(n);
         const todas = sincronizarFeito(row);
+        // Clique não dispara input/change: grava já, senão minimizar logo
+        // depois (antes do auto-save de 5 s) perdia a marcação.
+        if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
         return todas && !estavaFeito;
+    }
+
+    // Séries marcadas, para o auto-save (minimizar / app derrubado em
+    // segundo plano): { exId: [números das séries] }.
+    function exportar() {
+        const out = {};
+        Object.keys(feitas).forEach(function (exId) {
+            if (feitas[exId].size) out[exId] = Array.from(feitas[exId]);
+        });
+        return out;
+    }
+    function importar(dados) {
+        Object.keys(dados || {}).forEach(function (exId) {
+            if (Array.isArray(dados[exId])) feitas[exId] = new Set(dados[exId].map(Number));
+        });
     }
 
     function mudarNumSeries(row, delta) {
@@ -2229,6 +2247,8 @@ window.FitLogSeries = (function () {
 
     return {
         montarTabela: montarTabela,
+        exportar: exportar,
+        importar: importar,
         sincronizarFeito: sincronizarFeito,
         mudarNumSeries: mudarNumSeries,
         numSeries: numSeries
@@ -2741,6 +2761,7 @@ function inicializarBotoesMarcarFeito() {
             row.classList.toggle('is-feito', feito);
             btn.classList.toggle('is-ativo', feito);
             btn.setAttribute('aria-pressed', String(feito));
+            if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
         });
     });
 }
@@ -3080,7 +3101,7 @@ function tocarBipe() {
             // mudado agora -- o treino salvo continua como estava.
             var txt = function (sel, html) { var el = document.querySelector(sel); if (el) el.innerHTML = html; };
             txt('#btnCancelarTreino', '<i class="bi bi-x-circle"></i> Cancelar edição');
-            txt('.cancelar-treino-dica', 'Descarta as alterações; o treino salvo continua como estava');
+            txt('.cancelar-treino-dica', 'Descarta as alterações.<br>O treino salvo continua como estava.');
             txt('#modalConfirmarCancelamento .confirmar-cancelamento-titulo', 'Cancelar edição?');
             txt('#modalConfirmarCancelamento .confirmar-cancelamento-texto', 'As alterações feitas agora serão descartadas.<br>O treino salvo continua como estava.');
             txt('#btnConfirmarCancelamentoSim', 'Sim, cancelar edição');
@@ -3740,6 +3761,12 @@ function tocarBipe() {
         elBox.classList.remove('is-rodando');
     }
 
+    // Grava o treino em andamento na hora (minimizar logo depois de
+    // iniciar o intervalo não pode perdê-lo).
+    function gravar() {
+        if (window.FitLogTreinoAutoSave) window.FitLogTreinoAutoSave.salvar();
+    }
+
     elBtnIniciar.addEventListener('click', function () {
         if (alarmeAtivo) destravarAudioAlarme();
         if (rodando) {
@@ -3747,21 +3774,73 @@ function tocarBipe() {
         } else {
             iniciar();
         }
+        gravar();
     });
 
     elBtnZerar.addEventListener('click', function () {
         pararEZerar(duracaoPadraoSegundos);
+        gravar();
     });
+
+    function marcarPreset(segundos) {
+        elPresets.querySelectorAll('.btn-preset').forEach(function (b) {
+            b.classList.toggle('is-active', parseInt(b.dataset.segundos, 10) === segundos);
+        });
+    }
 
     elPresets.querySelectorAll('.btn-preset').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            elPresets.querySelectorAll('.btn-preset').forEach(function (b) {
-                b.classList.remove('is-active');
-            });
-            btn.classList.add('is-active');
+            marcarPreset(parseInt(btn.dataset.segundos, 10));
             pararEZerar(parseInt(btn.dataset.segundos, 10));
+            gravar();
         });
     });
+
+    // Estado para o auto-save do treino (minimizar / app derrubado em
+    // segundo plano). Rodando, guarda o horário em que termina (fimMs):
+    // ao voltar, o intervalo continua de onde está de verdade, contando
+    // o tempo que a pessoa passou fora da tela.
+    window.FitLogCronoIntervalo = {
+        estado: function () {
+            return {
+                duracao: duracaoPadraoSegundos,
+                rodando: rodando,
+                fimMs: rodando ? fimMs : null,
+                restante: restanteSegundos
+            };
+        },
+        restaurar: function (e) {
+            if (!e || !(e.duracao > 0)) return;
+            marcarPreset(e.duracao);
+            pararEZerar(e.duracao);
+            if (e.rodando && e.fimMs) {
+                var resta = Math.round((e.fimMs - Date.now()) / 1000);
+                if (resta > 0) {
+                    restanteSegundos = resta;
+                    iniciar();
+                    fimMs = e.fimMs; // o horário certo, sem arredondamento
+                    tick();
+                    // Página recarregada: o celular só deixa o alarme tocar
+                    // depois de um toque nesta página -- destrava no primeiro.
+                    if (alarmeAtivo) {
+                        document.addEventListener('pointerdown', function () {
+                            if (alarmeAtivo) destravarAudioAlarme();
+                        }, { once: true, capture: true });
+                    }
+                } else if (window.FitLogUtils && window.FitLogUtils.showToast) {
+                    // Acabou enquanto a pessoa estava fora: volta pronto
+                    // para o próximo (sem tocar o alarme atrasado).
+                    window.FitLogUtils.showToast('O intervalo terminou enquanto você estava fora.', 'info');
+                }
+            } else if (e.restante > 0 && e.restante < e.duracao) {
+                // Pausado no meio: volta pausado, no mesmo ponto.
+                restanteSegundos = e.restante;
+                atualizarDisplay();
+                elBtnIniciar.setAttribute('aria-label', 'Continuar intervalo');
+                elBtnIniciar.title = 'Continuar';
+            }
+        }
+    };
 
     atualizarDisplay();
 })();
@@ -4230,6 +4309,11 @@ function tocarBipe() {
             campos: campos,
             desativados: desativados,
             feitos: feitos,
+            // Séries marcadas na tabela (✓ de cada série) e o cronômetro
+            // de intervalo -- antes ficavam só na memória da página e se
+            // perdiam ao minimizar ou com o app derrubado.
+            seriesFeitas: window.FitLogSeries && window.FitLogSeries.exportar ? window.FitLogSeries.exportar() : {},
+            intervalo: window.FitLogCronoIntervalo ? window.FitLogCronoIntervalo.estado() : null,
             // Linhas de cardio criadas pelo "+ Cardio" (não vêm do servidor):
             // recriadas antes de restaurarCampos().
             cardiosAvulsos: Array.from(document.querySelectorAll('input[name="avulso_cardio[]"]')).map(function (i) { return i.value; }),
@@ -4360,6 +4444,9 @@ function tocarBipe() {
             if (switchEl) switchEl.checked = false;
             if (typeof aplicarEstadoExercicio === 'function') aplicarEstadoExercicio(row, false);
         });
+
+        if (window.FitLogSeries && window.FitLogSeries.importar) window.FitLogSeries.importar(estado.seriesFeitas);
+        if (estado.intervalo && window.FitLogCronoIntervalo) window.FitLogCronoIntervalo.restaurar(estado.intervalo);
 
         (estado.feitos || []).forEach(function (exId) {
             var row = linhas[exId];
