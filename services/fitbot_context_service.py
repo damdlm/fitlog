@@ -392,6 +392,7 @@ class FitBotContextService:
             resumo.get("treinos_da_versao_ativa")
             or resumo.get("ultimo_treino")
             or resumo.get("exercicio_citado")
+            or resumo.get("peso_corporal")
         )
         return resumo if tem_dados else None
 
@@ -456,7 +457,22 @@ class FitBotContextService:
         else:
             resumo["ultimo_treino"] = None
 
-        resumo["data_de_hoje"] = datetime.now(timezone.utc).date().isoformat()
+        # Peso corporal (services/peso_service.py): média de 7 dias e a
+        # variação dela em ~4 semanas -- responde "estou emagrecendo?".
+        from services.peso_service import PesoService
+        tendencia = PesoService.tendencia(user_id, minimo_dias=28)
+        if tendencia:
+            resumo["peso_corporal"] = {
+                "media_7_dias_kg": tendencia["media7"],
+                "ultima_pesagem": {"data": tendencia["ultima_data"], "kg": tendencia["ultimo_peso"]},
+                "variacao_da_media_kg": tendencia["variacao"],
+                "variacao_em_dias": tendencia["dias_comparados"],
+                "total_pesagens": tendencia["total_pesagens"],
+            }
+
+        # Data local (antes era a de UTC: depois das 21h já dava "amanhã").
+        from services.estatistica_service import EstatisticaService
+        resumo["data_de_hoje"] = EstatisticaService.hoje_brasil().isoformat()
         return resumo
 
     # ------------------------------------------------------------------

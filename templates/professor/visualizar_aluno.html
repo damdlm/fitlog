@@ -224,6 +224,14 @@
                         </a>
                     </div>
                     <div class="col-6 col-md-4 col-lg">
+                        <a href="{{ url_for('professor.estatisticas_aluno', aluno_id=aluno.id) }}#pesoCorporal" class="dash-quick-tile">
+                            <i class="bi bi-speedometer2"></i> Peso
+                            {%- if peso_tendencia %}
+                            <small class="d-block text-muted" style="font-weight: 400;">{{ ('%.1f'|format(peso_tendencia.media7)).replace('.', ',') }} kg{% if peso_tendencia.variacao is not none %} · {{ ('%+.1f'|format(peso_tendencia.variacao)).replace('.', ',').replace('-', '−') }} kg em {{ peso_tendencia.dias_comparados }} dias{% endif %}</small>
+                            {%- endif %}
+                        </a>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg">
                         <a href="{{ url_for('professor.calendario_aluno', aluno_id=aluno.id) }}" class="dash-quick-tile">
                             <i class="bi bi-calendar"></i> Calendário
                         </a>

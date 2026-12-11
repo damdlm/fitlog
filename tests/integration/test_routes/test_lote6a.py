@@ -80,7 +80,7 @@ class TestProgressoAtalhos:
         # versão simples (padrão): Mapa, Músculos, Volume (+ Cardio se houver)
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
-        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'pesoCorporal']
         for alvo in alvos:
             assert f'id="{alvo}"' in html
         # Sem cardio registrado, sem atalho de Cardio.

@@ -32,11 +32,12 @@ class TestEstatisticas:
                      'id="seletor1RM"', 'id="atividade"', 'estDetalhesSwitch', 'data-fl-pref-estatisticas',
                      'Mostrar análises avançadas', 'data-aba="forca"'):
             assert fora not in html, fora
-        for dentro in ('id="mapaMuscular"', 'id="volumeMusculo"', 'id="evolucaoVolume"',
+        for dentro in ('id="mapaMuscular"', 'id="volumeMusculo"', 'id="evolucaoVolume"', 'id="pesoCorporal"',
                        'data-aba="fadiga"', 'est-card mb-3 mm-simples'):
             assert dentro in html, dentro
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
-        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume']
+        # dez/2026: entrou o quinto card, Peso corporal (pedido do dono)
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'pesoCorporal']
         # cada seção tem só o ícone de compartilhar (sem o texto)
         for secao, botao in (('volumeMusculo', 'btnCompartilharEstatisticas'), ('mapaMuscular', 'btnCompartilharMapa'),
                              ('evolucaoVolume', 'btnCompartilharEvolucao')):
@@ -96,10 +97,10 @@ class TestCardioNoFim:
             'treino': str(ctx['treino_id']), 'data': _hoje().isoformat(),
             f'duracao_{ctx["esteira"]}': '25', f'distancia_{ctx["esteira"]}': '8'})
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
-        posicoes = [html.index(f'id="{i}"') for i in ('mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'cardioSemana')]
+        posicoes = [html.index(f'id="{i}"') for i in ('mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'pesoCorporal', 'cardioSemana')]
         assert posicoes == sorted(posicoes)
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
-        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'cardioSemana']
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'pesoCorporal', 'cardioSemana']
         cab = html.split('id="cardioSemana"', 1)[1].split('card-body', 1)[0]
         assert 'id="btnCompartilharCardio"' in cab and 'window.CARDIO_SEMANA = {' in html
 

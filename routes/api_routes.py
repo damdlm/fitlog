@@ -380,23 +380,154 @@ def api_nivel_forca():
 @login_required
 def api_peso_corporal():
     """Salva o peso corporal do próprio usuário (aba Força do mapa muscular:
-    libera os níveis de força ali mesmo). Mesma regra do perfil: 30 a 300 kg,
-    uma casa decimal; vazio apaga."""
-    from models import db
+    libera os níveis de força ali mesmo). Vira a pesagem de hoje no
+    histórico (services/peso_service.py). Vazio desfaz a pesagem de hoje
+    (o histórico antigo fica; pesagens se apagam no card de peso)."""
+    from services.peso_service import PesoService, PesoInvalido
     dados = request.get_json(silent=True) or {}
-    txt = str(dados.get('peso_kg') if dados.get('peso_kg') is not None else '').strip().replace(',', '.')
+    txt = str(dados.get('peso_kg') if dados.get('peso_kg') is not None else '').strip()
     if not txt:
-        current_user.peso_kg = None
+        PesoService.limpar_peso_atual(current_user.id)
     else:
         try:
-            peso = round(float(txt), 1)
-        except ValueError:
-            peso = -1
-        if not 30 <= peso <= 300:
+            PesoService.registrar(current_user.id, txt, origem='manual')
+        except PesoInvalido:
             return jsonify({'erro': 'Peso corporal deve estar entre 30 e 300 kg.'}), 400
-        current_user.peso_kg = peso
-    db.session.commit()
     return jsonify({'peso_kg': float(current_user.peso_kg) if current_user.peso_kg is not None else None})
+
+
+# ----------------------------------------------------------------------------
+# Pesagens (histórico de peso corporal)
+# ----------------------------------------------------------------------------
+
+def _alvo_pesagem():
+    """(usuario_id, None) para quem pode LANÇAR/APAGAR pesagem: o próprio
+    usuário (sem exigir plano -- o card do resumo pós-treino é de todos)
+    ou, com ?aluno_id=N, o professor dono do vínculo (acesso aos alunos
+    liberado) ou admin. Sem permissão: (None, resposta 403)."""
+    aluno_id = request.args.get('aluno_id', type=int)
+    if not aluno_id or aluno_id == current_user.id:
+        return current_user.id, None
+    from models import User, db
+    from services.billing_service import BillingService
+    aluno = db.session.get(User, aluno_id)
+    professor = aluno.get_professor() if aluno else None
+    dono = current_user.is_professor() and professor is not None and professor.id == current_user.id
+    if not aluno or not (current_user.is_admin or dono):
+        return None, (jsonify({'erro': 'Sem permissão para este aluno.'}), 403)
+    if dono and not current_user.is_admin and not BillingService.professor_acesso_alunos_liberado(current_user):
+        return None, (jsonify({'erro': 'Acesso aos alunos bloqueado: regularize a assinatura.'}), 403)
+    return aluno.id, None
+
+
+def _data_da_pesagem(valor):
+    """'YYYY-MM-DD' -> date; None/'' -> None (hoje). ValueError se inválida."""
+    if not valor:
+        return None
+    return datetime.strptime(str(valor), '%Y-%m-%d').date()
+
+
+@api_bp.route("/pesagens/resumo")
+@login_required
+def api_pesagens_resumo():
+    """Card de peso do resumo pós-treino: pesagem de hoje, última e
+    tendência. Só do próprio usuário, sem exigir plano."""
+    from services.peso_service import PesoService
+    return jsonify(PesoService.resumo_para_registro(current_user.id))
+
+
+@api_bp.route("/pesagens")
+@login_required
+@estatisticas_do_alvo
+def api_pesagens():
+    """Gráfico do card "Peso corporal" de Estatísticas (aluno ou professor
+    vendo o aluno). Período: os mesmos parâmetros das outras APIs da tela;
+    sem nada, 90 dias. Traz também as últimas pesagens, para editar."""
+    from services.peso_service import PesoService
+    periodo, erro = _periodo_da_requisicao()
+    if erro:
+        return erro
+    hoje = EstatisticaService.hoje_brasil()
+    if periodo is None:
+        inicio, fim = hoje - timedelta(days=89), hoje
+    elif periodo['tudo']:
+        inicio, fim = None, hoje
+    else:
+        inicio, fim = periodo['dia_inicio'], periodo['dia_fim']
+    uid = _uid_alvo()
+    todos = PesoService.pesagens(uid)
+    return jsonify({
+        'pontos': PesoService.historico(uid, inicio, fim),
+        'tendencia': PesoService.tendencia(uid, todos),
+        'recentes': [{'data': d.isoformat(), 'peso': p} for d, p in reversed(todos[-5:])],
+        'pode_editar': uid == current_user.id or current_user.is_professor() or current_user.is_admin,
+    })
+
+
+@api_bp.route("/pesagens", methods=["POST"])
+@login_required
+def api_pesagens_registrar():
+    """Lança (ou substitui) a pesagem de um dia. JSON: peso_kg e, opcional,
+    data (YYYY-MM-DD, padrão hoje) e origem ('treino' no resumo pós-treino).
+    Professor lança para o aluno com ?aluno_id=N."""
+    from services.peso_service import PesoService, PesoInvalido
+    uid, negado = _alvo_pesagem()
+    if negado:
+        return negado
+    dados = request.get_json(silent=True) or {}
+    try:
+        data = _data_da_pesagem(dados.get('data'))
+    except ValueError:
+        return jsonify({'erro': 'Data inválida.'}), 400
+    origem = 'professor' if uid != current_user.id else (
+        'treino' if dados.get('origem') == 'treino' else 'manual')
+    try:
+        p = PesoService.registrar(uid, dados.get('peso_kg'), data=data, origem=origem,
+                                  registrado_por_id=current_user.id)
+    except PesoInvalido as e:
+        return jsonify({'erro': str(e)}), 400
+    except ValueError as e:
+        return jsonify({'erro': str(e)}), 400
+    resumo = PesoService.resumo_para_registro(uid)
+    resumo['salvo'] = {'data': p.data.isoformat(), 'peso': float(p.peso_kg)}
+    return jsonify(resumo)
+
+
+@api_bp.route("/pesagens/<data>", methods=["DELETE"])
+@login_required
+def api_pesagens_remover(data):
+    """Apaga a pesagem de um dia (próprio usuário ou professor do aluno)."""
+    from services.peso_service import PesoService
+    uid, negado = _alvo_pesagem()
+    if negado:
+        return negado
+    try:
+        dia = _data_da_pesagem(data)
+    except ValueError:
+        dia = None
+    if dia is None:
+        return jsonify({'erro': 'Data inválida.'}), 400
+    if not PesoService.remover(uid, dia):
+        return jsonify({'erro': 'Não há pesagem nesse dia.'}), 404
+    return jsonify({'ok': True})
+
+
+@api_bp.route("/forca-relativa")
+@login_required
+@estatisticas_do_alvo
+def api_forca_relativa():
+    """1RM estimado ÷ peso corporal ao longo do tempo, nos exercícios com
+    mais sessões do período (aba "Força relativa" do card de peso)."""
+    from services.peso_service import PesoService
+    periodo, erro = _periodo_da_requisicao()
+    if erro:
+        return erro
+    if periodo is None:
+        hoje = EstatisticaService.hoje_brasil()
+        inicio, fim = _inicio_do_dia(hoje - timedelta(days=89)), datetime.now(timezone.utc)
+    else:
+        inicio, fim = periodo['inicio'], periodo['fim']
+    return jsonify(PesoService.forca_relativa(_uid_alvo(), inicio, fim))
 
 
 @api_bp.route("/progressao-forca")

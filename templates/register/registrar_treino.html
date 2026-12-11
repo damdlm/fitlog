@@ -38,6 +38,37 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content resumo-modal-content">
             <div class="modal-body p-3 p-md-4">
+                <!-- Peso de hoje (opcional): static/js/modules/peso-pos-treino.js -->
+                <div class="resumo-peso" id="resumoPeso" hidden>
+                    <div class="resumo-peso-form" id="resumoPesoForm">
+                        <div class="resumo-peso-topo">
+                            <span class="resumo-peso-titulo"><i class="bi bi-speedometer2"></i>Peso de hoje</span>
+                            <span class="resumo-peso-opcional">opcional</span>
+                        </div>
+                        <div class="resumo-peso-linha">
+                            <button type="button" class="resumo-peso-passo" id="resumoPesoMenos" aria-label="Diminuir 0,1 kg">−</button>
+                            <label class="resumo-peso-campo">
+                                <input type="text" inputmode="decimal" id="resumoPesoValor" placeholder="80,0" autocomplete="off" aria-label="Peso de hoje em kg">
+                                <span>kg</span>
+                            </label>
+                            <button type="button" class="resumo-peso-passo" id="resumoPesoMais" aria-label="Aumentar 0,1 kg">+</button>
+                        </div>
+                        <div class="resumo-peso-ultimo" id="resumoPesoUltimo"></div>
+                        <div class="resumo-peso-erro" id="resumoPesoErro" role="alert"></div>
+                        <div class="resumo-peso-acoes">
+                            <button type="button" class="btn-agora-nao" id="resumoPesoAgoraNao">Agora não</button>
+                            <button type="button" class="btn-salvar-peso" id="resumoPesoSalvar">Salvar peso</button>
+                        </div>
+                    </div>
+                    <div class="resumo-peso-ok" id="resumoPesoOk" hidden>
+                        <i class="bi bi-check-circle-fill"></i>
+                        <div class="resumo-peso-ok-texto">
+                            <div class="resumo-peso-ok-valor" id="resumoPesoOkValor"></div>
+                            <div class="resumo-peso-ok-detalhe" id="resumoPesoOkDetalhe"></div>
+                        </div>
+                        <button type="button" class="resumo-peso-alterar" id="resumoPesoAlterar">alterar</button>
+                    </div>
+                </div>
                 <div id="resumoCarrossel" class="resumo-carrossel"></div>
 
                 <div class="share-estilos" role="radiogroup" aria-label="Tema da imagem">
@@ -4046,6 +4077,14 @@ function tocarBipe() {
 
     function abrir() {
         const dados = dadosDaArte(montarResumoTreino());
+        // Peso de hoje (opcional): só no treino de hoje, fora da edição.
+        if (window.FitLogPesoPosTreino) {
+            const dataEl = document.querySelector('#registroForm input[name="data"]');
+            window.FitLogPesoPosTreino.preparar({
+                dataTreino: dataEl ? dataEl.value : '',
+                edicao: document.body.classList.contains('fl-treino-edicao')
+            });
+        }
         const modalEl = document.getElementById('modalResumoTreino');
         if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
         if (carrossel) carrossel.encerrar();
@@ -4512,6 +4551,7 @@ function tocarBipe() {
 })();
 </script>
 <script src="{{ static_v('js/modules/valor-suspeito.js') }}"></script>
+<script src="{{ static_v('js/modules/peso-pos-treino.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
 <script src="{{ static_v('js/registrar-treino-tour.js') }}" data-user-id="{{ current_user.id if current_user.is_authenticated else 'anon' }}"></script>
 {% endblock %}

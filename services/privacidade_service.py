@@ -32,6 +32,7 @@ from models import (
     ExercicioUsuario,
     RegistroTreino,
     PagamentoRecebido,
+    PesoCorporal,
 )
 from services.base_service import CacheService
 from services.cardio import serie_para_dict
@@ -254,6 +255,16 @@ class PrivacidadeService:
                 .order_by(PagamentoRecebido.confirmado_em).all()
         ]
 
+        pesagens = [
+            {
+                'data': p.data.isoformat(),
+                'peso_kg': float(p.peso_kg),
+                'origem': p.origem,
+            }
+            for p in PesoCorporal.query.filter_by(usuario_id=user.id)
+                .order_by(PesoCorporal.data).all()
+        ]
+
         return {
             'dados_pessoais': {
                 'username': user.username,
@@ -262,6 +273,7 @@ class PrivacidadeService:
                 'telefone': user.telefone,
                 'data_nascimento': user.data_nascimento.isoformat() if user.data_nascimento else None,
                 'genero': user.genero,
+                'peso_kg': float(user.peso_kg) if user.peso_kg is not None else None,
                 'tipo_usuario': user.tipo_usuario,
                 'criado_em': user.created_at.isoformat() if user.created_at else None,
                 'ultimo_login': user.last_login.isoformat() if user.last_login else None,
@@ -282,6 +294,7 @@ class PrivacidadeService:
             'versoes_de_treino': versoes,
             'registros_de_treino': registros,
             'exercicios_criados': exercicios_criados,
+            'pesagens': pesagens,
             'consentimentos_lgpd': consentimentos,
             'gerado_em': datetime.now(timezone.utc).isoformat(),
         }
@@ -368,6 +381,9 @@ class PrivacidadeService:
             user.cpf_cnpj = None
             user.endereco_cep = None
             user.endereco_numero = None
+            # Peso e gênero também são dados pessoais (antes ficavam).
+            user.peso_kg = None
+            user.genero = None
             user.ativo = False
             # Senha aleatória e descartada na hora -- ninguém a conhece,
             # e vira um hash de verdade (não uma string fixa) via
@@ -416,8 +432,17 @@ class PrivacidadeService:
             # junto. ExercicioUsuario (exercícios próprios) é apagado
             # à parte pelo mesmo motivo (ondelete='CASCADE' a partir de
             # users.id, mas aqui filtrando direto por usuario_id).
+            # Registros ANTES das versões: registros_treino.versao_id não
+            # tem ON DELETE CASCADE, e no Postgres apagar a versão com
+            # registros apontando para ela dava ForeignKeyViolation -- a
+            # transação inteira era desfeita e a conta de quem tinha
+            # treinos nunca era excluída ("Não foi possível excluir sua
+            # conta agora"). As séries (historico_treino) vão junto com os
+            # registros (registro_id é ON DELETE CASCADE).
+            RegistroTreino.query.filter_by(user_id=user.id).delete(synchronize_session=False)
             VersaoGlobal.query.filter_by(user_id=user.id).delete(synchronize_session=False)
             ExercicioUsuario.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
+            PesoCorporal.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
 
             # CORREÇÃO (Parte 3 do prompt de hardening/LGPD): antes daqui
             # havia um db.session.commit() seguido de uma chamada a

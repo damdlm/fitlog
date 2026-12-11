@@ -334,6 +334,10 @@ class User(UserMixin, db.Model):
     def is_aluno(self):
         return self.tipo_usuario == 'aluno'
 
+    def pesos_corporais_count(self):
+        """Quantas pesagens o usuário tem (histórico em pesos_corporais)."""
+        return PesoCorporal.query.filter_by(usuario_id=self.id).count()
+
     def pode_gerenciar_treino_proprio(self):
         """
         Retorna True se o usuário pode ter seus próprios exercícios,
@@ -1422,6 +1426,38 @@ class AvaliacaoProfessor(db.Model):
 
     def __repr__(self):
         return f'<AvaliacaoProfessor aluno={self.aluno_id} professor={self.professor_id} nota={self.nota}>'
+
+
+class PesoCorporal(db.Model):
+    """Uma pesagem do usuário: no máximo uma por dia (pesar de novo no
+    mesmo dia substitui). Lançada no resumo depois de salvar o treino,
+    pela tela Estatísticas, pelo perfil ou pelo professor do aluno.
+
+    User.peso_kg continua existindo e passa a ser sempre o peso da
+    pesagem mais recente (services/peso_service.py mantém os dois em
+    sincronia) -- quem já lia o peso do perfil não muda nada.
+
+    `data` é a data local (America/Sao_Paulo), sem hora."""
+    __tablename__ = 'pesos_corporais'
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    data = db.Column(db.Date, nullable=False)
+    peso_kg = db.Column(db.Numeric(5, 1), nullable=False)
+    # 'treino' (resumo pós-treino), 'manual' (Estatísticas), 'perfil',
+    # 'professor' (lançada pelo professor do aluno)
+    origem = db.Column(db.String(15), nullable=False, default='manual', server_default='manual')
+    registrado_por_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    criado_em = db.Column(db.DateTime(timezone=True), nullable=False,
+                          default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        db.UniqueConstraint('usuario_id', 'data', name='uq_peso_corporal_usuario_data'),
+        db.CheckConstraint('peso_kg >= 30 AND peso_kg <= 300', name='ck_peso_corporal_faixa'),
+    )
+
+    def __repr__(self):
+        return f'<PesoCorporal usuario={self.usuario_id} {self.data} {self.peso_kg} kg>'
 
 
 class AlertaVistoProfessor(db.Model):

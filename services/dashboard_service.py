@@ -93,7 +93,7 @@ LIMITE_ALUNOS_REVISAO_EXIBIDOS = 5
 LIMITE_ATIVIDADE_RECENTE = 8
 
 # Alertas (lote 3) -- ver ALERTAS_DEFINICAO no docstring do módulo.
-TIPOS_ALERTA = ('sem_treinar', 'ritmo', 'revisao', 'sugestao', 'recorde')
+TIPOS_ALERTA = ('sem_treinar', 'ritmo', 'revisao', 'sugestao', 'peso', 'recorde')
 DIAS_RITMO_RECENTE = 14
 SEMANAS_RITMO_BASE = 6
 MIN_DIAS_BASE_POR_QUINZENA = 3
@@ -449,6 +449,28 @@ class DashboardService(BaseService):
                 a['detalhe'] = f'"{e.descricao}" sem resposta há {dias} dias'
                 a['peso'] = dias
                 alertas.append(a)
+
+        # Peso: média de 7 dias mudou >= 3% em 3 a 5 semanas (services/
+        # peso_service.py). A chave é a data da última pesagem: marcado
+        # como visto, volta quando o aluno pesar de novo e seguir mudando.
+        # Isolado: um erro aqui não pode esvaziar o painel inteiro (o
+        # dados_professor devolve tudo vazio em qualquer exceção).
+        from services.peso_service import PesoService
+        try:
+            variacoes = PesoService.variacoes_relevantes(
+                aluno_ids, hoje.date() if isinstance(hoje, datetime) else hoje)
+        except Exception as e:
+            BaseService.handle_error(e, "Erro ao calcular alertas de peso")
+            variacoes = []
+        for v in variacoes:
+            a = base(v['aluno_id'], 'peso', v['ultima_data'])
+            verbo = 'perdeu' if v['variacao'] < 0 else 'ganhou'
+            semanas = v['semanas']
+            pct = f"{v['pct']:.1f}".replace('.', ',')
+            a['detalhe'] = (f"{verbo} {_kg(abs(v['variacao']))} em {semanas} semana{'s' if semanas != 1 else ''}"
+                            f" ({pct}%, média de 7 dias)")
+            a['peso'] = v['pct']
+            alertas.append(a)
 
         for r in DashboardService._recordes_da_semana(aluno_ids, hoje):
             a = base(r['aluno_id'], 'recorde', chave_semana)

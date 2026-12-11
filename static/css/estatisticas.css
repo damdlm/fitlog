@@ -659,3 +659,33 @@
 .est-inicio-vazio p { color: var(--fl-c-txt2, #5f6368); font-size: .92rem; max-width: 420px; margin: 0 auto 18px; }
 .est-inicio-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 12px; background: #F28C33; color: #fff; font-weight: 700; border: 0; }
 .est-inicio-btn:hover, .est-inicio-btn:focus-visible { background: #e07a1f; color: #fff; }
+
+/* Peso corporal (static/js/modules/peso-estatisticas.js) */
+.est-peso [hidden] { display: none !important; }
+.est-peso-btn-novo { border: 1px solid #F28C33; color: #c25e0c; background: transparent; border-radius: 999px;
+    font-weight: 600; font-size: .8rem; padding: 2px 12px; }
+.est-peso-btn-novo:hover { background: #F28C33; color: #fff; }
+.est-peso-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px;
+    padding: 10px; border-radius: 12px; background: var(--fl-c-sup2, #f6f7f9); }
+.est-peso-form #pesoFormValor { width: 6.5em; }
+.est-peso-form #pesoFormData { width: 10em; }
+.est-peso-form-kg { font-size: .85rem; color: var(--fl-c-txt2, #6c757d); }
+.est-peso-form-erro { flex-basis: 100%; font-size: .8rem; color: var(--fl-c-txt-vermelho, #c0392b); }
+.est-peso-form-erro:empty { display: none; }
+.est-peso-abas { margin-bottom: 10px; }
+.est-peso-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.est-peso-kpis > div { background: var(--fl-c-sup2, #f6f7f9); border-radius: 12px; padding: 8px 10px; }
+.est-peso-valor { font-weight: 700; font-size: 1.05rem; color: var(--fl-c-txt, #2D2D2D); white-space: nowrap; }
+.est-peso-valor.is-desce { color: var(--fl-c-txt-azul, #1d5fa8); }
+.est-peso-valor.is-sobe { color: var(--fl-c-txt-laranja, #9c4a06); }
+.est-peso-rotulo { font-size: .72rem; color: var(--fl-c-txt2, #6c757d); }
+.est-peso-periodo { margin-bottom: 6px; }
+.est-peso-recentes { margin-top: 10px; }
+.est-peso-recentes-titulo { font-size: .8rem; font-weight: 700; color: var(--fl-c-txt2, #6c757d); margin-bottom: 4px; }
+.est-peso-recentes ul { list-style: none; padding: 0; margin: 0; }
+.est-peso-recentes li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 0; border-top: 1px solid var(--fl-c-borda, #eee); font-size: .88rem; }
+.est-peso-recentes li:first-child { border-top: 0; }
+.est-peso-recentes .est-peso-origem { font-size: .72rem; color: var(--fl-c-txt2, #6c757d); margin-left: 6px; }
+.est-peso-remover { border: 0; background: transparent; color: var(--fl-c-txt2, #6c757d); padding: 2px 6px; border-radius: 8px; }
+.est-peso-remover:hover { color: var(--fl-c-txt-vermelho, #c0392b); background: var(--fl-c-sup2, #f6f7f9); }

@@ -361,9 +361,13 @@ def visualizar_aluno(aluno_id):
         .limit(10).all()
     
     versao_ativa = VersaoService.get_ativa(user_id=aluno.id)
-    
+
+    from services.peso_service import PesoService
+    peso_tendencia = PesoService.tendencia(aluno.id, minimo_dias=21)
+
     return render_template('professor/visualizar_aluno.html',
                          aluno=aluno,
+                         peso_tendencia=peso_tendencia,
                          treinos=treinos,
                          exercicios=exercicios,
                          registros=registros,

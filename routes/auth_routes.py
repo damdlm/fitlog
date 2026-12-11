@@ -698,8 +698,18 @@ def update_profile():
             current_user.email_verificado_em = None
         current_user.telefone = telefone or None
         current_user.genero = genero
+        # Peso: alterado aqui vira a pesagem de hoje (histórico em
+        # pesos_corporais, services/peso_service.py), e User.peso_kg segue
+        # a pesagem mais recente. Campo vazio desfaz a pesagem de hoje (o
+        # histórico antigo fica; pesagens se apagam uma a uma em Estatísticas).
+        peso_para_registrar = None
+        limpar_peso = False
         if 'peso_kg' in request.form:
-            current_user.peso_kg = peso_kg
+            atual = float(current_user.peso_kg) if current_user.peso_kg is not None else None
+            if peso_kg is not None and peso_kg != atual:
+                peso_para_registrar = peso_kg
+            elif peso_kg is None and atual is not None:
+                limpar_peso = True
 
         if current_user.tipo_usuario == 'aluno':
             # Checkbox desmarcado não vem no POST -- ausência = False.
@@ -709,6 +719,13 @@ def update_profile():
                 # Opt-out de privacidade precisa valer na hora -- não dá
                 # pra esperar o TTL de 5min do cache do ranking geral.
                 CacheService.invalidate("ranking:geral:30d")
+
+        if peso_para_registrar is not None or limpar_peso:
+            from services.peso_service import PesoService
+            if limpar_peso:
+                PesoService.limpar_peso_atual(current_user.id, commit=False)
+            else:
+                PesoService.registrar(current_user.id, peso_para_registrar, origem='perfil', commit=False)
 
         db.session.commit()
 

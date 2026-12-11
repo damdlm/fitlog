@@ -246,7 +246,10 @@ jobs:
         env:
           TEST_DATABASE_URL: ${{ env.BANCO_CI }}
           PYTEST_PARTE: ${{ matrix.parte }}
-        run: pytest tests/integration --no-cov -q
+        # test_privacidade.py fica na raiz de tests/, mas a exclusão de conta
+        # (LGPD) depende das chaves estrangeiras do Postgres: no SQLite ela
+        # passava e no Postgres falhava (ver PrivacidadeService.anonimizar_conta).
+        run: pytest tests/integration tests/test_privacidade.py --no-cov -q
 
   varredura:
     # Varredura das telas no navegador (tests/ux/varredura.py): entra como
