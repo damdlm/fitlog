@@ -323,5 +323,17 @@
         if (b.dataset.pesoAba === 'forca') carregarForca();
     });
 
-    carregarPeso();
+    // Veio de um link para o card (alerta "Ver peso" do painel do professor,
+    // atalho "Peso" da página do aluno): o navegador pula para #pesoCorporal
+    // antes de os gráficos de cima carregarem, e eles empurram o card para
+    // baixo. Rola de novo quando a tela termina de montar.
+    function rolarSeFoiPedido() {
+        if (window.location.hash !== '#pesoCorporal') return;
+        card.scrollIntoView({ block: 'start' });
+    }
+
+    carregarPeso().then(function () {
+        if (document.readyState === 'complete') setTimeout(rolarSeFoiPedido, 400);
+        else window.addEventListener('load', function () { setTimeout(rolarSeFoiPedido, 400); });
+    });
 })();
