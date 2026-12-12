@@ -10,6 +10,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{{ static_v('css/estatisticas.css') }}">
+<link rel="stylesheet" href="{{ static_v('css/peso-card.css') }}">
 
 {% set nome_alvo = (aluno_alvo.nome_completo or aluno_alvo.username) if aluno_alvo else '' %}
 {#- Seções da tela (pedido do dono): Cardio, Mapa muscular (Séries e
@@ -48,8 +49,8 @@
     <a class="est-atalho" href="#mapaMuscular"><i class="bi bi-person-arms-up"></i>Mapa</a>
     <a class="est-atalho" href="#volumeMusculo"><i class="bi bi-bar-chart-steps"></i>Músculos</a>
     <a class="est-atalho" href="#evolucaoVolume"><i class="bi bi-graph-up"></i>Volume</a>
-    <a class="est-atalho" href="#pesoCorporal"><i class="bi bi-speedometer2"></i>Peso</a>
     {% if cardio_semana %}<a class="est-atalho is-cardio" href="#cardioSemana"><i class="bi bi-heart-pulse-fill"></i>Cardio</a>{% endif %}
+    <a class="est-atalho" href="#pesoCorporal"><i class="bi bi-speedometer2"></i>Peso</a>
 </nav>
 
 
@@ -199,73 +200,6 @@
     </div>
 </div>
 
-<!-- Peso corporal: pesagens com a média de 7 dias e a força relativa
-     (1RM estimado ÷ peso). static/js/modules/peso-estatisticas.js; regras
-     em services/peso_service.py. O professor vê e lança o peso do aluno. -->
-<div class="card est-card mt-3 est-peso" id="pesoCorporal" data-aluno-id="{{ aluno_alvo.id if aluno_alvo else '' }}">
-    <div class="card-header bg-white border-0 pb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h6 class="fw-bold mb-0">
-            <i class="bi bi-speedometer2 me-1" style="color: #F28C33;"></i>Peso corporal
-        </h6>
-        <button type="button" class="btn btn-sm est-peso-btn-novo" id="pesoBtnNovo">
-            <i class="bi bi-plus-lg"></i> {{ 'Lançar peso' if aluno_alvo else 'Pesagem' }}
-        </button>
-    </div>
-    <div class="card-body">
-        <form class="est-peso-form" id="pesoForm" hidden>
-            <input type="text" inputmode="decimal" class="form-control form-control-sm" id="pesoFormValor" placeholder="80,0" aria-label="Peso em kg" autocomplete="off">
-            <span class="est-peso-form-kg">kg</span>
-            <input type="date" class="form-control form-control-sm" id="pesoFormData" aria-label="Data da pesagem">
-            <button type="submit" class="btn btn-sm btn-primary">Salvar</button>
-            <button type="button" class="btn btn-sm btn-link" id="pesoFormCancelar">Cancelar</button>
-            <div class="est-peso-form-erro" id="pesoFormErro" role="alert"></div>
-        </form>
-
-        <div class="est-pill-group est-peso-abas" role="tablist">
-            <button type="button" class="est-pill active" data-peso-aba="peso" role="tab" aria-selected="true">Peso</button>
-            <button type="button" class="est-pill" data-peso-aba="forca" role="tab" aria-selected="false">Força relativa</button>
-        </div>
-
-        <div data-painel="peso">
-            <div class="est-peso-kpis" id="pesoKpis" hidden>
-                <div><div class="est-peso-valor" id="pesoKpiMedia">–</div><div class="est-peso-rotulo">média 7 dias</div></div>
-                <div><div class="est-peso-valor" id="pesoKpiVariacao">–</div><div class="est-peso-rotulo" id="pesoKpiVariacaoRotulo">variação</div></div>
-                <div><div class="est-peso-valor" id="pesoKpiUltimo">–</div><div class="est-peso-rotulo" id="pesoKpiUltimoRotulo">última pesagem</div></div>
-            </div>
-            <div class="est-periodo-filtro est-peso-periodo" id="pesoPeriodo">
-                <button type="button" class="est-pill" data-dias="30">30 dias</button>
-                <button type="button" class="est-pill active" data-dias="90">90 dias</button>
-                <button type="button" class="est-pill" data-dias="180">6 meses</button>
-                <button type="button" class="est-pill" data-dias="tudo">Tudo</button>
-            </div>
-            <div class="est-chart-wrap">
-                <canvas id="pesoChart"></canvas>
-                <div class="est-empty" id="pesoVazio" style="display: none;">
-                    <i class="bi bi-speedometer2"></i>
-                    <span id="pesoVazioTexto">{% if aluno_alvo %}O aluno ainda não registrou o peso.{% else %}Registre seu peso depois do treino (ou aqui, em "Pesagem") para acompanhar a evolução.{% endif %}</span>
-                </div>
-            </div>
-            <p class="est-chart-hint">Pontos: cada pesagem. Linha: média de 7 dias, que não oscila com água e comida.</p>
-            <div class="est-peso-recentes" id="pesoRecentes" hidden>
-                <div class="est-peso-recentes-titulo">Últimas pesagens</div>
-                <ul id="pesoRecentesLista"></ul>
-            </div>
-        </div>
-
-        <div data-painel="forca" hidden>
-            <div class="est-pill-group" id="forcaExercicios"></div>
-            <div class="est-chart-wrap">
-                <canvas id="forcaChart"></canvas>
-                <div class="est-empty" id="forcaVazio" style="display: none;">
-                    <i class="bi bi-lightning-charge"></i>
-                    <span id="forcaVazioTexto"></span>
-                </div>
-            </div>
-            <p class="est-chart-hint">1RM estimado ÷ peso corporal do dia. Subindo = mais forte para o próprio peso, mesmo emagrecendo.</p>
-        </div>
-    </div>
-</div>
-
 <!-- Cardio (semana corrente; services/cardio.resumo_cardio_semana).
      Só aparece pra quem já registrou cardio; fica no fim da página. É
      sempre a semana atual, de segunda a domingo. -->
@@ -367,6 +301,82 @@ window.CARDIO_SEMANA = {
     {% endwith %}
 </div>
 {% endif %}
+
+<!-- Peso corporal: pesagens com a média de 7 dias. Último card da tela
+     (e último atalho). static/js/modules/peso-estatisticas.js; regras em
+     services/peso_service.py. O professor vê e lança o peso do aluno.
+     "+ Pesagem" abre o modal #modalPesagem, logo abaixo. -->
+<div class="card est-card mt-3 est-peso" id="pesoCorporal" data-aluno-id="{{ aluno_alvo.id if aluno_alvo else '' }}">
+    <div class="card-header bg-white border-0 pb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-speedometer2 me-1" style="color: #F28C33;"></i>Peso corporal
+        </h6>
+        <button type="button" class="btn btn-sm est-peso-btn-novo" id="pesoBtnNovo">
+            <i class="bi bi-plus-lg"></i> {{ 'Lançar peso' if aluno_alvo else 'Pesagem' }}
+        </button>
+    </div>
+    <div class="card-body">
+        <div>
+            <div class="est-peso-kpis" id="pesoKpis" hidden>
+                <div><div class="est-peso-valor" id="pesoKpiMedia">–</div><div class="est-peso-rotulo">média 7 dias</div></div>
+                <div><div class="est-peso-valor" id="pesoKpiVariacao">–</div><div class="est-peso-rotulo" id="pesoKpiVariacaoRotulo">variação</div></div>
+                <div><div class="est-peso-valor" id="pesoKpiUltimo">–</div><div class="est-peso-rotulo" id="pesoKpiUltimoRotulo">última pesagem</div></div>
+            </div>
+            <div class="est-periodo-filtro est-peso-periodo" id="pesoPeriodo">
+                <button type="button" class="est-pill" data-dias="30">30 dias</button>
+                <button type="button" class="est-pill active" data-dias="90">90 dias</button>
+                <button type="button" class="est-pill" data-dias="180">6 meses</button>
+                <button type="button" class="est-pill" data-dias="tudo">Tudo</button>
+            </div>
+            <div class="est-chart-wrap">
+                <canvas id="pesoChart"></canvas>
+                <div class="est-empty" id="pesoVazio" style="display: none;">
+                    <i class="bi bi-speedometer2"></i>
+                    <span id="pesoVazioTexto">{% if aluno_alvo %}O aluno ainda não registrou o peso.{% else %}Registre seu peso depois do treino (ou aqui, em "Pesagem") para acompanhar a evolução.{% endif %}</span>
+                </div>
+            </div>
+            <p class="est-chart-hint">Pontos: cada pesagem. Linha: média de 7 dias, que não oscila com água e comida.</p>
+            <div class="est-peso-recentes" id="pesoRecentes" hidden>
+                <div class="est-peso-recentes-titulo">Últimas pesagens</div>
+                <ul id="pesoRecentesLista"></ul>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Modal de pesagem: mesmo quadro do "Peso de hoje" do pós-treino
+     (static/css/peso-card.css), com a data para lançar dias anteriores. -->
+<div class="modal fade fl-peso-modal" id="modalPesagem" tabindex="-1" aria-labelledby="modalPesagemTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form class="fl-peso fl-peso-caixa" id="pesoForm" novalidate>
+                <div class="fl-peso-topo">
+                    <span class="fl-peso-titulo" id="modalPesagemTitulo"><i class="bi bi-speedometer2"></i>{{ 'Lançar peso do aluno' if aluno_alvo else 'Nova pesagem' }}</span>
+                    <button type="button" class="fl-peso-fechar" data-bs-dismiss="modal" aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
+                </div>
+                <div class="fl-peso-linha">
+                    <button type="button" class="fl-peso-passo" id="pesoFormMenos" aria-label="Diminuir 0,1 kg">−</button>
+                    <label class="fl-peso-campo">
+                        <input type="text" inputmode="decimal" id="pesoFormValor" placeholder="80,000" autocomplete="off" aria-label="Peso em kg">
+                        <span>kg</span>
+                    </label>
+                    <button type="button" class="fl-peso-passo" id="pesoFormMais" aria-label="Aumentar 0,1 kg">+</button>
+                </div>
+                <div class="fl-peso-data">
+                    <label for="pesoFormData">Data</label>
+                    <input type="date" id="pesoFormData">
+                </div>
+                <div class="fl-peso-info" id="pesoFormUltimo"></div>
+                <div class="fl-peso-erro" id="pesoFormErro" role="alert"></div>
+                <div class="fl-peso-acoes">
+                    <button type="button" class="fl-peso-btn fl-peso-btn-sec" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="fl-peso-btn fl-peso-btn-pri" id="pesoFormSalvar">Salvar peso</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endif %}
 {% endblock %}
 
@@ -437,6 +447,7 @@ window.CARDIO_SEMANA = {
 <script src="{{ static_v('js/chart-ptbr.js') }}"></script>
 <script src="{{ static_v('vendor/musclemap/corpo-fitlog.js') }}"></script>
 <script src="{{ static_v('js/modules/mapa-muscular.js') }}"></script>
+<script src="{{ static_v('js/modules/peso-campo.js') }}"></script>
 <script src="{{ static_v('js/modules/peso-estatisticas.js') }}"></script>
 <script>
     // Volume por músculo do período escolhido no cartão (começa com o

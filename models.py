@@ -85,7 +85,7 @@ class User(UserMixin, db.Model):
     # Opcional, em kg -- só para o nível de força da tela Progresso (carga
     # do levantamento ÷ peso corporal). Preenchido no perfil; nunca exibido
     # para outros usuários além do professor do aluno (no próprio cálculo).
-    peso_kg = db.Column(db.Numeric(5, 1), nullable=True)
+    peso_kg = db.Column(db.Numeric(6, 3), nullable=True)
     # Reservado: interruptor "estatísticas detalhadas" da tela Estatísticas.
     # A opção saiu da tela e do menu (dez/2026); a coluna fica para quando
     # ela voltar, sem precisar de migração nova.
@@ -1439,7 +1439,7 @@ class PesoCorporal(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     usuario_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     data = db.Column(db.Date, nullable=False)
-    peso_kg = db.Column(db.Numeric(5, 1), nullable=False)
+    peso_kg = db.Column(db.Numeric(6, 3), nullable=False)
     # 'treino' (resumo pós-treino), 'manual' (Estatísticas), 'perfil',
     # 'professor' (lançada pelo professor do aluno)
     origem = db.Column(db.String(15), nullable=False, default='manual', server_default='manual')

@@ -11,6 +11,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{{ static_v('css/registrar-treino.css') }}">
+<link rel="stylesheet" href="{{ static_v('css/peso-card.css') }}">
 
 <!-- Loading ao selecionar treino/data -- some assim que a página troca -->
 <div id="treinoScanOverlay" class="fl-loader-overlay" role="status" aria-label="Carregando exercícios">
@@ -38,35 +39,36 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content resumo-modal-content">
             <div class="modal-body p-3 p-md-4">
-                <!-- Peso de hoje (opcional): static/js/modules/peso-pos-treino.js -->
-                <div class="resumo-peso" id="resumoPeso" hidden>
-                    <div class="resumo-peso-form" id="resumoPesoForm">
-                        <div class="resumo-peso-topo">
-                            <span class="resumo-peso-titulo"><i class="bi bi-speedometer2"></i>Peso de hoje</span>
-                            <span class="resumo-peso-opcional">opcional</span>
+                <!-- Peso de hoje (opcional): static/js/modules/peso-pos-treino.js;
+                     visual em static/css/peso-card.css -->
+                <div class="resumo-peso fl-peso" id="resumoPeso" hidden>
+                    <div class="fl-peso-caixa" id="resumoPesoForm">
+                        <div class="fl-peso-topo">
+                            <span class="fl-peso-titulo"><i class="bi bi-speedometer2"></i>Peso de hoje</span>
+                            <span class="fl-peso-opcional">opcional</span>
                         </div>
-                        <div class="resumo-peso-linha">
-                            <button type="button" class="resumo-peso-passo" id="resumoPesoMenos" aria-label="Diminuir 0,1 kg">−</button>
-                            <label class="resumo-peso-campo">
-                                <input type="text" inputmode="decimal" id="resumoPesoValor" placeholder="80,0" autocomplete="off" aria-label="Peso de hoje em kg">
+                        <div class="fl-peso-linha">
+                            <button type="button" class="fl-peso-passo" id="resumoPesoMenos" aria-label="Diminuir 0,1 kg">−</button>
+                            <label class="fl-peso-campo">
+                                <input type="text" inputmode="decimal" id="resumoPesoValor" placeholder="80,000" autocomplete="off" aria-label="Peso de hoje em kg">
                                 <span>kg</span>
                             </label>
-                            <button type="button" class="resumo-peso-passo" id="resumoPesoMais" aria-label="Aumentar 0,1 kg">+</button>
+                            <button type="button" class="fl-peso-passo" id="resumoPesoMais" aria-label="Aumentar 0,1 kg">+</button>
                         </div>
-                        <div class="resumo-peso-ultimo" id="resumoPesoUltimo"></div>
-                        <div class="resumo-peso-erro" id="resumoPesoErro" role="alert"></div>
-                        <div class="resumo-peso-acoes">
-                            <button type="button" class="btn-agora-nao" id="resumoPesoAgoraNao">Agora não</button>
-                            <button type="button" class="btn-salvar-peso" id="resumoPesoSalvar">Salvar peso</button>
+                        <div class="fl-peso-info" id="resumoPesoUltimo"></div>
+                        <div class="fl-peso-erro" id="resumoPesoErro" role="alert"></div>
+                        <div class="fl-peso-acoes">
+                            <button type="button" class="fl-peso-btn fl-peso-btn-sec" id="resumoPesoAgoraNao">Agora não</button>
+                            <button type="button" class="fl-peso-btn fl-peso-btn-pri" id="resumoPesoSalvar">Salvar peso</button>
                         </div>
                     </div>
-                    <div class="resumo-peso-ok" id="resumoPesoOk" hidden>
-                        <i class="bi bi-check-circle-fill"></i>
-                        <div class="resumo-peso-ok-texto">
-                            <div class="resumo-peso-ok-valor" id="resumoPesoOkValor"></div>
-                            <div class="resumo-peso-ok-detalhe" id="resumoPesoOkDetalhe"></div>
+                    <div class="fl-peso-ok" id="resumoPesoOk" hidden>
+                        <span class="fl-peso-ok-icone"><i class="bi bi-check-lg"></i></span>
+                        <div class="fl-peso-ok-texto">
+                            <div class="fl-peso-ok-valor" id="resumoPesoOkValor"></div>
+                            <div class="fl-peso-ok-detalhe" id="resumoPesoOkDetalhe"></div>
                         </div>
-                        <button type="button" class="resumo-peso-alterar" id="resumoPesoAlterar">alterar</button>
+                        <button type="button" class="fl-peso-alterar" id="resumoPesoAlterar" aria-label="Alterar o peso de hoje"><i class="bi bi-pencil"></i><span>Alterar</span></button>
                     </div>
                 </div>
                 <div id="resumoCarrossel" class="resumo-carrossel"></div>
@@ -4551,6 +4553,7 @@ function tocarBipe() {
 })();
 </script>
 <script src="{{ static_v('js/modules/valor-suspeito.js') }}"></script>
+<script src="{{ static_v('js/modules/peso-campo.js') }}"></script>
 <script src="{{ static_v('js/modules/peso-pos-treino.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
 <script src="{{ static_v('js/registrar-treino-tour.js') }}" data-user-id="{{ current_user.id if current_user.is_authenticated else 'anon' }}"></script>

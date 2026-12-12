@@ -5,6 +5,7 @@
 {#- Início do aluno: responde "o que eu treino hoje?". Treino de hoje
     (próximo da ficha) com o botão de começar, a semana em dias e os
     últimos treinos. Evolução e mapa muscular ficam nas Estatísticas. -#}
+<link rel="stylesheet" href="{{ static_v('css/peso-card.css') }}">
 <style>
     /* minmax(0, 1fr): a coluna não cresce além da tela por causa de um texto
        que não quebra (ex.: chip com nome longo de exercício) */
@@ -78,25 +79,10 @@
     .ini-peso-titulo { font-weight: 700; font-size: .95rem; color: var(--fl-c-txt, #2D2D2D); }
     .ini-peso-detalhe { font-size: .8rem; color: var(--fl-c-txt2, #6c757d); }
     a.ini-peso-texto:hover .ini-peso-titulo { text-decoration: underline; }
-    .ini-peso-btn { flex: 0 0 auto; border-radius: 12px; padding: 7px 14px; font-weight: 700; font-size: .85rem;
-        border: 1px solid var(--fl-c-borda, #dee2e6); background: transparent; color: var(--fl-c-txt2, #6c757d); }
-    .ini-peso-btn.is-principal { border-color: #F28C33; background: #F28C33; color: #fff; }
+    .ini-peso-btn { flex: 0 0 auto; height: 32px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: .8rem;
+        white-space: nowrap; border: 1px solid #F28C33; background: transparent; color: var(--fl-c-txt-laranja, #c25e0c); }
+    .ini-peso-btn.is-principal { background: #F28C33; color: #fff; }
     .ini-peso-form { margin-top: 12px; }
-    .ini-peso-campos { display: flex; align-items: center; gap: 8px; }
-    .ini-peso-passo { flex: 0 0 44px; height: 44px; border-radius: 12px; border: 1px solid var(--fl-c-borda, #dee2e6);
-        background: var(--fl-c-sup, #fff); color: var(--fl-c-txt, #2D2D2D); font-size: 1.3rem; line-height: 1; }
-    .ini-peso-campo { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; border-radius: 12px;
-        border: 1px solid var(--fl-c-borda, #dee2e6); padding: 4px 8px; background: var(--fl-c-sup, #fff); }
-    .ini-peso-campo input { width: 6ch; min-width: 0; border: 0; background: transparent; text-align: center; font-size: 1.5rem;
-        font-weight: 700; color: var(--fl-c-txt, #2D2D2D); outline: none; padding: 0; }
-    .ini-peso-campo span { font-size: .9rem; color: var(--fl-c-txt2, #6c757d); }
-    .ini-peso-acoes { display: flex; gap: 8px; margin-top: 10px; }
-    .ini-peso-acoes button { border-radius: 12px; padding: 9px; font-weight: 700; }
-    .ini-peso-cancelar { flex: 1; border: 1px solid var(--fl-c-borda, #dee2e6); background: transparent; color: var(--fl-c-txt2, #6c757d); }
-    .ini-peso-salvar { flex: 2; border: 0; background: #F28C33; color: #fff; }
-    .ini-peso-salvar:disabled { opacity: .6; }
-    .ini-peso-erro { font-size: .8rem; color: var(--fl-c-txt-vermelho, #c0392b); margin-top: 6px; }
-    .ini-peso-erro:empty { display: none; }
 </style>
 
 <div class="ini">
@@ -160,7 +146,7 @@
         <!-- Peso de hoje: registrar sem estar treinando (o resumo pós-treino
              pergunta também; é a mesma pesagem do dia). services/peso_service.py -->
         {% set pr = peso_resumo %}
-        {% macro kg(v) %}{{ ('%.1f'|format(v)).replace('.', ',') }}{% endmacro %}
+        {% macro kg(v) %}{{ ('%.3f'|format(v)).replace('.', ',') }}{% endmacro %}
         <section class="ini-card ini-peso" id="iniPeso" data-hoje="{{ pr.hoje }}"
                  data-ultimo="{{ pr.ultimo.peso if pr.ultimo else '' }}">
             <div class="ini-peso-linha">
@@ -181,19 +167,20 @@
                 <button type="button" class="ini-peso-btn{{ '' if pr.peso_hoje is not none else ' is-principal' }}" id="iniPesoBtn"
                         aria-expanded="false" aria-controls="iniPesoForm">{{ 'Alterar' if pr.peso_hoje is not none else 'Registrar' }}</button>
             </div>
-            <form class="ini-peso-form" id="iniPesoForm" hidden novalidate>
-                <div class="ini-peso-campos">
-                    <button type="button" class="ini-peso-passo" id="iniPesoMenos" aria-label="Diminuir 0,1 kg">−</button>
-                    <label class="ini-peso-campo">
-                        <input type="text" inputmode="decimal" id="iniPesoValor" placeholder="80,0" autocomplete="off" aria-label="Peso de hoje em kg">
+            <!-- Campo e botões: static/css/peso-card.css (mesmo visual do pós-treino) -->
+            <form class="ini-peso-form fl-peso" id="iniPesoForm" hidden novalidate>
+                <div class="fl-peso-linha">
+                    <button type="button" class="fl-peso-passo" id="iniPesoMenos" aria-label="Diminuir 0,1 kg">−</button>
+                    <label class="fl-peso-campo">
+                        <input type="text" inputmode="decimal" id="iniPesoValor" placeholder="80,000" autocomplete="off" aria-label="Peso de hoje em kg">
                         <span>kg</span>
                     </label>
-                    <button type="button" class="ini-peso-passo" id="iniPesoMais" aria-label="Aumentar 0,1 kg">+</button>
+                    <button type="button" class="fl-peso-passo" id="iniPesoMais" aria-label="Aumentar 0,1 kg">+</button>
                 </div>
-                <div class="ini-peso-erro" id="iniPesoErro" role="alert"></div>
-                <div class="ini-peso-acoes">
-                    <button type="button" class="ini-peso-cancelar" id="iniPesoCancelar">Cancelar</button>
-                    <button type="submit" class="ini-peso-salvar" id="iniPesoSalvar">Salvar peso</button>
+                <div class="fl-peso-erro" id="iniPesoErro" role="alert"></div>
+                <div class="fl-peso-acoes">
+                    <button type="button" class="fl-peso-btn fl-peso-btn-sec" id="iniPesoCancelar">Cancelar</button>
+                    <button type="submit" class="fl-peso-btn fl-peso-btn-pri" id="iniPesoSalvar">Salvar peso</button>
                 </div>
             </form>
         </section>
@@ -232,5 +219,6 @@
     </div>
 </div>
 
+<script src="{{ static_v('js/modules/peso-campo.js') }}"></script>
 <script src="{{ static_v('js/modules/peso-inicio.js') }}"></script>
 {% endblock %}

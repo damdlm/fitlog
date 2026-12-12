@@ -2,19 +2,23 @@
  * Card "Peso corporal" da tela Estatísticas (aluno, ou professor vendo o
  * aluno com ?aluno_id=).
  *
- * Aba Peso: cada pesagem (pontos) e a média de 7 dias (linha), com média
- * atual, variação e última pesagem; lançar, corrigir (mesma data
- * substitui) e apagar pesagens. Aba Força relativa: 1RM estimado ÷ peso
- * corporal nos exercícios com mais sessões do período.
+ * Cada pesagem (pontos) e a média de 7 dias (linha), com média atual,
+ * variação e última pesagem; apagar pesagens. "+ Pesagem" abre o modal
+ * #modalPesagem (mesmo quadro do pós-treino) para lançar ou corrigir
+ * (mesma data substitui). Peso com 3 casas (static/js/modules/peso-campo.js).
  *
- * APIs: GET/POST /api/pesagens, DELETE /api/pesagens/<data>,
- * GET /api/forca-relativa. Regras: services/peso_service.py.
+ * A aba "Força relativa" saiu da tela por enquanto (dez/2026); a API
+ * GET /api/forca-relativa continua no servidor.
+ *
+ * APIs: GET/POST /api/pesagens, DELETE /api/pesagens/<data>.
+ * Regras: services/peso_service.py.
  */
 (function () {
     'use strict';
 
     var card = document.getElementById('pesoCorporal');
-    if (!card || !window.Chart) return;
+    var P = window.FitLogPeso;
+    if (!card || !window.Chart || !P) return;
 
     var ALUNO = card.dataset.alunoId || '';
     var DIA_MS = 86400000;
@@ -25,12 +29,9 @@
         return url + (url.indexOf('?') === -1 ? '?' : '&') + 'aluno_id=' + encodeURIComponent(ALUNO);
     }
     function fmt(n, casas) {
-        return Number(n).toFixed(casas == null ? 1 : casas).replace('.', ',');
+        return casas == null ? P.fmt(n) : Number(n).toFixed(casas).replace('.', ',');
     }
-    function fmtVar(v) {
-        if (Math.abs(v) < 0.05) return '0,0 kg';
-        return (v > 0 ? '+' : '−') + fmt(Math.abs(v)) + ' kg';
-    }
+    var fmtVar = P.fmtVar;
     function diaNum(iso) {
         var p = iso.split('-');
         return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / DIA_MS);
@@ -135,10 +136,10 @@
         v.classList.remove('is-sobe', 'is-desce');
         var dias = pontos.length > 1 ? diaNum(pontos[pontos.length - 1].data) - diaNum(pontos[0].data) : 0;
         if (dias > 0) {
-            var variacao = Math.round((pontos[pontos.length - 1].media7 - pontos[0].media7) * 10) / 10;
+            var variacao = Math.round((pontos[pontos.length - 1].media7 - pontos[0].media7) * 1000) / 1000;
             v.textContent = fmtVar(variacao);
-            if (variacao >= 0.05) v.classList.add('is-sobe');
-            else if (variacao <= -0.05) v.classList.add('is-desce');
+            if (variacao > 0) v.classList.add('is-sobe');
+            else if (variacao < 0) v.classList.add('is-desce');
             $('pesoKpiVariacaoRotulo').textContent = 'em ' + dias + ' dias (média)';
         } else {
             v.textContent = '–';
@@ -171,9 +172,13 @@
         });
     }
 
+    var ultimaPesagem = null; // { data, peso } — sugere o valor no modal
+
     function carregarPeso() {
         return pedir(urlPeso()).then(function (r) {
             if (!r.ok) { desenharPeso([]); return; }
+            var t = r.dados.tendencia;
+            ultimaPesagem = t && t.ultimo_peso != null ? { data: t.ultima_data, peso: t.ultimo_peso } : null;
             mostrarKpis(r.dados.tendencia, r.dados.pontos || []);
             desenharPeso(r.dados.pontos || []);
             mostrarRecentes(r.dados.recentes || [], r.dados.pode_editar);
@@ -184,7 +189,6 @@
         var apagar = function () {
             pedir(comAluno('/api/pesagens/' + data), { method: 'DELETE' }).then(function () {
                 carregarPeso();
-                if (forcaCarregada) carregarForca();
             });
         };
         if (typeof window.FitLogConfirm !== 'function') { apagar(); return; }
@@ -196,37 +200,62 @@
     }
 
     // ------------------------------------------------------------------
-    // Formulário (lançar / corrigir)
+    // Modal de pesagem (lançar / corrigir)
     // ------------------------------------------------------------------
-    function abrirForm() {
-        var f = $('pesoForm');
-        f.hidden = false;
-        $('pesoFormData').value = hojeIso();
-        $('pesoFormData').max = hojeIso();
-        $('pesoFormData').min = (parseInt(hojeIso().slice(0, 4), 10) - 10) + hojeIso().slice(4); // servidor: até 10 anos
-        $('pesoFormErro').textContent = '';
-        $('pesoFormValor').focus();
-    }
+    var modalEl = $('modalPesagem');
+    var campo = $('pesoFormValor'), campoData = $('pesoFormData'), erro = $('pesoFormErro');
 
-    $('pesoBtnNovo').addEventListener('click', function () {
-        if ($('pesoForm').hidden) abrirForm(); else $('pesoForm').hidden = true;
+    function abrirModal() {
+        var hoje = hojeIso();
+        campoData.value = hoje;
+        campoData.max = hoje;
+        campoData.min = (parseInt(hoje.slice(0, 4), 10) - 10) + hoje.slice(4); // servidor: até 10 anos
+        campo.value = ultimaPesagem ? P.fmt(ultimaPesagem.peso) : '';
+        $('pesoFormUltimo').textContent = ultimaPesagem
+            ? 'Último: ' + P.fmt(ultimaPesagem.peso) + ' kg em ' + rotuloIso(ultimaPesagem.data)
+            : 'Para comparar, pese sempre nas mesmas condições.';
+        erro.textContent = '';
+        $('pesoFormSalvar').disabled = false;
+        if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        else modalEl.style.display = 'block';
+    }
+    function fecharModal() {
+        if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        else modalEl.style.display = 'none';
+    }
+    // Foco no número quando o modal termina de abrir (teclado no celular).
+    modalEl.addEventListener('shown.bs.modal', function () { campo.focus(); });
+
+    P.ligar({
+        campo: campo, menos: $('pesoFormMenos'), mais: $('pesoFormMais'),
+        base: function () { return ultimaPesagem ? ultimaPesagem.peso : null; },
+        aoMudar: function () { erro.textContent = ''; }
     });
-    $('pesoFormCancelar').addEventListener('click', function () { $('pesoForm').hidden = true; });
+    campoData.addEventListener('change', function () { erro.textContent = ''; });
+
+    $('pesoBtnNovo').addEventListener('click', abrirModal);
     $('pesoForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        var erro = $('pesoFormErro');
-        var v = parseFloat(String($('pesoFormValor').value).replace(',', '.'));
-        if (!isFinite(v) || v < 30 || v > 300) { erro.textContent = 'Informe um peso entre 30 e 300 kg.'; return; }
+        var v = P.ler(campo);
+        if (!P.valido(v)) { erro.textContent = P.MSG_FAIXA; campo.focus(); return; }
+        if (!campoData.value) { erro.textContent = 'Informe a data da pesagem.'; campoData.focus(); return; }
+        var btn = $('pesoFormSalvar');
+        btn.disabled = true;
         pedir(comAluno('/api/pesagens'), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ peso_kg: v, data: $('pesoFormData').value })
+            body: JSON.stringify({ peso_kg: v, data: campoData.value })
         }).then(function (r) {
+            btn.disabled = false;
             if (!r.ok) { erro.textContent = r.dados.erro || 'Não foi possível salvar.'; return; }
-            $('pesoForm').hidden = true;
-            $('pesoFormValor').value = '';
+            fecharModal();
             carregarPeso();
-            if (forcaCarregada) carregarForca();
-        }).catch(function () { erro.textContent = 'Sem conexão. Tente de novo.'; });
+            if (window.FitLogUtils && FitLogUtils.showToast) {
+                FitLogUtils.showToast('Pesagem de ' + rotuloIso(campoData.value) + ' salva: ' + P.fmt(v) + ' kg', 'success');
+            }
+        }).catch(function () {
+            btn.disabled = false;
+            erro.textContent = 'Sem conexão. Tente de novo.';
+        });
     });
 
     $('pesoPeriodo').addEventListener('click', function (e) {
@@ -235,100 +264,6 @@
         diasPeso = b.dataset.dias;
         this.querySelectorAll('[data-dias]').forEach(function (x) { x.classList.toggle('active', x === b); });
         carregarPeso();
-        if (forcaCarregada) carregarForca();
-    });
-
-    // ------------------------------------------------------------------
-    // Aba Força relativa
-    // ------------------------------------------------------------------
-    var forcaCarregada = false;
-    var graficoForca = null;
-    var exercicios = [];
-    var selecionado = null;
-
-    function desenharForca() {
-        if (graficoForca) { graficoForca.destroy(); graficoForca = null; }
-        var ex = exercicios.find(function (x) { return x.chave === selecionado; });
-        var canvas = $('forcaChart');
-        if (!ex) { canvas.style.display = 'none'; return; }
-        canvas.style.display = '';
-        $('forcaVazio').style.display = 'none';
-        var serie = ex.pontos.map(function (p) { return { x: diaNum(p.data), y: p.relativa, p: p }; });
-        graficoForca = new Chart(canvas, {
-            type: 'line',
-            data: { datasets: [{
-                label: ex.nome, data: serie,
-                borderColor: '#F28C33', backgroundColor: '#F28C33', borderWidth: 2.5, pointRadius: 3, tension: 0.3
-            }] },
-            options: {
-                responsive: true, maintainAspectRatio: false, animation: false,
-                scales: {
-                    x: eixoDias(serie),
-                    y: { ticks: { color: '#6b6b6b', font: { size: 11 }, callback: function (v) { return fmt(v, 2) + '×'; } },
-                         grid: { color: 'rgba(0,0,0,0.05)' } }
-                },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: { callbacks: {
-                        title: function (itens) { return itens.length ? rotuloDia(itens[0].parsed.x) : ''; },
-                        label: function (c) {
-                            var p = c.raw.p;
-                            return fmt(p.relativa, 2) + '× o peso (1RM ' + fmt(p.rm) + ' kg ÷ ' + fmt(p.peso) + ' kg)';
-                        }
-                    } }
-                }
-            }
-        });
-    }
-
-    function montarBotoes() {
-        var box = $('forcaExercicios');
-        box.replaceChildren();
-        exercicios.forEach(function (ex) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'est-pill' + (ex.chave === selecionado ? ' active' : '');
-            b.textContent = ex.nome;
-            b.addEventListener('click', function () {
-                selecionado = ex.chave;
-                box.querySelectorAll('.est-pill').forEach(function (x) { x.classList.toggle('active', x === b); });
-                desenharForca();
-            });
-            box.appendChild(b);
-        });
-    }
-
-    function carregarForca() {
-        forcaCarregada = true;
-        var url = comAluno('/api/forca-relativa' + (diasPeso === 'tudo' ? '?tudo=1' : '?dias=' + diasPeso));
-        return pedir(url).then(function (r) {
-            exercicios = (r.ok && r.dados.exercicios) || [];
-            if (!exercicios.some(function (x) { return x.chave === selecionado; })) {
-                selecionado = exercicios.length ? exercicios[0].chave : null;
-            }
-            montarBotoes();
-            if (!exercicios.length) {
-                if (graficoForca) { graficoForca.destroy(); graficoForca = null; }
-                $('forcaChart').style.display = 'none';
-                $('forcaVazio').style.display = 'flex';
-                $('forcaVazioTexto').textContent = (r.ok && r.dados.sem_peso)
-                    ? 'A força relativa aparece depois da primeira pesagem.'
-                    : 'Sem exercícios com carga e peso registrados neste período.';
-                return;
-            }
-            desenharForca();
-        });
-    }
-
-    card.querySelector('.est-peso-abas').addEventListener('click', function (e) {
-        var b = e.target.closest('[data-peso-aba]');
-        if (!b) return;
-        this.querySelectorAll('[data-peso-aba]').forEach(function (x) {
-            x.classList.toggle('active', x === b);
-            x.setAttribute('aria-selected', String(x === b));
-        });
-        card.querySelectorAll('[data-painel]').forEach(function (p) { p.hidden = p.dataset.painel !== b.dataset.pesoAba; });
-        if (b.dataset.pesoAba === 'forca') carregarForca();
     });
 
     // Veio de um link para o card (alerta "Ver peso" do painel do professor,

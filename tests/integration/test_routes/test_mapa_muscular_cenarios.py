@@ -289,7 +289,7 @@ class TestPerfilPeso:
             with app.app_context():
                 v = User.query.filter_by(username='zz_peso').one().peso_kg
                 return None if v is None else float(v)
-        for txt, esperado in (('80', 80), (' 72.25 ', 72.2), ('300', 300), ('30', 30)):
+        for txt, esperado in (('80', 80), (' 72.25 ', 72.25), ('72.2504', 72.25), ('300', 300), ('30', 30)):
             client.post('/auth/profile/update', data={**base, 'peso_kg': txt})
             assert peso() == esperado, txt
         for ruim in ('abc', 'nan', 'inf', '-70', '300.1', '29.9', '1e9'):
@@ -313,10 +313,10 @@ class TestApiPeso:
                 return None if v is None else float(v)
 
         r = client.post('/api/peso-corporal', json={'peso_kg': '62,35'})
-        assert r.status_code == 200 and r.get_json() == {'peso_kg': 62.4} and peso() == 62.4
+        assert r.status_code == 200 and r.get_json() == {'peso_kg': 62.35} and peso() == 62.35
         for ruim in ('20', '301', 'abc', -5):
             r = client.post('/api/peso-corporal', json={'peso_kg': ruim})
-            assert r.status_code == 400 and 'entre 30 e 300' in r.get_json()['erro'] and peso() == 62.4
+            assert r.status_code == 400 and 'entre 30 e 300' in r.get_json()['erro'] and peso() == 62.35
         assert client.post('/api/peso-corporal', json={'peso_kg': 80}).get_json() == {'peso_kg': 80.0}
         assert client.post('/api/peso-corporal', json={'peso_kg': ''}).get_json() == {'peso_kg': None} and peso() is None
         client.post('/api/peso-corporal', json={'peso_kg': 70})

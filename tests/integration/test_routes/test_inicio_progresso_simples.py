@@ -84,8 +84,8 @@ class TestEstatisticas:
         assert client.post('/api/preferencias/estatisticas', json={'avancadas': True}).status_code == 404
 
 
-class TestCardioNoFim:
-    def test_cardio_e_a_ultima_secao(self, client, app):
+class TestOrdemDasSecoes:
+    def test_peso_e_a_ultima_secao_depois_do_cardio(self, client, app):
         from tests.integration.test_routes.test_cardio import _montar
         from services.billing_service import BillingService
         with app.app_context():
@@ -97,10 +97,10 @@ class TestCardioNoFim:
             'treino': str(ctx['treino_id']), 'data': _hoje().isoformat(),
             f'duracao_{ctx["esteira"]}': '25', f'distancia_{ctx["esteira"]}': '8'})
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
-        posicoes = [html.index(f'id="{i}"') for i in ('mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'pesoCorporal', 'cardioSemana')]
+        posicoes = [html.index(f'id="{i}"') for i in ('mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'cardioSemana', 'pesoCorporal')]
         assert posicoes == sorted(posicoes)
         alvos = re.findall(r'class="est-atalho[^"]*" href="#(\w+)"', html)
-        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'pesoCorporal', 'cardioSemana']
+        assert alvos == ['mapaMuscular', 'volumeMusculo', 'evolucaoVolume', 'cardioSemana', 'pesoCorporal']
         cab = html.split('id="cardioSemana"', 1)[1].split('card-body', 1)[0]
         assert 'id="btnCompartilharCardio"' in cab and 'window.CARDIO_SEMANA = {' in html
 

@@ -2704,40 +2704,9 @@
         overflow: hidden;
     }
 
-    /* Peso de hoje (opcional) no resumo pós-treino:
-       static/js/modules/peso-pos-treino.js */
+    /* Peso de hoje (opcional) no resumo pós-treino: visual em
+       static/css/peso-card.css; JS em static/js/modules/peso-pos-treino.js */
     .resumo-peso { margin-bottom: 12px; }
-    .resumo-peso[hidden], .resumo-peso [hidden] { display: none !important; }
-    .resumo-peso-form { border: 1.5px solid #F28C33; border-radius: 14px; padding: 12px; }
-    .resumo-peso-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .resumo-peso-titulo { font-weight: 700; font-size: .95rem; color: var(--fl-c-txt, #2D2D2D); }
-    .resumo-peso-titulo i { color: #F28C33; margin-right: 6px; }
-    .resumo-peso-opcional { font-size: .75rem; color: var(--fl-c-txt2, #6c757d); }
-    .resumo-peso-linha { display: flex; align-items: center; gap: 8px; }
-    .resumo-peso-passo { flex: 0 0 44px; height: 44px; border-radius: 12px; border: 1px solid var(--fl-c-borda, #dee2e6);
-        background: var(--fl-c-sup, #fff); color: var(--fl-c-txt, #2D2D2D); font-size: 1.3rem; line-height: 1; }
-    .resumo-peso-campo { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px;
-        border: 1px solid var(--fl-c-borda, #dee2e6); border-radius: 12px; padding: 4px 8px; background: var(--fl-c-sup, #fff); }
-    .resumo-peso-campo input { width: 6ch; min-width: 0; border: 0; background: transparent; text-align: center; font-size: 1.6rem;
-        font-weight: 700; color: var(--fl-c-txt, #2D2D2D); outline: none; padding: 0; }
-    .resumo-peso-campo span { font-size: .9rem; color: var(--fl-c-txt2, #6c757d); }
-    .resumo-peso-ultimo { font-size: .8rem; color: var(--fl-c-txt2, #6c757d); margin: 8px 0 10px; }
-    .resumo-peso-erro { font-size: .8rem; color: var(--fl-c-txt-vermelho, #c0392b); margin: -4px 0 8px; }
-    .resumo-peso-erro:empty { display: none; }
-    .resumo-peso-acoes { display: flex; gap: 8px; }
-    .resumo-peso-acoes .btn-agora-nao { flex: 1; border: 1px solid var(--fl-c-borda, #dee2e6); background: transparent;
-        color: var(--fl-c-txt2, #6c757d); border-radius: 12px; padding: 10px; font-weight: 600; }
-    .resumo-peso-acoes .btn-salvar-peso { flex: 2; border: 0; background: #F28C33; color: #fff; border-radius: 12px;
-        padding: 10px; font-weight: 700; }
-    .resumo-peso-acoes .btn-salvar-peso:disabled { opacity: .6; }
-    .resumo-peso-ok { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 10px 12px;
-        background: var(--fl-c-tint-verde, #e3f5ea); color: var(--fl-c-txt-verde, #1f7a45); }
-    .resumo-peso-ok > i { font-size: 1.2rem; }
-    .resumo-peso-ok-texto { flex: 1; min-width: 0; }
-    .resumo-peso-ok-valor { font-weight: 700; font-size: .95rem; }
-    .resumo-peso-ok-detalhe { font-size: .8rem; }
-    .resumo-peso-ok-detalhe:empty { display: none; }
-    .resumo-peso-alterar { border: 0; background: transparent; color: inherit; text-decoration: underline; font-size: .85rem; padding: 0; }
 
     /* Carrossel da imagem do treino (um slide por tema, com o átomo até a
        imagem ficar pronta): FitLogShare.criarCarrossel, static/js/fitlog-share.js */

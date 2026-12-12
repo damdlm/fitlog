@@ -467,7 +467,7 @@ class DashboardService(BaseService):
             verbo = 'perdeu' if v['variacao'] < 0 else 'ganhou'
             semanas = v['semanas']
             pct = f"{v['pct']:.1f}".replace('.', ',')
-            a['detalhe'] = (f"{verbo} {_kg(abs(v['variacao']))} em {semanas} semana{'s' if semanas != 1 else ''}"
+            a['detalhe'] = (f"{verbo} {_kg_corporal(abs(v['variacao']))} em {semanas} semana{'s' if semanas != 1 else ''}"
                             f" ({pct}%, média de 7 dias)")
             a['peso'] = v['pct']
             alertas.append(a)
@@ -610,6 +610,11 @@ def _kg(valor):
     v = float(valor)
     texto = str(int(v)) if v.is_integer() else f'{v:.1f}'.replace('.', ',')
     return f'{texto} kg'
+
+
+def _kg_corporal(valor):
+    """Peso corporal com 3 casas: 2.15 -> '2,150 kg'."""
+    return f'{float(valor):.3f}'.replace('.', ',') + ' kg'
 
 
 def _telefone_whatsapp(telefone):

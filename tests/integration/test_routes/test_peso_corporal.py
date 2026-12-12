@@ -124,7 +124,7 @@ class TestAlertaDoProfessor:
         _login(client, 'pa_prof')
         html = client.get('/professor/dashboard').get_data(as_text=True)
         assert 'pd-alerta--peso' in html
-        assert 'ganhou 3 kg em 4 semanas (3,8%, média de 7 dias)' in html
+        assert 'ganhou 3,000 kg em 4 semanas (3,8%, média de 7 dias)' in html
         assert f'/professor/aluno/{aluno_id}/estatisticas#pesoCorporal' in html
 
     def test_recorde_leva_a_tela_de_progresso_e_nao_ao_json(self, app):
@@ -333,7 +333,7 @@ class TestCasosLimite:
             assert client.delete(f'/api/pesagens/{ruim.replace("/", "-")}').status_code in (400, 404), ruim
 
     @pytest.mark.parametrize('valor,esperado', [
-        ('30', 30.0), ('300', 300.0), (' 82,45 ', 82.5), ('82.44', 82.4), (82.05, 82.1), ('1e2', 100.0),
+        ('30', 30.0), ('300', 300.0), (' 82,45 ', 82.45), ('82.44', 82.44), (82.05, 82.05), ('81,1505', 81.151), ('81.1504', 81.15), ('1e2', 100.0),
     ])
     def test_normalizacao_do_peso(self, valor, esperado):
         from services.peso_service import normalizar_peso
@@ -476,7 +476,7 @@ class TestCardDoInicio:
             PesoService.registrar(u.id, '84,2', data=HOJE - timedelta(days=2))
         card = self._html(client, 'ci_antiga')
         d = HOJE - timedelta(days=2)
-        assert f'Último: 84,2 kg em {d:%d/%m}' in card and '>Registrar</button>' in card
+        assert f'Último: 84,200 kg em {d:%d/%m}' in card and '>Registrar</button>' in card
         assert 'data-ultimo="84.2"' in card
 
     def test_ja_pesou_hoje_mostra_peso_e_media(self, client, app):
@@ -485,14 +485,14 @@ class TestCardDoInicio:
             PesoService.registrar(u.id, 85, data=HOJE - timedelta(days=10))
             PesoService.registrar(u.id, 83, data=HOJE)
         card = self._html(client, 'ci_hoje')
-        assert '83,0 kg hoje' in card and 'Média 7 dias: 83,0 kg (−2,0 kg em 10 dias)' in card
+        assert '83,000 kg hoje' in card and 'Média 7 dias: 83,000 kg (−2,000 kg em 10 dias)' in card
         assert '>Alterar</button>' in card and 'is-principal' not in card
 
     def test_primeira_pesagem_hoje(self, client, app):
         with app.app_context():
             PesoService.registrar(_usuario('ci_primeira').id, 70)
         card = self._html(client, 'ci_primeira')
-        assert '70,0 kg hoje' in card and 'Primeira pesagem' in card
+        assert '70,000 kg hoje' in card and 'Primeira pesagem' in card
 
     def test_link_para_o_grafico_so_com_estatisticas_liberadas(self, client, app):
         from services.billing_service import BillingService
@@ -510,4 +510,46 @@ class TestCardDoInicio:
         _login(client, 'ci_registra')
         r = client.post('/api/pesagens', json={'peso_kg': '77,7'})
         assert r.status_code == 200 and r.get_json()['salvo']['peso'] == 77.7
-        assert '77,7 kg hoje' in self._html(client, 'ci_registra')
+        assert '77,700 kg hoje' in self._html(client, 'ci_registra')
+
+
+class TestTresCasasEModal:
+    """Peso com 3 casas decimais; Estatísticas com o modal de pesagem e sem
+    a aba de força relativa (dez/2026)."""
+
+    def test_api_grava_e_devolve_tres_casas(self, client, app):
+        with app.app_context():
+            _usuario('tc_api')
+        _login(client, 'tc_api')
+        r = client.post('/api/pesagens', json={'peso_kg': '81,155'})
+        assert r.status_code == 200 and r.get_json()['salvo']['peso'] == 81.155
+        with app.app_context():
+            u = User.query.filter_by(username='tc_api').first()
+            assert u.peso_kg == Decimal('81.155')
+            assert PesoCorporal.query.filter_by(usuario_id=u.id).one().peso_kg == Decimal('81.155')
+        assert client.get('/api/pesagens/resumo').get_json()['peso_hoje'] == 81.155
+
+    def test_perfil_aceita_tres_casas(self, client, app):
+        with app.app_context():
+            _usuario('tc_perfil')
+        _login(client, 'tc_perfil')
+        html = client.get('/auth/profile').get_data(as_text=True)
+        assert 'step="0.001"' in html
+
+    def test_estatisticas_tem_modal_e_nao_tem_forca_relativa(self, client, app):
+        from services.billing_service import BillingService
+        from tests.integration.test_routes.test_cardio import _montar
+        with app.app_context():
+            ctx = _montar('tc_est')
+            BillingService.iniciar_trial(db.session.get(User, ctx['user_id']))
+            db.session.commit()
+        _login(client, 'tc_est')
+        client.post('/registrar/registrar-treino', data={
+            'treino': str(ctx['treino_id']), 'data': HOJE.isoformat(),
+            f'duracao_{ctx["esteira"]}': '25', f'distancia_{ctx["esteira"]}': '8'})
+        html = client.get('/aluno/estatisticas').get_data(as_text=True)
+        assert 'id="modalPesagem"' in html and 'id="pesoFormMenos"' in html and 'id="pesoFormData"' in html
+        assert 'Força relativa' not in html and 'forcaChart' not in html
+        assert 'css/peso-card.css' in html and 'js/modules/peso-campo.js' in html
+        # Peso é o último card do aluno (o modal vem logo depois dele).
+        assert html.index('id="pesoCorporal"') > html.index('id="cardioSemana"')

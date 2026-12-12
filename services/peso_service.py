@@ -37,11 +37,11 @@ class PesoInvalido(ValueError):
 
 
 def normalizar_peso(valor):
-    """'82,4' / 82.44 -> Decimal('82.4'). PesoInvalido se não for número
-    ou estiver fora de 30–300 kg."""
+    """'82,45' / 82.4504 -> Decimal('82.450') (3 casas). PesoInvalido se
+    não for número ou estiver fora de 30–300 kg."""
     txt = str(valor if valor is not None else '').strip().replace(',', '.')
     try:
-        peso = Decimal(txt).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+        peso = Decimal(txt).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError):
         raise PesoInvalido('Informe o peso em kg, por exemplo 80,5.')
     # "NaN"/"Infinity" viram Decimal sem erro, e comparar NaN com a faixa
@@ -57,7 +57,7 @@ def hoje_brasil():
 
 
 def _media(valores):
-    return round(sum(valores) / len(valores), 1) if valores else None
+    return round(sum(valores) / len(valores), 3) if valores else None
 
 
 class PesoService:
@@ -222,7 +222,7 @@ class PesoService:
             'ultima_data': ultima_data.isoformat(),
             'ultimo_peso': ultimo_peso,
             'media7': atual,
-            'variacao': round(atual - anterior, 1) if anterior is not None else None,
+            'variacao': round(atual - anterior, 3) if anterior is not None else None,
             'comparado_com': anterior_data.isoformat() if anterior_data else None,
             'dias_comparados': (ultima_data - anterior_data).days if anterior_data else None,
             'total_pesagens': len(pontos),

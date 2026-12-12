@@ -631,7 +631,7 @@ def update_profile():
         peso_kg = None
         if peso_txt:
             try:
-                peso_kg = round(float(peso_txt), 1)
+                peso_kg = round(float(peso_txt), 3)
             except ValueError:
                 peso_kg = -1
             if not 30 <= peso_kg <= 300:

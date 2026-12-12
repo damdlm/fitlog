@@ -15,17 +15,10 @@
     var card = document.getElementById('iniPeso');
     if (!card) return;
 
-    var PASSO = 0.1, MIN = 30, MAX = 300;
+    var P = window.FitLogPeso;
+    if (!P) return;
     function $(id) { return document.getElementById(id); }
-    function fmt(n) { return Number(n).toFixed(1).replace('.', ','); }
-    function fmtVar(v) {
-        if (Math.abs(v) < 0.05) return '0,0 kg';
-        return (v > 0 ? '+' : '−') + fmt(Math.abs(v)) + ' kg';
-    }
-    function ler(campo) {
-        var v = parseFloat(String(campo.value || '').replace(',', '.'));
-        return isFinite(v) ? v : null;
-    }
+    var fmt = P.fmt, fmtVar = P.fmtVar;
 
     var form = $('iniPesoForm'), campo = $('iniPesoValor'), erro = $('iniPesoErro'), btn = $('iniPesoBtn');
     var atual = card.dataset.ultimo ? parseFloat(card.dataset.ultimo) : null;
@@ -46,13 +39,6 @@
         btn.hidden = false;
         btn.setAttribute('aria-expanded', 'false');
     }
-    function ajustar(delta) {
-        var v = ler(campo);
-        if (v == null) v = atual != null ? atual : 70;
-        v = Math.min(MAX, Math.max(MIN, Math.round((v + delta) * 10) / 10));
-        campo.value = fmt(v);
-        erro.textContent = '';
-    }
 
     // Mesmos textos que o servidor monta no carregamento.
     function mostrarSalvo(peso, t) {
@@ -69,9 +55,9 @@
 
     function salvar(e) {
         if (e) e.preventDefault();
-        var v = ler(campo);
-        if (v == null || v < MIN || v > MAX) {
-            erro.textContent = 'Informe um peso entre 30 e 300 kg.';
+        var v = P.ler(campo);
+        if (!P.valido(v)) {
+            erro.textContent = P.MSG_FAIXA;
             campo.focus();
             return;
         }
@@ -98,8 +84,10 @@
 
     btn.addEventListener('click', abrir);
     $('iniPesoCancelar').addEventListener('click', function () { fechar(); btn.focus(); });
-    $('iniPesoMenos').addEventListener('click', function () { ajustar(-PASSO); });
-    $('iniPesoMais').addEventListener('click', function () { ajustar(PASSO); });
-    campo.addEventListener('focus', function () { this.select(); });
+    P.ligar({
+        campo: campo, menos: $('iniPesoMenos'), mais: $('iniPesoMais'),
+        base: function () { return atual; },
+        aoMudar: function () { erro.textContent = ''; }
+    });
     form.addEventListener('submit', salvar);
 })();

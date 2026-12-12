@@ -2,7 +2,7 @@
  * Peso de hoje (opcional) no resumo que abre depois de salvar o treino.
  *
  * - Vem preenchido com a última pesagem; − e + ajustam 0,1 kg; tocar no
- *   número abre o teclado.
+ *   número abre o teclado. Peso com 3 casas (static/js/modules/peso-campo.js).
  * - "Salvar peso" grava a pesagem de hoje (POST /api/pesagens, origem
  *   'treino') e o card vira uma linha de confirmação com a média de 7 dias.
  * - "Agora não" fecha e não pergunta de novo nesse dia (no aparelho).
@@ -15,7 +15,8 @@
 (function () {
     'use strict';
 
-    var PASSO = 0.1, MIN = 30, MAX = 300;
+    var P = window.FitLogPeso;
+    if (!P) return;
 
     function el(id) { return document.getElementById(id); }
     function usuario() {
@@ -30,25 +31,13 @@
         try { window.localStorage.setItem(chaveDispensa(dia), '1'); } catch (e) { /* só nesta tela */ }
     }
 
-    function fmt(n) { return Number(n).toFixed(1).replace('.', ','); }
-    function fmtVar(v) {
-        if (v === 0) return '0,0 kg';
-        return (v > 0 ? '+' : '−') + fmt(Math.abs(v)) + ' kg';
-    }
-    function fmtData(iso) {
-        var p = String(iso || '').split('-');
-        return p.length === 3 ? p[2] + '/' + p[1] : '';
-    }
-    function lerCampo(campo) {
-        var v = parseFloat(String(campo.value || '').replace(',', '.'));
-        return isFinite(v) ? v : null;
-    }
+    var fmt = P.fmt, fmtVar = P.fmtVar, fmtData = P.fmtData;
 
     var estado = { dia: null, resumo: null };
 
     function linhaTendencia(t) {
         if (!t || t.media7 == null) return '';
-        var txt = 'Média de 7 dias: ' + fmt(t.media7) + ' kg';
+        var txt = 'Média 7 dias: ' + fmt(t.media7) + ' kg';
         if (t.variacao != null && t.dias_comparados) {
             txt += ' (' + fmtVar(t.variacao) + ' em ' + t.dias_comparados + ' dias)';
         }
@@ -77,21 +66,12 @@
             : 'Para comparar, pese sempre nas mesmas condições.';
     }
 
-    function ajustar(delta) {
-        var campo = el('resumoPesoValor');
-        var v = lerCampo(campo);
-        if (v == null) v = (estado.resumo && estado.resumo.ultimo) ? estado.resumo.ultimo.peso : 70;
-        v = Math.min(MAX, Math.max(MIN, Math.round((v + delta) * 10) / 10));
-        campo.value = fmt(v);
-        el('resumoPesoErro').textContent = '';
-    }
-
     function salvar() {
         var campo = el('resumoPesoValor');
-        var v = lerCampo(campo);
+        var v = P.ler(campo);
         var erro = el('resumoPesoErro');
-        if (v == null || v < MIN || v > MAX) {
-            erro.textContent = 'Informe um peso entre 30 e 300 kg.';
+        if (!P.valido(v)) {
+            erro.textContent = P.MSG_FAIXA;
             campo.focus();
             return;
         }
@@ -142,13 +122,13 @@
 
     function init() {
         if (!el('resumoPeso')) return;
-        el('resumoPesoMenos').addEventListener('click', function () { ajustar(-PASSO); });
-        el('resumoPesoMais').addEventListener('click', function () { ajustar(PASSO); });
-        el('resumoPesoSalvar').addEventListener('click', salvar);
-        el('resumoPesoValor').addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { e.preventDefault(); salvar(); }
+        P.ligar({
+            campo: el('resumoPesoValor'), menos: el('resumoPesoMenos'), mais: el('resumoPesoMais'),
+            base: function () { return estado.resumo && estado.resumo.ultimo ? estado.resumo.ultimo.peso : null; },
+            aoMudar: function () { el('resumoPesoErro').textContent = ''; },
+            aoEnter: salvar
         });
-        el('resumoPesoValor').addEventListener('focus', function () { this.select(); });
+        el('resumoPesoSalvar').addEventListener('click', salvar);
         el('resumoPesoAgoraNao').addEventListener('click', function () {
             if (estado.dia) dispensar(estado.dia);
             el('resumoPeso').hidden = true;
