@@ -59,6 +59,35 @@ def _normalizar_mensagem(mensagem):
     return _RE_ESPACOS.sub(' ', m).strip()[:200] or '(sem mensagem)'
 
 
+# 'crash_anterior' é enviado pela PRÓXIMA página aberta (o campo url é ela);
+# a página que travou vem no fim da mensagem: "…limpa (12s atrás), em
+# https://…" -- ver static/js/crash-watchdog.js.
+_RE_CRASH_ANTERIOR = re.compile(r'^(?P<texto>.*), em (?P<url>\S*)\s*$', re.S)
+
+
+def pagina_do_travamento(tipo, mensagem, url):
+    """(onde_travou, relatado_de) de um relato.
+
+    Para 'crash_anterior', onde_travou é a página tirada do fim da mensagem
+    (None se o navegador não soube) e relatado_de é o campo url. Para os
+    outros tipos o relato sai da própria página: (url, None)."""
+    if tipo == 'crash_anterior':
+        m = _RE_CRASH_ANTERIOR.match(mensagem or '')
+        if m:
+            onde = m.group('url')
+            return (None if onde in ('', 'null', 'undefined') else onde), url
+    return url, None
+
+
+def _texto_do_travamento(tipo, mensagem):
+    """Mensagem sem a página no fim (crash_anterior), para agrupar."""
+    if tipo == 'crash_anterior':
+        m = _RE_CRASH_ANTERIOR.match(mensagem or '')
+        if m:
+            return m.group('texto')
+    return mensagem
+
+
 def _normalizar_tela(url):
     """Só o caminho, sem domínio/query, com ids trocados por :id --
     /aluno/treino/123?x=1 e /aluno/treino/456 viram a mesma tela."""
@@ -266,7 +295,11 @@ class CrashLogService:
 
         grupos, vistos_antes = {}, set()
         for org, tipo, msg, url, ua, uid, criado in query.all():
-            chave = (org, tipo, _normalizar_mensagem(msg), _normalizar_tela(url))
+            # crash_anterior: agrupa pela página que travou, não pela que
+            # abriu depois e enviou o relato.
+            onde, _relatado_de = pagina_do_travamento(tipo, msg, url)
+            chave = (org, tipo, _normalizar_mensagem(_texto_do_travamento(tipo, msg)),
+                     _normalizar_tela(onde))
             criado = _utc(criado)
             if criado < desde:
                 vistos_antes.add(chave)

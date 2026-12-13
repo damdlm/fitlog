@@ -9,6 +9,7 @@ from models import db, CrashLog
 from tests.unit.test_services.test_exercicio_service_extra import _criar_usuario
 from services.crash_log_service import (
     CrashLogService, _aparelho, _normalizar_mensagem, _normalizar_tela,
+    pagina_do_travamento,
 )
 
 UA_IPHONE = ('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 '
@@ -152,3 +153,41 @@ def test_comando_falha_sai_com_codigo_1(app, monkeypatch):
         res = _invoke(app)
     assert res.exit_code == 1
     assert 'Falha ao gerar o resumo' in res.output
+
+# ------------------------------------------------------------------
+# "Crash da sessão anterior": a página que travou vem no fim da mensagem
+# ------------------------------------------------------------------
+
+MSG_CRASH = 'A sessão anterior encerrou sem finalização limpa ({s}s atrás), em {url}'
+
+
+def test_pagina_do_travamento():
+    est = 'https://www.fitlog.vip/aluno/estatisticas'
+    reg = 'https://www.fitlog.vip/registrar/registrar-treino?treino=3'
+    msg = MSG_CRASH.format(s=12, url=reg)
+    assert pagina_do_travamento('crash_anterior', msg, est) == (reg, est)
+    # navegador não soube a página anterior
+    assert pagina_do_travamento('crash_anterior', MSG_CRASH.format(s=3, url='null'), est) == (None, est)
+    # mensagem fora do formato: fica com a url do relato
+    assert pagina_do_travamento('crash_anterior', 'outra coisa', est) == (est, None)
+    # outros tipos: o relato sai da própria página
+    assert pagina_do_travamento('js_error', 'x, em https://a/b', est) == (est, None)
+    assert pagina_do_travamento('ui_travada', None, None) == (None, None)
+
+
+def test_resumo_agrupa_crash_anterior_pela_pagina_que_travou(app):
+    with app.app_context():
+        reg = 'https://www.fitlog.vip/registrar/registrar-treino'
+        # mesma página travou; relatos enviados de páginas diferentes
+        _log(1, MSG_CRASH.format(s=12, url=reg), url='https://www.fitlog.vip/aluno/estatisticas', tipo='crash_anterior')
+        _log(2, MSG_CRASH.format(s=40, url=reg + '?treino=7'), url='https://www.fitlog.vip/', tipo='crash_anterior')
+        _log(3, MSG_CRASH.format(s=5, url='https://www.fitlog.vip/aluno/estatisticas'),
+             url='https://www.fitlog.vip/', tipo='crash_anterior')
+
+        r = CrashLogService.resumo(horas=24, base_dias=7)
+        por_tela = {g['tela']: g for g in r['grupos'] if g['tipo'] == 'crash_anterior'}
+        assert set(por_tela) == {'/registrar/registrar-treino', '/aluno/estatisticas'}
+        assert por_tela['/registrar/registrar-treino']['ocorrencias'] == 2
+        assert por_tela['/aluno/estatisticas']['ocorrencias'] == 1
+        assert por_tela['/aluno/estatisticas']['mensagem'] == \
+            'A sessão anterior encerrou sem finalização limpa (#s atrás)'

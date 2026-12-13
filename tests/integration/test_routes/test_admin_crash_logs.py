@@ -103,3 +103,29 @@ class TestApiReportarCrash:
 
         with app.app_context():
             assert CrashLog.query.count() == 0
+
+class TestPainelCrashAnterior:
+    """Crash da sessão anterior: Onde mostra a página que travou (fim da
+    mensagem) e o detalhe mostra a mensagem inteira e o "Relatado de"."""
+
+    def test_onde_e_mensagem_completa(self, client, app):
+        travou = 'https://www.fitlog.vip/registrar/registrar-treino?treino=3'
+        relatou = 'https://www.fitlog.vip/aluno/estatisticas'
+        msg = f'A sessão anterior encerrou sem finalização limpa (12s atrás), em {travou}'
+        with app.app_context():
+            admin = _criar_usuario('crashlogs_admin_anterior', is_admin=True)
+            db.session.add(CrashLog(origem='frontend', tipo='crash_anterior', mensagem=msg, url=relatou))
+            db.session.add(CrashLog(origem='frontend', tipo='js_error', mensagem='erro_js_qualquer',
+                                    url='https://www.fitlog.vip/aluno/calendario'))
+            db.session.commit()
+            admin_ref = User.query.get(admin.id)
+
+        _login(client, admin_ref)
+        html = client.get('/admin/crash-logs').get_data(as_text=True)
+        assert 'class="crash-msg-completa">A sessão anterior encerrou sem finalização limpa (12s atrás), em ' in html
+        assert 'Relatado de:' in html and relatou in html
+        # coluna Onde (desktop) aponta a página que travou
+        assert f'title="{travou.replace("&", "&amp;")}">{travou.replace("&", "&amp;")}</span>' in html
+        # o js_error continua com a própria url e sem "Relatado de"
+        assert 'title="https://www.fitlog.vip/aluno/calendario">https://www.fitlog.vip/aluno/calendario</span>' in html
+        assert html.count('Relatado de:') == 1

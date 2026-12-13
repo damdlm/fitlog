@@ -20,6 +20,22 @@
     .crash-row-detalhes.show {
         display: table-row;
     }
+    .crash-msg-completa {
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-size: 0.85rem;
+    }
+    .crash-url {
+        word-break: break-all;
+    }
+    /* Celular: a tabela rola de lado; o detalhe fica na largura da tela */
+    @media (max-width: 991.98px) {
+        .crash-detalhes-corpo {
+            position: sticky;
+            left: 0;
+            max-width: calc(100vw - 3rem);
+        }
+    }
     .crash-row-detalhes pre {
         white-space: pre-wrap;
         word-break: break-word;
@@ -89,6 +105,10 @@
                 </thead>
                 <tbody>
                     {% for log in logs %}
+                    {# Onde: página que travou. No "Crash da sessão anterior" ela vem
+                       no fim da mensagem; log.url é a página que abriu depois e
+                       enviou o relato (CrashLogService/pagina_do_travamento). #}
+                    {% set onde, relatado_de = paginas[log.id] %}
                     <tr class="crash-toggle-btn" data-crash-toggle="detalhes-{{ log.id }}">
                         <td style="white-space: nowrap;">
                             <span class="d-none d-lg-inline">{{ log.criado_em|datahora_br('%d/%m/%Y %H:%M') }}</span>
@@ -110,7 +130,7 @@
                             </span>
                         </td>
                         <td class="d-none d-lg-table-cell text-muted" style="max-width: 260px;">
-                            <span class="text-truncate d-inline-block" style="max-width: 100%;">{{ log.url or '—' }}</span>
+                            <span class="text-truncate d-inline-block" style="max-width: 100%;" title="{{ onde or '' }}">{{ onde or '—' }}</span>
                         </td>
                         <td class="d-none d-lg-table-cell text-muted">
                             {{ log.usuario.nome_completo or log.usuario.username if log.usuario else '—' }}
@@ -121,18 +141,30 @@
                     </tr>
                     <tr class="crash-row-detalhes" id="detalhes-{{ log.id }}">
                         <td colspan="7">
+                            <div class="crash-detalhes-corpo">
+                            <div class="mb-2">
+                                <strong>Mensagem:</strong>
+                                <div class="crash-msg-completa">{{ log.mensagem }}</div>
+                            </div>
                             <div class="d-lg-none mb-2">
-                                <strong>Onde:</strong> <span class="text-muted">{{ log.url or '—' }}</span><br>
+                                <strong>Onde:</strong> <span class="text-muted crash-url">{{ onde or '—' }}</span><br>
                                 <strong>Usuário:</strong> <span class="text-muted">{{ log.usuario.nome_completo or log.usuario.username if log.usuario else '—' }}</span>
                             </div>
+                            {% if log.tipo == 'crash_anterior' %}
+                            <div class="mb-2">
+                                <strong>Relatado de:</strong> <span class="text-muted crash-url">{{ relatado_de or '—' }}</span>
+                                <div class="text-muted" style="font-size: 0.78rem;">Página que abriu depois e enviou o relato.</div>
+                            </div>
+                            {% endif %}
                             {% if log.user_agent %}
-                            <div class="mb-2 text-muted" style="font-size: 0.8rem;">{{ log.user_agent }}</div>
+                            <div class="mb-2 text-muted crash-url" style="font-size: 0.8rem;">{{ log.user_agent }}</div>
                             {% endif %}
                             {% if log.detalhes %}
                             <pre class="bg-white border rounded p-2">{{ log.detalhes }}</pre>
                             {% else %}
                             <span class="text-muted" style="font-size: 0.85rem;">Sem stack trace/traceback disponível.</span>
                             {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% else %}

@@ -9,7 +9,7 @@ from services.monitoring_service import MonitoringService
 from services.acesso_tela_service import AcessoTelaService
 from services.tela_controlada_service import TelaControladaService
 from services.tela_controlada_professor_service import TelaControladaProfessorService
-from services.crash_log_service import CrashLogService
+from services.crash_log_service import CrashLogService, pagina_do_travamento
 from services.plano_service import PlanoService
 from services.configuracao_service import ConfiguracaoService
 from services.fitbot_limite_service import FitBotLimiteService
@@ -574,10 +574,15 @@ def crash_logs():
     page = request.args.get("page", default=1, type=int)
     paginacao = CrashLogService.listar(origem=origem, page=page, per_page=30)
     total_recentes = CrashLogService.contar_recentes(horas=24)
+    # "Crash da sessão anterior": a coluna Onde mostra a página que travou
+    # (vem no fim da mensagem), não a que abriu depois e enviou o relato.
+    paginas = {log.id: pagina_do_travamento(log.tipo, log.mensagem, log.url)
+               for log in paginacao.items}
     return render_template(
         "admin/crash_logs.html",
         paginacao=paginacao,
         logs=paginacao.items,
+        paginas=paginas,
         filtro_origem=origem or "",
         total_recentes=total_recentes,
     )
