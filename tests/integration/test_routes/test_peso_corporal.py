@@ -556,3 +556,126 @@ class TestTresCasasEModal:
         assert 'css/peso-card.css' in html and 'js/modules/peso-campo.js' in html
         # Peso é o último card do aluno (o modal vem logo depois dele).
         assert html.index('id="pesoCorporal"') > html.index('id="cardioSemana"')
+
+
+class TestEditarPesagemAdversos:
+    """Editar/excluir pelo modal de Estatísticas e situações adversas
+    (dez/2026): dia já ocupado, mover data, apagar duas vezes, sessão
+    expirada, valores e datas estranhos."""
+
+    def _aluno(self, client, app, nome):
+        with app.app_context():
+            uid = _usuario(nome).id
+        _login(client, nome)
+        return uid
+
+    def _pesagens(self, app, uid):
+        with app.app_context():
+            return {p.data: float(p.peso_kg) for p in PesoCorporal.query.filter_by(usuario_id=uid)}
+
+    def test_dia_ocupado_com_nao_substituir_da_409_e_nao_muda_nada(self, client, app):
+        uid = self._aluno(client, app, 'ed_409')
+        d = (HOJE - timedelta(days=2)).isoformat()
+        client.post('/api/pesagens', json={'peso_kg': 80, 'data': d})
+        r = client.post('/api/pesagens', json={'peso_kg': 81.5, 'data': d, 'nao_substituir': True})
+        assert r.status_code == 409
+        assert r.get_json()['existente'] == {'data': d, 'peso': 80.0}
+        assert self._pesagens(app, uid) == {HOJE - timedelta(days=2): 80.0}
+        # confirmou "Substituir": reenvia sem o campo
+        assert client.post('/api/pesagens', json={'peso_kg': 81.5, 'data': d}).status_code == 200
+        assert self._pesagens(app, uid) == {HOJE - timedelta(days=2): 81.5}
+
+    def test_nao_substituir_em_dia_livre_e_sem_data_usa_hoje(self, client, app):
+        uid = self._aluno(client, app, 'ed_livre')
+        assert client.post('/api/pesagens', json={'peso_kg': 80, 'nao_substituir': True}).status_code == 200
+        # de novo hoje, sem data: hoje já está ocupado
+        r = client.post('/api/pesagens', json={'peso_kg': 79, 'nao_substituir': True})
+        assert r.status_code == 409 and r.get_json()['existente']['data'] == HOJE.isoformat()
+        # só true de verdade ativa a proteção (o card pós-treino não manda o campo)
+        assert client.post('/api/pesagens', json={'peso_kg': 79, 'nao_substituir': 'sim'}).status_code == 200
+        assert self._pesagens(app, uid) == {HOJE: 79.0}
+
+    def test_professor_tambem_recebe_409(self, client, app):
+        with app.app_context():
+            prof = _usuario('ed_prof', tipo='professor')
+            aluno = _usuario('ed_prof_aluno')
+            _vincular(aluno, prof)
+            aid = aluno.id
+        _login(client, 'ed_prof')
+        d = (HOJE - timedelta(days=1)).isoformat()
+        assert client.post(f'/api/pesagens?aluno_id={aid}', json={'peso_kg': 70, 'data': d}).status_code == 200
+        r = client.post(f'/api/pesagens?aluno_id={aid}', json={'peso_kg': 71, 'data': d, 'nao_substituir': True})
+        assert r.status_code == 409 and r.get_json()['existente']['peso'] == 70.0
+
+    def test_mover_data_grava_na_nova_e_apaga_a_antiga(self, client, app):
+        """Fluxo do modal ao trocar a data: POST na nova, DELETE na antiga."""
+        uid = self._aluno(client, app, 'ed_mover')
+        d1, d3, d5 = (HOJE - timedelta(days=n) for n in (1, 3, 5))
+        for d, kg in ((d5, 82), (d1, 81)):
+            client.post('/api/pesagens', json={'peso_kg': kg, 'data': d.isoformat()})
+        # a de ontem (a mais recente) foi lançada na data errada: era de 3 dias atrás
+        assert client.post('/api/pesagens', json={'peso_kg': 81, 'data': d3.isoformat(), 'nao_substituir': True}).status_code == 200
+        assert client.delete(f'/api/pesagens/{d1.isoformat()}').status_code == 200
+        assert self._pesagens(app, uid) == {d5: 82.0, d3: 81.0}
+        with app.app_context():
+            assert db.session.get(User, uid).peso_kg == Decimal('81.000')  # perfil = mais recente
+
+    def test_mover_para_dia_ocupado_pede_confirmacao(self, client, app):
+        uid = self._aluno(client, app, 'ed_mover_ocupado')
+        d1, d3 = (HOJE - timedelta(days=n) for n in (1, 3))
+        client.post('/api/pesagens', json={'peso_kg': 80, 'data': d3.isoformat()})
+        client.post('/api/pesagens', json={'peso_kg': 81, 'data': d1.isoformat()})
+        r = client.post('/api/pesagens', json={'peso_kg': 81, 'data': d3.isoformat(), 'nao_substituir': True})
+        assert r.status_code == 409
+        assert self._pesagens(app, uid) == {d3: 80.0, d1: 81.0}  # nada perdido
+
+    def test_excluir_a_mais_recente_volta_o_perfil_para_a_anterior(self, client, app):
+        uid = self._aluno(client, app, 'ed_exc')
+        d1, d4 = (HOJE - timedelta(days=n) for n in (1, 4))
+        client.post('/api/pesagens', json={'peso_kg': 82.25, 'data': d4.isoformat()})
+        client.post('/api/pesagens', json={'peso_kg': 81, 'data': d1.isoformat()})
+        assert client.delete(f'/api/pesagens/{d1.isoformat()}').status_code == 200
+        with app.app_context():
+            assert db.session.get(User, uid).peso_kg == Decimal('82.250')
+        assert client.delete(f'/api/pesagens/{d4.isoformat()}').status_code == 200
+        with app.app_context():
+            assert db.session.get(User, uid).peso_kg is None
+        # apagar de novo (outra aba, toque duplo): 404, sem quebrar
+        assert client.delete(f'/api/pesagens/{d4.isoformat()}').status_code == 404
+        assert self._pesagens(app, uid) == {}
+
+    def test_excluir_invalida_o_resumo_do_fitbot(self, client, app):
+        uid = self._aluno(client, app, 'ed_cache')
+        client.post('/api/pesagens', json={'peso_kg': 80})
+        from services.base_service import CacheService
+        with app.app_context():
+            CacheService.set(f'fitbot_context:{uid}:resumo', {'velho': True}, 600)
+        client.delete(f'/api/pesagens/{HOJE.isoformat()}')
+        with app.app_context():
+            assert CacheService.get(f'fitbot_context:{uid}:resumo') is None
+
+    @pytest.mark.parametrize('data', ['2026-02-30', '15/12/2026', '2026-12-15T10:00', 'hoje', '20261215', ' '])
+    def test_datas_estranhas_dao_400(self, client, app, data):
+        self._aluno(client, app, f'ed_data_{abs(hash(data)) % 10**6}')
+        assert client.post('/api/pesagens', json={'peso_kg': 80, 'data': data}).status_code == 400
+        assert client.delete(f'/api/pesagens/{data.strip() or "x"}').status_code in (400, 404, 405)
+
+    @pytest.mark.parametrize('peso', [True, False, [], {}, '81,1,1', '-80', '0', 'Infinity', '9' * 400, None])
+    def test_pesos_estranhos_dao_400(self, client, app, peso):
+        uid = self._aluno(client, app, f'ed_peso_{abs(hash(repr(peso))) % 10**6}')
+        r = client.post('/api/pesagens', json={'peso_kg': peso})
+        assert r.status_code == 400 and 'erro' in r.get_json()
+        assert self._pesagens(app, uid) == {}
+
+    def test_sem_login_nao_da_500(self, client, app):
+        for r in (client.post('/api/pesagens', json={'peso_kg': 80}),
+                  client.delete(f'/api/pesagens/{HOJE.isoformat()}'),
+                  client.get('/api/pesagens')):
+            assert r.status_code in (302, 401)
+
+    def test_corpo_que_nao_e_json(self, client, app):
+        self._aluno(client, app, 'ed_corpo')
+        r = client.post('/api/pesagens', data='peso=80', content_type='application/x-www-form-urlencoded')
+        assert r.status_code == 400
+        r = client.post('/api/pesagens', data='{quebrado', content_type='application/json')
+        assert r.status_code == 400

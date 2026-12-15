@@ -469,8 +469,13 @@ def api_pesagens():
 def api_pesagens_registrar():
     """Lança (ou substitui) a pesagem de um dia. JSON: peso_kg e, opcional,
     data (YYYY-MM-DD, padrão hoje) e origem ('treino' no resumo pós-treino).
-    Professor lança para o aluno com ?aluno_id=N."""
-    from services.peso_service import PesoService, PesoInvalido
+    Professor lança para o aluno com ?aluno_id=N.
+
+    nao_substituir=true (modal de Estatísticas): se o dia já tem pesagem,
+    devolve 409 com a pesagem existente em vez de trocar sem avisar; o
+    modal pergunta e reenvia sem o campo."""
+    from models import PesoCorporal
+    from services.peso_service import PesoService, PesoInvalido, hoje_brasil
     uid, negado = _alvo_pesagem()
     if negado:
         return negado
@@ -479,6 +484,13 @@ def api_pesagens_registrar():
         data = _data_da_pesagem(dados.get('data'))
     except ValueError:
         return jsonify({'erro': 'Data inválida.'}), 400
+    if dados.get('nao_substituir') is True:
+        existente = PesoCorporal.query.filter_by(usuario_id=uid, data=data or hoje_brasil()).first()
+        if existente is not None:
+            return jsonify({
+                'erro': 'Já existe uma pesagem nesse dia.',
+                'existente': {'data': existente.data.isoformat(), 'peso': float(existente.peso_kg)},
+            }), 409
     origem = 'professor' if uid != current_user.id else (
         'treino' if dados.get('origem') == 'treino' else 'manual')
     try:

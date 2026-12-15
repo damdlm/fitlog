@@ -46,9 +46,20 @@
         var d = new Date(Date.now() - 3 * 3600 * 1000); // America/Sao_Paulo (sem horário de verão)
         return d.toISOString().slice(0, 10);
     }
+    // { ok, status, dados }. Resposta que não é JSON (sessão expirada caiu no
+    // login, erro 502 do servidor) vira erro com mensagem em vez de travar.
     function pedir(url, opcoes) {
         return fetch(url, Object.assign({ credentials: 'same-origin' }, opcoes || {}))
-            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, dados: j }; }); });
+            .then(function (r) {
+                return r.json().then(function (j) {
+                    return { ok: r.ok, status: r.status, dados: j || {} };
+                }, function () {
+                    var sessao = r.redirected && /\/auth\/login/.test(r.url || '') || r.status === 401;
+                    return { ok: false, status: r.status, dados: { erro: sessao
+                        ? 'Sua sessão expirou. Entre de novo para salvar.'
+                        : 'O servidor não respondeu direito. Tente de novo.' } };
+                });
+            });
     }
 
     // Eixo X por dia de verdade (pesagens não são todo dia).
@@ -206,6 +217,13 @@
         $('pesoFormConfirma').hidden = !sim;
         $('pesoFormAcoes').hidden = sim;
         $('pesoFormExcluir').hidden = sim || !editando;
+        // O botão tocado some; sem isso o foco cai no <body> e o Esc não
+        // fecha mais o modal. Leva o foco para o bloco que ficou na tela.
+        var ativo = document.activeElement;
+        var perdido = !ativo || ativo === document.body || ativo.offsetParent === null;
+        if (modalEl.classList.contains('show') && perdido) {
+            (sim ? $('pesoFormConfirmaNao') : $('pesoFormSalvar')).focus({ preventScroll: true });
+        }
     }
 
     // Sem "pesagem": lançar (vem com a última pesagem e a data de hoje).
@@ -229,6 +247,7 @@
                 : 'Para comparar, pese sempre nas mesmas condições.';
         }
         erro.textContent = '';
+        confirmando = null;
         mostrarConfirmacao(false);
         $('pesoFormSalvar').disabled = false;
         $('pesoFormConfirmaSim').disabled = false;
@@ -251,22 +270,37 @@
 
     $('pesoBtnNovo').addEventListener('click', function () { abrirModal(null); });
 
-    // Excluir (só editando): confirma dentro do modal.
-    $('pesoFormExcluir').addEventListener('click', function () {
-        if (!editando) return;
-        $('pesoFormConfirmaTexto').textContent = 'Excluir a pesagem de ' + rotuloIso(editando.data) +
-            ' (' + P.fmt(editando.peso) + ' kg)? A média e o gráfico são recalculados sem ela.';
+    // Confirmação dentro do modal: 'excluir' (lápis → Excluir pesagem) ou
+    // 'substituir' (o dia escolhido já tem outra pesagem; servidor devolve 409).
+    var confirmando = null;
+
+    function pedirConfirmacao(tipo, texto, rotuloSim) {
+        confirmando = tipo;
+        $('pesoFormConfirmaTexto').textContent = texto;
+        $('pesoFormConfirmaSim').textContent = rotuloSim;
+        $('pesoFormConfirmaSim').disabled = false;
         erro.textContent = '';
         mostrarConfirmacao(true);
-    });
-    $('pesoFormConfirmaNao').addEventListener('click', function () { mostrarConfirmacao(false); });
-    $('pesoFormConfirmaSim').addEventListener('click', function () {
-        if (!editando) return;
-        var btn = this, data = editando.data;
+    }
+
+    function avisoSalvo(data, v) {
+        if (window.FitLogUtils && FitLogUtils.showToast) {
+            FitLogUtils.showToast('Pesagem de ' + rotuloIso(data) + ' salva: ' + P.fmt(v) + ' kg', 'success');
+        }
+    }
+
+    function semFocoPerdido() {
+        if (modalEl.classList.contains('show') && document.activeElement === document.body) $('pesoFormSalvar').focus({ preventScroll: true });
+    }
+
+    function excluir(btn) {
+        var data = editando.data;
         btn.disabled = true;
         pedir(comAluno('/api/pesagens/' + data), { method: 'DELETE' }).then(function (r) {
             btn.disabled = false;
-            if (!r.ok) { mostrarConfirmacao(false); erro.textContent = r.dados.erro || 'Não foi possível excluir.'; return; }
+            setTimeout(semFocoPerdido, 0);
+            // 404: já tinha sido apagada (outra aba, o professor): o resultado é o mesmo.
+            if (!r.ok && r.status !== 404) { mostrarConfirmacao(false); erro.textContent = r.dados.erro || 'Não foi possível excluir.'; return; }
             fecharModal();
             carregarPeso();
             if (window.FitLogUtils && FitLogUtils.showToast) {
@@ -275,39 +309,84 @@
         }).catch(function () {
             btn.disabled = false;
             mostrarConfirmacao(false);
+            semFocoPerdido();
             erro.textContent = 'Sem conexão. Tente de novo.';
         });
+    }
+
+    // Salva. substituir=false: se o dia já tem outra pesagem, pergunta antes.
+    // Editando com outra data: grava na nova e só então tira a antiga.
+    var salvando = false;
+    function salvar(substituir) {
+        if (salvando) return; // Enter duas vezes / toque duplo
+        var v = P.ler(campo);
+        if (!P.valido(v)) { erro.textContent = P.MSG_FAIXA; campo.focus(); return; }
+        var novaData = campoData.value;
+        if (!novaData) { erro.textContent = 'Informe a data da pesagem.'; campoData.focus(); return; }
+        if (novaData > hojeIso()) { erro.textContent = 'A data não pode ser depois de hoje.'; campoData.focus(); return; }
+        var original = editando;
+        var corpo = { peso_kg: v, data: novaData };
+        // Editando no mesmo dia é a própria pesagem: sem pergunta.
+        if (!substituir && !(original && original.data === novaData)) corpo.nao_substituir = true;
+        var btn = $('pesoFormSalvar');
+        salvando = true; btn.disabled = true;
+        function fim() {
+            salvando = false; btn.disabled = false;
+            // O botão desabilitado perde o foco (vai para o <body>) e aí o Esc
+            // não fecha mais o modal. Devolve o foco ao botão (sem abrir teclado).
+            if (modalEl.classList.contains('show') && document.activeElement === document.body) btn.focus({ preventScroll: true });
+        }
+        pedir(comAluno('/api/pesagens'), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo)
+        }).then(function (r) {
+            if (r.status === 409 && r.dados.existente) {
+                fim();
+                var ex = r.dados.existente;
+                pedirConfirmacao('substituir', 'Já existe uma pesagem em ' + rotuloIso(ex.data) + ': ' +
+                    P.fmt(ex.peso) + ' kg. Trocar por ' + P.fmt(v) + ' kg?', 'Substituir');
+                return;
+            }
+            if (!r.ok) { fim(); mostrarConfirmacao(false); erro.textContent = r.dados.erro || 'Não foi possível salvar.'; return; }
+            if (!(original && original.data !== novaData)) {
+                fim(); fecharModal(); carregarPeso(); avisoSalvo(novaData, v);
+                return;
+            }
+            return pedir(comAluno('/api/pesagens/' + original.data), { method: 'DELETE' }).then(function (d) {
+                fim(); fecharModal(); carregarPeso();
+                if (d.ok || d.status === 404) { avisoSalvo(novaData, v); return; }
+                throw new Error('delete');
+            }).catch(function () {
+                fim(); fecharModal(); carregarPeso();
+                if (window.FitLogUtils && FitLogUtils.showToast) {
+                    FitLogUtils.showToast('Salvo em ' + rotuloIso(novaData) + ', mas a pesagem de ' + rotuloIso(original.data) +
+                        ' continua na lista. Exclua pelo lápis.', 'warning', 7000);
+                }
+            });
+        }).catch(function () {
+            fim();
+            mostrarConfirmacao(false);
+            erro.textContent = 'Sem conexão. Tente de novo.';
+        });
+    }
+
+    $('pesoFormExcluir').addEventListener('click', function () {
+        if (!editando) return;
+        pedirConfirmacao('excluir', 'Excluir a pesagem de ' + rotuloIso(editando.data) + ' (' + P.fmt(editando.peso) +
+            ' kg)? A média e o gráfico são recalculados sem ela.', 'Excluir');
+    });
+    $('pesoFormConfirmaNao').addEventListener('click', function () { confirmando = null; mostrarConfirmacao(false); });
+    $('pesoFormConfirmaSim').addEventListener('click', function () {
+        if (confirmando === 'excluir' && editando) excluir(this);
+        else if (confirmando === 'substituir') { mostrarConfirmacao(false); salvar(true); }
+    });
+    // Mudou o número ou a data: a pergunta de substituir não vale mais.
+    [campo, campoData].forEach(function (el) {
+        el.addEventListener('input', function () { if (confirmando === 'substituir') { confirmando = null; mostrarConfirmacao(false); } });
     });
     $('pesoForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        var v = P.ler(campo);
-        if (!P.valido(v)) { erro.textContent = P.MSG_FAIXA; campo.focus(); return; }
-        if (!campoData.value) { erro.textContent = 'Informe a data da pesagem.'; campoData.focus(); return; }
-        var btn = $('pesoFormSalvar');
-        var original = editando, novaData = campoData.value;
-        btn.disabled = true;
-        pedir(comAluno('/api/pesagens'), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ peso_kg: v, data: novaData })
-        }).then(function (r) {
-            if (!r.ok) { btn.disabled = false; erro.textContent = r.dados.erro || 'Não foi possível salvar.'; return; }
-            // Editando e mudou a data: salvou na nova primeiro; agora tira a antiga.
-            if (original && original.data !== novaData) {
-                return pedir(comAluno('/api/pesagens/' + original.data), { method: 'DELETE' }).then(function () { return r; });
-            }
-            return r;
-        }).then(function (r) {
-            if (!r || !r.ok) return;
-            btn.disabled = false;
-            fecharModal();
-            carregarPeso();
-            if (window.FitLogUtils && FitLogUtils.showToast) {
-                FitLogUtils.showToast('Pesagem de ' + rotuloIso(campoData.value) + ' salva: ' + P.fmt(v) + ' kg', 'success');
-            }
-        }).catch(function () {
-            btn.disabled = false;
-            erro.textContent = 'Sem conexão. Tente de novo.';
-        });
+        if (confirmando) return; // a pergunta está na tela
+        salvar(false);
     });
 
     $('pesoPeriodo').addEventListener('click', function (e) {
