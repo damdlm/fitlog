@@ -335,7 +335,6 @@ window.CARDIO_SEMANA = {
                     <span id="pesoVazioTexto">{% if aluno_alvo %}O aluno ainda não registrou o peso.{% else %}Registre seu peso depois do treino (ou aqui, em "Pesagem") para acompanhar a evolução.{% endif %}</span>
                 </div>
             </div>
-            <p class="est-chart-hint">Pontos: cada pesagem. Linha: média de 7 dias, que não oscila com água e comida.</p>
             <div class="est-peso-recentes" id="pesoRecentes" hidden>
                 <div class="est-peso-recentes-titulo">Últimas pesagens</div>
                 <ul id="pesoRecentesLista"></ul>
@@ -346,7 +345,9 @@ window.CARDIO_SEMANA = {
 </div>
 
 <!-- Modal de pesagem: mesmo quadro do "Peso de hoje" do pós-treino
-     (static/css/peso-card.css), com a data para lançar dias anteriores. -->
+     (static/css/peso-card.css), com a data para lançar dias anteriores.
+     Também edita uma pesagem (lápis em "Últimas pesagens"): aí mostra
+     "Excluir pesagem", com confirmação dentro do próprio modal. -->
 <div class="modal fade fl-peso-modal" id="modalPesagem" tabindex="-1" aria-labelledby="modalPesagemTitulo" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -369,9 +370,17 @@ window.CARDIO_SEMANA = {
                 </div>
                 <div class="fl-peso-info" id="pesoFormUltimo"></div>
                 <div class="fl-peso-erro" id="pesoFormErro" role="alert"></div>
-                <div class="fl-peso-acoes">
+                <div class="fl-peso-acoes" id="pesoFormAcoes">
                     <button type="button" class="fl-peso-btn fl-peso-btn-sec" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="fl-peso-btn fl-peso-btn-pri" id="pesoFormSalvar">Salvar peso</button>
+                </div>
+                <button type="button" class="fl-peso-excluir" id="pesoFormExcluir" hidden><i class="bi bi-trash3"></i>Excluir pesagem</button>
+                <div class="fl-peso-confirma" id="pesoFormConfirma" hidden>
+                    <div class="fl-peso-confirma-texto" id="pesoFormConfirmaTexto"></div>
+                    <div class="fl-peso-acoes">
+                        <button type="button" class="fl-peso-btn fl-peso-btn-sec" id="pesoFormConfirmaNao">Voltar</button>
+                        <button type="button" class="fl-peso-btn fl-peso-btn-perigo" id="pesoFormConfirmaSim">Excluir</button>
+                    </div>
                 </div>
             </form>
         </div>

@@ -679,8 +679,8 @@
     padding: 6px 0; border-top: 1px solid var(--fl-c-borda, #eee); font-size: .88rem; }
 .est-peso-recentes li:first-child { border-top: 0; }
 .est-peso-recentes .est-peso-origem { font-size: .72rem; color: var(--fl-c-txt2, #6c757d); margin-left: 6px; }
-.est-peso-remover { border: 0; background: transparent; color: var(--fl-c-txt2, #6c757d); padding: 2px 6px; border-radius: 8px; }
-.est-peso-remover:hover { color: var(--fl-c-txt-vermelho, #c0392b); background: var(--fl-c-sup2, #f6f7f9); }
+.est-peso-editar { border: 0; background: transparent; color: var(--fl-c-txt-laranja, #c25e0c); padding: 4px 8px; border-radius: 8px; }
+.est-peso-editar:hover { background: var(--fl-c-sup2, #f6f7f9); }
 /* Peso com 3 casas (81,150 kg): cabe nas três colunas em tela estreita */
 @media (max-width: 380px) {
     .est-peso-kpis { gap: 6px; }

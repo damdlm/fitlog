@@ -78,7 +78,21 @@
 .fl-peso-btn-sec:hover { background: var(--fl-c-sup2, #f6f7f9); }
 .fl-peso-btn-pri { border: 0; background: #F28C33; color: #fff; /* tema: fixo */ }
 .fl-peso-btn-pri:hover { filter: brightness(.94); }
-.fl-peso-btn-pri:disabled { opacity: .6; }
+.fl-peso-btn-pri:disabled, .fl-peso-btn-perigo:disabled { opacity: .6; }
+.fl-peso-btn-perigo { border: 0; background: #dc3545; color: #fff; /* tema: fixo */ }
+.fl-peso-btn-perigo:hover { filter: brightness(.94); }
+
+/* Editar pesagem (Estatísticas): excluir com confirmação no próprio modal */
+.fl-peso-excluir {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; margin-top: 10px; padding: 6px 0;
+    border: 0; background: transparent; border-radius: 10px;
+    color: var(--fl-c-txt-vermelho, #c0392b); font-size: .82rem; font-weight: 600;
+}
+.fl-peso-excluir:hover { background: var(--fl-c-sup2, #f6f7f9); }
+.fl-peso-confirma { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--fl-c-borda, #dee2e6); }
+.fl-peso-confirma-texto { font-size: .85rem; color: var(--fl-c-txt, #2D2D2D); text-align: center; }
+.fl-peso-confirma .fl-peso-acoes { margin-top: 10px; }
 
 /* Confirmação (peso salvo) */
 .fl-peso-ok {

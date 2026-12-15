@@ -550,6 +550,9 @@ class TestTresCasasEModal:
         html = client.get('/aluno/estatisticas').get_data(as_text=True)
         assert 'id="modalPesagem"' in html and 'id="pesoFormMenos"' in html and 'id="pesoFormData"' in html
         assert 'Força relativa' not in html and 'forcaChart' not in html
+        # editar/excluir pelo modal (lápis na lista); sem a dica embaixo do gráfico
+        assert 'id="pesoFormExcluir"' in html and 'id="pesoFormConfirmaSim"' in html
+        assert 'Pontos: cada pesagem' not in html
         assert 'css/peso-card.css' in html and 'js/modules/peso-campo.js' in html
         # Peso é o último card do aluno (o modal vem logo depois dele).
         assert html.index('id="pesoCorporal"') > html.index('id="cardioSemana"')
