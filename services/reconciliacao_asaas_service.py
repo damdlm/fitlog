@@ -35,7 +35,7 @@ from flask import g
 
 from models import db, Assinatura, EventoWebhookAsaas, PagamentoRecebido
 from services.billing_service import (
-    REQUEST_TIMEOUT_SECONDS, STATUS_PAGAMENTO_CONFIRMADO, BillingService, _texto,
+    REQUEST_TIMEOUT_SECONDS, STATUS_PAGAMENTO_CONFIRMADO, BillingService, _texto, ler_referencia_externa,
 )
 from utils.format_utils import FUSO_BRASIL
 
@@ -142,8 +142,9 @@ class ReconciliacaoAsaasService:
         assinatura = None
         if subscription_id:
             assinatura = Assinatura.query.filter_by(gateway_subscription_id=subscription_id).first()
-        if assinatura is None and external_reference and external_reference.isdigit():
-            assinatura = db.session.get(Assinatura, int(external_reference))
+        assinatura_id_ref, _ = ler_referencia_externa(external_reference)
+        if assinatura is None and assinatura_id_ref:
+            assinatura = db.session.get(Assinatura, assinatura_id_ref)
         if assinatura is None and customer_id:
             assinatura = Assinatura.query.filter_by(gateway_customer_id=customer_id).first()
         return assinatura

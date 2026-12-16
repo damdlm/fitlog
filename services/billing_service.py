@@ -147,6 +147,26 @@ EVENTOS_CANCELAMENTO = (
 )
 
 
+# externalReference das cobranças Pix: "<assinatura_id>:plano:<plano_id>" --
+# o plano escolhido viaja com a cobrança e volta no webhook (e na reconsulta à
+# API), em vez de ser adivinhado pelo valor pago. Cobranças antigas trazem só
+# "<assinatura_id>"; o checkout de cartão não propaga o campo.
+_RE_REFERENCIA_EXTERNA = re.compile(r'^(\d+)(?::plano:(\d+))?$')
+
+
+def montar_referencia_externa(assinatura_id: int, plano_id: int | None = None) -> str:
+    return f'{assinatura_id}:plano:{plano_id}' if plano_id else str(assinatura_id)
+
+
+def ler_referencia_externa(referencia) -> tuple[int | None, int | None]:
+    """(assinatura_id, plano_id) de um externalReference nosso; (None, None)
+    se vier vazio ou fora do formato."""
+    casou = _RE_REFERENCIA_EXTERNA.match(referencia.strip()) if isinstance(referencia, str) else None
+    if not casou:
+        return None, None
+    return int(casou.group(1)), (int(casou.group(2)) if casou.group(2) else None)
+
+
 def _texto(valor):
     """Normaliza identificadores vindos do webhook: texto não vazio ou
     inteiro viram str; qualquer outra coisa (dict, lista, None) vira None."""
@@ -474,9 +494,10 @@ class BillingService:
         """True se o professor pode acessar as telas de gerenciamento/
         visualização dos alunos já vinculados. Só fica bloqueado quando
         ele já ultrapassou a faixa gratuita (mais de 2 alunos, exigindo
-        Pró/Premium) e a assinatura está com status 'blocked' --
-        carência de 15 dias de atraso esgotada (ver
-        CARENCIA_DIAS_PROFESSOR_GESTAO e expirar_carencias_vencidas).
+        Pró/Premium) e a assinatura não está paga: 'blocked' (carência
+        de 15 dias de atraso esgotada -- ver CARENCIA_DIAS_PROFESSOR_GESTAO
+        e expirar_carencias_vencidas), 'canceled' (cancelou e o período
+        pago acabou, ou estorno/contestação) ou trial vencido.
         O vínculo com os alunos nunca é apagado por isso, só o acesso
         às telas. Até 2 alunos, nunca é bloqueado por cobrança.
 
@@ -495,7 +516,16 @@ class BillingService:
             # de cobrança, então falha aberta aqui não é um risco de
             # segurança, só uma inconsistência de dados a investigar.
             return True
-        return assinatura.status != 'blocked'
+        # Bloqueia também quem cancelou (ao fim do período pago), teve o
+        # pagamento estornado/contestado ou está com o trial vencido: antes
+        # só 'blocked' bloqueava, e cancelar mantinha a gestão de todos os
+        # alunos de graça para sempre. Cancelamento agendado continua
+        # 'active' até o fim do período pago, então segue liberado até lá.
+        if assinatura.status in ('blocked', 'canceled'):
+            return False
+        if assinatura.status == 'trialing' and not assinatura.acesso_premium_ativo():
+            return False
+        return True
 
     @staticmethod
     def verificar_mudancas_tier_professores() -> list[dict]:
@@ -824,7 +854,7 @@ class BillingService:
             assinatura = BillingService.garantir_registro_assinatura(usuario)
 
         agora = datetime.now(timezone.utc)
-        periodo_vigente = assinatura.periodo_atual_fim and assinatura.periodo_atual_fim > agora
+        periodo_vigente = BillingService._periodo_pago_vigente(assinatura, agora) is not None
         # Cartão não usa periodo_atual_fim (só cartão tem gateway_subscription_id
         # com recorrência automática de verdade) -- então "vigente" pra
         # cartão é simplesmente ter uma subscription ativa, não uma data.
@@ -837,7 +867,11 @@ class BillingService:
         # recorrente automática) ou via Pix (periodo_atual_fim no futuro)
         # e a pessoa tenta pagar de novo pro mesmo plano, não faz sentido
         # nenhum gerar uma segunda cobrança: ela já está em dia.
-        if assinatura.status == 'active' and assinatura.plano_id == plano.id and (periodo_vigente or cartao_ativo):
+        # Cancelamento agendado (cancelado_em) não conta como "em dia": quem
+        # cancelou e se arrependeu pode pagar de novo -- o mês novo conta do
+        # fim do período já pago (ver _aplicar_evento).
+        if (assinatura.status == 'active' and assinatura.plano_id == plano.id
+                and (periodo_vigente or cartao_ativo) and not assinatura.cancelado_em):
             raise AssinaturaJaAtivaError(plano)
 
         customer_id = BillingService._obter_ou_criar_cliente_asaas(usuario, assinatura)
@@ -851,7 +885,9 @@ class BillingService:
                 'value': valor,
                 'dueDate': agora.strftime('%Y-%m-%d'),
                 'description': f'{plano.nome} -- ativação de ~1 mês',
-                'externalReference': str(assinatura.id),
+                # O plano vai junto: é ele que vale quando o Pix confirmar,
+                # mesmo que o preço mude no meio do caminho.
+                'externalReference': montar_referencia_externa(assinatura.id, plano.id),
             },
             headers=BillingService._headers(),
             timeout=REQUEST_TIMEOUT_SECONDS,
@@ -984,7 +1020,11 @@ class BillingService:
         if assinatura is None:
             assinatura = BillingService.garantir_registro_assinatura(usuario)
 
-        if assinatura.status == 'active' and assinatura.gateway_subscription_id:
+        # Com cancelamento agendado, a assinatura do Asaas já foi apagada:
+        # não há o que atualizar, e quem se arrependeu precisa de um checkout
+        # novo (ao confirmar, ele substitui a referência antiga e limpa o
+        # cancelamento -- ver _aplicar_evento).
+        if assinatura.status == 'active' and assinatura.gateway_subscription_id and not assinatura.cancelado_em:
             if assinatura.plano_id == plano.id and assinatura.forma_pagamento == 'cartao':
                 raise AssinaturaJaAtivaError(plano)
             BillingService.atualizar_valor_assinatura(assinatura, plano)
@@ -1451,18 +1491,25 @@ class BillingService:
         assinatura = None
         if subscription_id:
             assinatura = Assinatura.query.filter_by(gateway_subscription_id=subscription_id).first()
-        if assinatura is None and external_reference and external_reference.isdigit():
-            assinatura = db.session.get(Assinatura, int(external_reference))
+        assinatura_id_ref, _ = ler_referencia_externa(external_reference)
+        if assinatura is None and assinatura_id_ref:
+            assinatura = db.session.get(Assinatura, assinatura_id_ref)
         if assinatura is None and customer_id:
             assinatura = Assinatura.query.filter_by(gateway_customer_id=customer_id).first()
         if assinatura and pagamento_api:
             cliente_api = pagamento_api.get('customer')
-            if assinatura.gateway_customer_id and cliente_api and assinatura.gateway_customer_id != cliente_api:
-                logger.warning(
-                    'Webhook Asaas: pagamento %s pertence a outro cliente na API (assinatura %s) -- evento ignorado',
-                    payment.get('id'), assinatura.id,
-                )
-                return True
+            if cliente_api and assinatura.gateway_customer_id != cliente_api:
+                # O cliente confirmado pela API manda: uma referência que aponte
+                # para outra assinatura (ou para uma ainda sem cliente no Asaas)
+                # não pode receber o pagamento de outra pessoa.
+                dona = Assinatura.query.filter_by(gateway_customer_id=cliente_api).first()
+                if dona is None:
+                    logger.warning(
+                        'Webhook Asaas: pagamento %s pertence a outro cliente na API (assinatura %s) -- evento ignorado',
+                        payment.get('id'), assinatura.id,
+                    )
+                    return True
+                assinatura = dona
 
         # True quando este evento apresenta uma assinatura recorrente (cartão)
         # que ainda não era a da conta: é o PRIMEIRO pagamento dela.
@@ -1508,7 +1555,10 @@ class BillingService:
         g.pop('nfse_avisos_pendentes', None)
         if assinatura:
             status_antes = assinatura.status
-            BillingService._aplicar_evento(assinatura, tipo_evento, payment, assinatura_nova=assinatura_nova,
+            # Eventos SUBSCRIPTION_* não têm payment: passa a assinatura do
+            # Asaas a que se referem, para _aplicar_evento conferir se é a atual.
+            dados_evento = payment if payment else {'subscription': subscription_id}
+            BillingService._aplicar_evento(assinatura, tipo_evento, dados_evento, assinatura_nova=assinatura_nova,
                                            agora=agora)
             logger.info(
                 'Assinatura %s (usuario=%s): status %s -> %s (evento %s)',
@@ -1616,18 +1666,48 @@ class BillingService:
         return True, real
 
     @staticmethod
+    def _planos_elegiveis(usuario: User):
+        """Planos que o usuário pode assinar: os do tipo dele e, para o
+        professor, também o Plano Fit (cadastrado como plano de aluno, mas
+        oferecido ao professor com até 2 alunos -- ver
+        planos_disponiveis_professor)."""
+        filtro = Plano.tipo_usuario == usuario.tipo_usuario
+        if usuario.tipo_usuario == 'professor':
+            filtro = db.or_(filtro, Plano.codigo == 'aluno_fit')
+        return Plano.query.filter(filtro)
+
+    @staticmethod
+    def _plano_da_cobranca(assinatura: Assinatura, payment: dict):
+        """Plano que o pagamento confirmado compra: o gravado na cobrança
+        Pix (externalReference "<assinatura>:plano:<plano>") ou, sem ele
+        (cartão, cobranças antigas), o de preço igual ao valor pago."""
+        assinatura_ref, plano_ref = ler_referencia_externa((payment or {}).get('externalReference'))
+        if plano_ref and assinatura_ref == assinatura.id:
+            usuario = db.session.get(User, assinatura.usuario_id)
+            plano = (
+                BillingService._planos_elegiveis(usuario).filter(Plano.id == plano_ref).first()
+                if usuario is not None else None
+            )
+            if plano is not None:
+                return plano
+            logger.warning('Assinatura %s: plano %s da cobrança %s não é elegível; usando o valor pago',
+                           assinatura.id, plano_ref, (payment or {}).get('id'))
+        return BillingService._plano_pelo_valor_pago(assinatura, payment)
+
+    @staticmethod
     def _plano_pelo_valor_pago(assinatura: Assinatura, payment: dict):
-        """Plano (ativo, do mesmo tipo de usuário) cujo preço é exatamente o
-        valor do pagamento confirmado. None se o valor não veio no payload ou
-        se não houver UM plano com esse preço (então o plano atual fica)."""
+        """Plano (ativo, entre os elegíveis do usuário) cujo preço é
+        exatamente o valor do pagamento confirmado. None se o valor não veio
+        no payload ou se não houver UM plano com esse preço (então o plano
+        atual fica)."""
         valor = (payment or {}).get('value')
         if isinstance(valor, bool) or not isinstance(valor, (int, float)):
             return None
         usuario = db.session.get(User, assinatura.usuario_id)
         if usuario is None:
             return None
-        candidatos = Plano.query.filter_by(
-            tipo_usuario=usuario.tipo_usuario, ativo=True, preco_centavos=int(round(valor * 100)),
+        candidatos = BillingService._planos_elegiveis(usuario).filter(
+            Plano.ativo.is_(True), Plano.preco_centavos == int(round(valor * 100)),
         ).all()
         return candidatos[0] if len(candidatos) == 1 else None
 
@@ -1698,6 +1778,15 @@ class BillingService:
                         motivo='troca de cartão para pix confirmada',
                     )
                     assinatura.gateway_subscription_id = None
+            else:
+                # Cartão pago: um cancelamento agendado antes (ou já
+                # concluído, quando a pessoa volta e assina de novo) deixa
+                # de valer -- sem isto, finalizar_cancelamentos_agendados
+                # cancelava a assinatura nova na hora seguinte. O período
+                # do cartão é controlado pelo Asaas, não por periodo_atual_fim
+                # (sobra de Pix ou do cancelamento).
+                assinatura.cancelado_em = None
+                assinatura.periodo_atual_fim = None
             # O PLANO vale pelo que foi PAGO: gerar checkout não altera nada
             # (ver criar_pagamento_pix_ativacao / criar_assinatura_checkout).
             # Pix é cobrança avulsa -- cada um define o plano. No cartão só o
@@ -1709,7 +1798,7 @@ class BillingService:
                 and assinatura.gateway_ultimo_pagamento_confirmado_id is not None
             )
             if not renovacao_cartao:
-                plano_pago = BillingService._plano_pelo_valor_pago(assinatura, payment)
+                plano_pago = BillingService._plano_da_cobranca(assinatura, payment)
                 if plano_pago is not None and plano_pago.id != assinatura.plano_id:
                     logger.info(
                         'Assinatura %s: plano %s -> %s pelo valor pago (payment=%s)',
@@ -1736,7 +1825,17 @@ class BillingService:
                 assinatura.gateway_ultimo_pagamento_confirmado_id = payment.get('id')
                 BillingService._registrar_pagamento_recebido(assinatura, payment)
         elif tipo_evento in EVENTOS_ATRASO:
-            if BillingService._deve_ignorar_evento_regressivo(assinatura, payment):
+            if not BillingService._eh_da_recorrencia_atual(assinatura, payment):
+                # Só a cobrança da assinatura de cartão em uso atrasa o plano.
+                # Pix é avulso: um Pix gerado e não pago vence no dia seguinte
+                # e o Asaas avisa -- isso derrubava quem está no trial ou paga
+                # no cartão. O fim de um período Pix é tratado por
+                # expirar_pix_vencidos, sem depender de webhook.
+                logger.info(
+                    'Evento %s ignorado p/ assinatura %s: cobrança %s não é da assinatura de cartão atual (%s)',
+                    tipo_evento, assinatura.id, (payment or {}).get('id'), assinatura.gateway_subscription_id,
+                )
+            elif BillingService._deve_ignorar_evento_regressivo(assinatura, payment):
                 logger.info(
                     'Evento %s ignorado p/ assinatura %s: período vigente (periodo_atual_fim=%s) já '
                     'garantido por outro pagamento (payment=%s, último confirmado=%s)',
@@ -1765,7 +1864,11 @@ class BillingService:
             else:
                 BillingService._iniciar_atraso(assinatura, agora)
         elif tipo_evento in EVENTOS_CANCELAMENTO:
-            if BillingService._deve_ignorar_evento_regressivo(assinatura, payment):
+            motivo_ignorar = BillingService._motivo_ignorar_cancelamento(assinatura, tipo_evento, payment)
+            if motivo_ignorar:
+                logger.info('Evento %s ignorado p/ assinatura %s: %s (payment=%s)',
+                            tipo_evento, assinatura.id, motivo_ignorar, (payment or {}).get('id'))
+            elif BillingService._deve_ignorar_evento_regressivo(assinatura, payment):
                 logger.info(
                     'Evento %s ignorado p/ assinatura %s: período vigente (periodo_atual_fim=%s) já '
                     'garantido por outro pagamento (payment=%s, último confirmado=%s)',
@@ -2208,6 +2311,36 @@ class BillingService:
             antigo, assinatura.id, motivo=f'substituída por {subscription_id_novo}',
         )
         assinatura.gateway_subscription_id = subscription_id_novo
+
+    @staticmethod
+    def _eh_da_recorrencia_atual(assinatura: Assinatura, payment: dict = None) -> bool:
+        """True se a cobrança pertence à assinatura de cartão em uso."""
+        subscription = _texto((payment or {}).get('subscription'))
+        return bool(subscription) and subscription == assinatura.gateway_subscription_id
+
+    @staticmethod
+    def _motivo_ignorar_cancelamento(assinatura: Assinatura, tipo_evento: str, payment: dict = None):
+        """Motivo para NÃO cancelar a assinatura por um evento de
+        EVENTOS_CANCELAMENTO, ou None para aplicar.
+
+        - SUBSCRIPTION_DELETED só vale para a assinatura de cartão em uso
+          (uma antiga, já substituída por um checkout novo, não derruba a nova).
+        - Estorno/contestação/exclusão de cobrança só vale para a cobrança que
+          liberou o acesso atual (gateway_ultimo_pagamento_confirmado_id):
+          apagar um Pix abandonado ou devolver um mês antigo do cartão não
+          cancela o mês pago. Sem esse registro (dados antigos), vale para
+          quem está pagando (active/past_due/blocked), nunca para trial."""
+        if tipo_evento == 'SUBSCRIPTION_DELETED':
+            if not BillingService._eh_da_recorrencia_atual(assinatura, payment):
+                return 'não é a assinatura de cartão atual'
+            return None
+        payment_id = (payment or {}).get('id')
+        ultimo = assinatura.gateway_ultimo_pagamento_confirmado_id
+        if ultimo:
+            return None if payment_id == ultimo else 'não é a cobrança que liberou o acesso atual'
+        if assinatura.status in ('active', 'past_due', 'blocked'):
+            return None
+        return 'nenhuma cobrança confirmada nesta assinatura'
 
     @staticmethod
     def _deve_ignorar_evento_regressivo(assinatura: Assinatura, payment: dict = None) -> bool:

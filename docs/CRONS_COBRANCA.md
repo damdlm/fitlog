@@ -63,6 +63,35 @@ perder o dia exato de um marco, o aviso sai no run seguinte (uma vez só).
 Todos os crons rebuildam a cada push. Limite com `watchPatterns` por serviço, por
 exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
 
+## Regras dos eventos do Asaas (o que muda o status)
+
+- **Plano pago**: o Pix leva o plano na cobrança (`externalReference` =
+  `<assinatura>:plano:<plano>`), e é ele que vale ao confirmar, mesmo que o
+  preço tenha mudado. Sem isso (cartão, Pix antigo), vale o plano de preço
+  igual ao pago entre os elegíveis do usuário — para o professor, o Plano Fit
+  também (ele é cadastrado como plano de aluno).
+- **Atraso** (`PAYMENT_OVERDUE`) só vale para cobrança da assinatura de cartão
+  em uso. Pix é avulso: um Pix gerado e não pago vence no dia seguinte e não
+  pode derrubar trial nem cartão; o fim do período Pix é do cron
+  (`expirar_pix_vencidos`).
+- **Estorno, contestação ou exclusão de cobrança** só cancelam se for a
+  cobrança que liberou o acesso atual (`gateway_ultimo_pagamento_confirmado_id`).
+  Devolver um mês antigo do cartão ou apagar um Pix abandonado não cancela.
+- **`SUBSCRIPTION_DELETED`** só vale para a assinatura de cartão em uso; com
+  cancelamento agendado pelo usuário, o acesso vai até o fim do período pago.
+- **Cancelou e se arrependeu**: com cancelamento agendado dá para pagar de novo
+  (Pix ou checkout novo de cartão). Qualquer pagamento confirmado limpa o
+  cancelamento — antes, quem reassinava no cartão era cancelado na hora
+  seguinte pelo cron.
+- **Professor com mais de 2 alunos** perde o acesso às telas dos alunos (os
+  vínculos ficam) quando a assinatura está `blocked`, `canceled` (fim do
+  período pago, estorno) ou com o trial vencido.
+- O cliente confirmado pela API do Asaas manda: se a referência apontar para
+  outra assinatura, o pagamento vai para a do cliente (ou é ignorado).
+
+Cenários de ponta a ponta (normais e adversos) em
+`tests/unit/test_services/test_billing_cenarios.py`.
+
 ## Reconciliação com o Asaas (depois de restaurar um backup)
 
 O backup do banco roda 2x por dia (`backup_service/`). Restaurar perde o que os

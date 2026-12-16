@@ -806,10 +806,11 @@ class TestEventoRegressivoIgnoraCobrancaAntiga:
             assert assinatura.status == 'canceled'
             assert assinatura.cancelado_em is not None
 
-    def test_overdue_e_aplicado_normalmente_quando_periodo_ja_expirou(self, app):
-        """Sem período pago vigente (já expirado), não há o que
-        proteger -- o evento aplica normalmente, mesmo vindo de um
-        payment_id diferente do último confirmado."""
+    def test_periodo_pix_expirado_vai_para_atraso_pelo_job_e_nao_pelo_webhook(self, app):
+        """Atraso de uma cobrança Pix (avulsa) não muda o status: um Pix
+        gerado e não pago vence no dia seguinte e derrubava quem estava no
+        trial ou pagando no cartão. Quem leva um período Pix vencido para
+        past_due é expirar_pix_vencidos (cron de hora em hora)."""
         with app.app_context():
             assinatura = self._criar_assinatura_pix(status='active')
             assinatura.periodo_atual_fim = datetime.now(timezone.utc) - timedelta(days=1)
@@ -820,6 +821,10 @@ class TestEventoRegressivoIgnoraCobrancaAntiga:
                 'id': 'evt_overdue_expirado', 'event': 'PAYMENT_OVERDUE',
                 'payment': {'id': 'pay_outro', 'externalReference': str(assinatura.id)},
             })
+            db.session.refresh(assinatura)
+            assert assinatura.status == 'active'
+
+            assert BillingService.expirar_pix_vencidos() == 1
             db.session.refresh(assinatura)
             assert assinatura.status == 'past_due'
             assert assinatura.carencia_termina_em is not None
