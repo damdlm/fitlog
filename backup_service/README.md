@@ -1,0 +1,93 @@
+# Backup do Postgres (backup_service)
+
+`pg_dump` diário do banco de produção, enviado para um bucket do Railway.
+Substitui os backups de volume e o PITR do plano Pro, que não existem no
+Hobby. Protege contra perda de dados, mas volta só para o horário do último
+backup (não minuto a minuto como o PITR): no pior caso, perde-se ~12 horas.
+
+Fica num serviço separado porque o `pg_dump` precisa ser da mesma versão do
+servidor (Postgres 18), e a imagem do app não traz o cliente do Postgres.
+O Dockerfile parte de `postgres:18-alpine`: **ao atualizar a versão do
+Postgres no Railway, atualize a tag aqui também.**
+
+## O que é guardado
+
+| Pasta no bucket | Quando | Quantos ficam |
+|---|---|---|
+| `postgres/diario/` | 2x por dia, 05:17 e 17:17 UTC (02:17 e 14:17 BRT) | 14 = 7 dias (`BACKUP_MANTER_DIARIOS`) |
+| `postgres/semanal/` | primeiro backup de cada semana ISO | 5 (`BACKUP_MANTER_SEMANAIS`) |
+| `postgres/mensal/` | primeiro backup de cada mês | 6 (`BACKUP_MANTER_MENSAIS`) |
+
+Formato: `pg_dump --format=custom` (já comprimido). Antes de enviar, o script
+confere o arquivo com `pg_restore --list`; depois de enviar, confere o tamanho
+no bucket. A limpeza dos antigos só roda se o backup do dia deu certo, e só
+mexe em arquivos `fitlog_*.dump` (um dump manual com outro nome fica lá).
+O sha256 vai nos metadados de cada arquivo.
+
+Depois de cada backup, o script mede o banco (`pg_database_size`) e manda um
+**aviso ao Sentry se passar de 3 GB** (`BACKUP_ALERTA_BANCO_GB`; 0 desliga).
+No Hobby o volume do Postgres tem no máximo 5 GB e não há monitores do
+Railway, então este é o sinal para arquivar dados antigos ou rever o plano.
+O aviso não marca a execução como falha.
+
+Falhou? O comando sai com código 1 (o Railway mostra a execução como falha)
+e o erro vai para o Sentry, se `SENTRY_DSN` estiver definido.
+
+## Railway
+
+1. Bucket **`fitlog-backups`** (separado do `fitlog-media`, região `iad`, a
+   mais próxima do banco).
+2. Serviço **`fitlog-cron-backup-postgres`**, deste repositório, com
+   **Root Directory = `backup_service`**. O `railway.json` daqui define o
+   Dockerfile, a agenda do cron e o watch path (só rebuilda quando esta
+   pasta muda).
+3. Variáveis do serviço:
+
+```
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+BACKUP_S3_ENDPOINT=${{fitlog-backups.ENDPOINT}}
+BACKUP_S3_BUCKET=${{fitlog-backups.BUCKET}}
+BACKUP_S3_REGION=${{fitlog-backups.REGION}}
+BACKUP_S3_ACCESS_KEY_ID=${{fitlog-backups.ACCESS_KEY_ID}}
+BACKUP_S3_SECRET_ACCESS_KEY=${{fitlog-backups.SECRET_ACCESS_KEY}}
+SENTRY_DSN=${{fitlog.SENTRY_DSN}}
+```
+
+Para rodar fora de hora: no serviço, **Cron → Run now**.
+
+## Restaurar
+
+Sempre num banco **novo/vazio** primeiro, para conferir; só depois trocar o
+`DATABASE_URL` do app (ou restaurar por cima, com o app parado).
+
+```bash
+# 1. Baixar o dump: Railway > fitlog-backups > Files > o arquivo > Download
+#    (ou com o aws cli e as credenciais do bucket)
+
+# 2. Conferir o conteúdo
+pg_restore --list fitlog_2026-12-15T0517Z.dump | head
+
+# 3. Restaurar num banco vazio (pg_restore 18 ou mais novo)
+createdb -h HOST -p PORTA -U USUARIO fitlog_restaurado
+pg_restore --no-owner --no-privileges --exit-on-error \
+  -d "postgresql://USUARIO:SENHA@HOST:PORTA/fitlog_restaurado" \
+  fitlog_2026-12-15T0517Z.dump
+
+# 4. Conferir: versão das migrações e contagens
+psql "postgresql://.../fitlog_restaurado" -c "select version_num from alembic_version" \
+  -c "select count(*) from users" -c "select count(*) from exercicios_sistema"
+```
+
+Restaurar por cima do banco de produção (último caso, com o app e os crons
+parados): acrescente `--clean --if-exists` ao `pg_restore`.
+
+## Local
+
+```bash
+pip install boto3
+DATABASE_URL=... BACKUP_S3_ENDPOINT=... BACKUP_S3_BUCKET=... \
+BACKUP_S3_ACCESS_KEY_ID=... BACKUP_S3_SECRET_ACCESS_KEY=... \
+python3 backup_service/backup.py
+```
+
+Testes: `tests/unit/test_backup_postgres.py`.
