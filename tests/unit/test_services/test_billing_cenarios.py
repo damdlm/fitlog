@@ -759,3 +759,296 @@ class TestRotaWebhook:
         assert self._post(app, {'id': 'r1', 'event': 'PAYMENT_RECEIVED', 'payment': pago}).status_code == 200
         assert self._post(app, {'id': 'r1', 'event': 'PAYMENT_RECEIVED', 'payment': pago}).status_code == 200
         assert PagamentoRecebido.query.count() == 1
+
+
+# =====================================================================
+# RODADA 3 -- exclusão de conta, modo grátis, régua, upgrade, Asaas
+# inconsistente e falhas parciais
+# =====================================================================
+from services.privacidade_service import PrivacidadeService  # noqa: E402
+
+
+def assinar_cartao(asaas, u, plano):
+    BillingService.criar_assinatura_checkout(u, plano)
+    pagamento = asaas.checkout_pago(u.assinatura.gateway_customer_id, plano.preco_centavos / 100)
+    webhook('PAYMENT_CONFIRMED', pagamento)
+    return pagamento
+
+
+class TestExclusaoDeConta:
+    def test_excluir_conta_cancela_o_cartao_no_asaas(self, asaas, seed_planos):
+        u = usuario()
+        p = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        assert PrivacidadeService.anonimizar_conta(u) is True
+        assert asaas.assinaturas[p['subscription']].get('deleted'), 'o Asaas continuaria cobrando a conta excluída'
+        a = db.session.get(Assinatura, u.assinatura.id)
+        assert a.status == 'canceled' and a.cancelado_em is not None
+
+    def test_excluir_conta_com_asaas_fora_nao_exclui_pela_metade(self, asaas, seed_planos):
+        u = usuario()
+        p = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        email = u.email
+        asaas.fora_do_ar = True
+        assert PrivacidadeService.anonimizar_conta(u) is False
+        db.session.refresh(u)
+        assert u.email == email and u.ativo is True          # nada foi apagado
+        assert u.assinatura.status == 'active'
+        asaas.fora_do_ar = False
+        assert PrivacidadeService.anonimizar_conta(u) is True
+        assert asaas.assinaturas[p['subscription']].get('deleted')
+
+    def test_excluir_conta_com_assinatura_ja_apagada_no_asaas(self, asaas, seed_planos):
+        u = usuario()
+        p = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        del asaas.assinaturas[p['subscription']]              # 404 no Asaas
+        assert PrivacidadeService.anonimizar_conta(u) is True
+
+    def test_excluir_conta_no_pix_ou_no_trial_nao_chama_o_asaas(self, asaas, seed_planos):
+        u, v = usuario(), usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        asaas.fora_do_ar = True                                # nada a cancelar lá
+        assert PrivacidadeService.anonimizar_conta(u) is True
+        assert PrivacidadeService.anonimizar_conta(v) is True
+        assert db.session.get(Assinatura, u.assinatura.id).status == 'canceled'
+
+    def test_pagamento_que_chega_depois_da_exclusao_nao_reativa(self, asaas, seed_planos):
+        u = usuario()
+        BillingService.criar_pagamento_pix_ativacao(u, seed_planos['aluno_fit'])
+        pid = max(asaas.cobrancas)
+        PrivacidadeService.anonimizar_conta(u)
+        webhook('PAYMENT_RECEIVED', asaas.pagar_pix(pid))
+        a = db.session.get(Assinatura, u.assinatura.id)
+        assert a.status == 'canceled', 'conta excluída voltou a ficar ativa'
+
+
+class TestModoGratisIdaEVolta:
+    def test_religar_a_cobranca_nao_bloqueia_na_hora_quem_estava_em_carencia(self, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        expira(u, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()
+        assert u.assinatura.status == 'past_due'
+        ConfiguracaoService.set_cobranca_ativa(False)       # admin liga o modo grátis
+        expira(u, carencia_termina_em=timedelta(days=20))   # 20 dias de modo grátis
+        rodar_crons()
+        assert u.assinatura.status == 'past_due'
+        ConfiguracaoService.set_cobranca_ativa(True)        # e desliga
+        rodar_crons()
+        db.session.refresh(u.assinatura)
+        assert u.assinatura.status == 'past_due' and u.assinatura.acesso_premium_ativo()
+        assert 2 <= (aware(u.assinatura.carencia_termina_em) - agora()).days <= 3
+        expira(u, carencia_termina_em=timedelta(days=4))     # e não pagou na nova carência
+        rodar_crons()
+        db.session.refresh(u.assinatura)
+        assert u.assinatura.status == 'blocked'
+
+
+class TestReguaDeAvisos:
+    def test_um_mes_de_atraso_dia_a_dia_sem_duplicar(self, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        expira(u, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()                                       # dia 0: 1 aviso
+        a = u.assinatura
+        enviados = []
+        for dia in range(1, 31):
+            a.vencido_em = agora() - timedelta(days=dia)
+            db.session.commit()
+            BillingService.notificar_vencimentos_pendentes()
+            BillingService.notificar_vencimentos_pendentes()    # cron rodando 2x no dia
+            enviados.append(Notificacao.query.filter_by(destinatario_id=u.id, tipo='plano_vencido').count())
+        novos = [d for d in range(1, 31) if enviados[d - 1] > (enviados[d - 2] if d > 1 else 1)]
+        assert novos == [1, 2, 3, 6, 9, 12, 15, 18, 28]
+
+    def test_regularizou_para_de_avisar(self, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        expira(u, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        antes = Notificacao.query.filter_by(destinatario_id=u.id).count()
+        assert BillingService.notificar_vencimentos_pendentes() == 0
+        assert Notificacao.query.filter_by(destinatario_id=u.id).count() == antes
+
+    def test_cancelamento_voluntario_nao_recebe_aviso_de_vencimento(self, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        BillingService.cancelar_assinatura(u)
+        expira(u, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()
+        BillingService.notificar_vencimentos_pendentes()
+        assert Notificacao.query.filter_by(destinatario_id=u.id, tipo='plano_vencido').count() == 0
+
+
+class TestAvisoDeUpgrade:
+    def test_professor_que_passa_da_faixa_recebe_aviso_semanal_ate_fazer_upgrade(self, asaas, seed_planos):
+        p = usuario('professor')
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        alunos_para(p, 10)
+        assert BillingService.notificar_professores_tier_desatualizado() == 0     # 10 cabe no Pró
+        db.session.add(AlunoProfessor(aluno_id=usuario().id, professor_id=p.id, ativo=True))  # 11º (admin)
+        db.session.commit()
+        assert BillingService.notificar_professores_tier_desatualizado() == 1
+        assert BillingService.notificar_professores_tier_desatualizado() == 0     # mesma semana
+        p.assinatura.tier_desatualizado_notificado_em = agora() - timedelta(days=8)
+        db.session.commit()
+        assert BillingService.notificar_professores_tier_desatualizado() == 1
+        assert BillingService.professor_acesso_alunos_liberado(p)                 # aviso não bloqueia
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_premium'])
+        assert p.assinatura.plano.codigo == 'professor_premium'
+        assert BillingService.notificar_professores_tier_desatualizado() == 0
+        assert p.assinatura.tier_desatualizado_notificado_em is None
+
+    def test_professor_que_perde_alunos_pode_descer_para_o_fit(self, asaas, seed_planos):
+        p = usuario('professor')
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        alunos_para(p, 5)
+        assert [x.codigo for x in BillingService.planos_disponiveis_professor(p)] == ['professor_pro', 'professor_premium']
+        AlunoProfessor.query.filter_by(professor_id=p.id).limit(3).all()
+        for v in AlunoProfessor.query.filter_by(professor_id=p.id).all()[:3]:
+            v.ativo = False
+        db.session.commit()
+        assert 'aluno_fit' in [x.codigo for x in BillingService.planos_disponiveis_professor(p)]
+
+
+class TestAsaasInconsistente:
+    def test_cliente_apagado_no_asaas_e_recriado(self, asaas, seed_planos):
+        u = usuario()
+        BillingService.criar_pagamento_pix_ativacao(u, seed_planos['aluno_fit'])
+        antigo = u.assinatura.gateway_customer_id
+        del asaas.clientes[antigo]
+        expira(u, trial_termina_em=timedelta(days=0))
+        BillingService.criar_pagamento_pix_ativacao(u, seed_planos['aluno_fit'])
+        novo = u.assinatura.gateway_customer_id
+        assert novo != antigo and novo in asaas.clientes
+        webhook('PAYMENT_RECEIVED', asaas.pagar_pix(max(asaas.cobrancas)))
+        assert u.assinatura.status == 'active'
+
+    def test_troca_de_plano_com_assinatura_sumida_no_asaas(self, asaas, seed_planos):
+        from services.billing_service import AssinaturaGatewaySumiuError
+        p = usuario('professor')
+        pg = assinar_cartao(asaas, p, seed_planos['professor_pro'])
+        del asaas.assinaturas[pg['subscription']]
+        with pytest.raises(AssinaturaGatewaySumiuError):
+            BillingService.criar_assinatura_checkout(p, seed_planos['professor_premium'])
+        assert p.assinatura.gateway_subscription_id is None
+        assert BillingService.criar_assinatura_checkout(p, seed_planos['professor_premium']) == 'https://checkout'
+        assert p.assinatura.plano.codigo == 'professor_pro'   # só muda quando pagar
+
+    def test_cancelar_sem_conseguir_ler_o_vencimento_revoga_na_hora(self, asaas, seed_planos, monkeypatch):
+        u = usuario()
+        pg = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        original = asaas.get
+        monkeypatch.setattr(billing.requests, 'get',
+                            lambda url, **kw: _Resp(500) if '/subscriptions/' in url else original(url, **kw))
+        BillingService.cancelar_assinatura(u)
+        assert u.assinatura.status == 'canceled'
+        assert asaas.assinaturas[pg['subscription']]['deleted']
+
+    def test_falha_ao_apagar_no_asaas_nao_marca_cancelado(self, asaas, seed_planos, monkeypatch):
+        u = usuario()
+        pg = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        monkeypatch.setattr(billing.requests, 'delete', lambda url, **kw: _Resp(500))
+        with pytest.raises(requests.HTTPError):
+            BillingService.cancelar_assinatura(u)
+        db.session.refresh(u.assinatura)
+        assert u.assinatura.status == 'active' and u.assinatura.cancelado_em is None
+        assert not asaas.assinaturas[pg['subscription']].get('deleted')
+
+    def test_recebido_em_dinheiro_ativa(self, asaas, seed_planos):
+        u = usuario()
+        BillingService.criar_pagamento_pix_ativacao(u, seed_planos['aluno_fit'])
+        pid = max(asaas.cobrancas)
+        asaas.cobrancas[pid].update(status='RECEIVED_IN_CASH', paymentDate=agora().date().isoformat())
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[pid])
+        assert u.assinatura.status == 'active'
+
+    @pytest.mark.parametrize('valor, codigo', [(10.9, 'professor_pro'), (29.9, 'professor_premium'), (5.99, 'aluno_fit')])
+    def test_arredondamento_de_centavos_no_plano_pelo_valor(self, asaas, seed_planos, valor, codigo):
+        p = usuario('professor')
+        BillingService.criar_assinatura_checkout(p, seed_planos[codigo])
+        webhook('PAYMENT_CONFIRMED', asaas.checkout_pago(p.assinatura.gateway_customer_id, valor))
+        assert p.assinatura.plano.codigo == codigo
+        assert PagamentoRecebido.query.one().valor_bruto_centavos == round(valor * 100)
+
+    def test_plano_desativado_depois_de_gerar_o_pix_ainda_vale(self, asaas, seed_planos):
+        p = usuario('professor')
+        BillingService.criar_pagamento_pix_ativacao(p, seed_planos['professor_premium'])
+        pid = max(asaas.cobrancas)
+        seed_planos['professor_premium'].ativo = False
+        db.session.commit()
+        webhook('PAYMENT_RECEIVED', asaas.pagar_pix(pid))
+        assert p.assinatura.plano.codigo == 'professor_premium'
+
+
+class TestTrocasDeForma:
+    def test_atrasado_no_cartao_regulariza_pelo_pix(self, asaas, seed_planos):
+        u = usuario()
+        p1 = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        sid = p1['subscription']
+        webhook('PAYMENT_OVERDUE', asaas.cobranca_cartao(sid, status='OVERDUE'))
+        assert u.assinatura.status == 'past_due'
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        a = u.assinatura
+        assert a.status == 'active' and a.forma_pagamento == 'pix'
+        assert asaas.assinaturas[sid]['deleted'], 'o cartão continuaria cobrando junto com o Pix'
+        assert a.gateway_subscription_id is None
+        # o Asaas avisa que apagou a assinatura do cartão: não pode cancelar o Pix pago
+        webhook('SUBSCRIPTION_DELETED', subscription={**asaas.assinaturas[sid]})
+        assert a.status == 'active'
+
+    def test_pix_ativo_que_passa_para_o_cartao(self, asaas, seed_planos):
+        p = usuario('professor')
+        gerar_e_pagar_pix(asaas, p, seed_planos['aluno_fit'])
+        pg = assinar_cartao(asaas, p, seed_planos['professor_pro'])
+        a = p.assinatura
+        assert a.forma_pagamento == 'cartao' and a.gateway_subscription_id == pg['subscription']
+        assert a.plano.codigo == 'professor_pro'
+        assert a.periodo_atual_fim is None
+        # o cron do Pix não mexe em quem agora paga no cartão
+        assert BillingService.expirar_pix_vencidos() == 0
+
+    def test_trial_que_assina_no_cartao_e_cobrado_na_hora(self, asaas, seed_planos):
+        """Decisão de produto registrada: o cartão cobra no dia da assinatura,
+        mesmo com dias de trial sobrando (nextDueDate = hoje)."""
+        u = usuario()
+        BillingService.criar_assinatura_checkout(u, seed_planos['aluno_fit'])
+        assert asaas.checkouts[-1]['subscription']['nextDueDate'] == agora().strftime('%Y-%m-%d')
+
+
+class TestReconciliacaoComRegrasNovas:
+    def test_pix_com_plano_na_referencia_e_estorno_do_cartao(self, asaas, seed_planos):
+        from services.reconciliacao_asaas_service import ReconciliacaoAsaasService
+        p = usuario('professor')
+        BillingService.criar_pagamento_pix_ativacao(p, seed_planos['professor_premium'])
+        pid = max(asaas.cobrancas)
+        asaas.pagar_pix(pid)                       # o webhook se perdeu (restauração)
+        asaas.cobrancas[pid]['dateCreated'] = agora().date().isoformat()
+        rel = ReconciliacaoAsaasService.reconciliar(agora().date(), executar=True)
+        assert [c[0] for c in rel.confirmados] == [pid]
+        assert p.assinatura.plano.codigo == 'professor_premium'
+
+
+class TestReabrirCarencias:
+    def test_professor_pro_ganha_15_dias_e_religar_de_novo_nao_mexe(self, asaas, seed_planos):
+        p = usuario('professor')
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        expira(p, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()
+        ConfiguracaoService.set_cobranca_ativa(False)
+        expira(p, carencia_termina_em=timedelta(days=30))
+        ConfiguracaoService.set_cobranca_ativa(True)
+        fim = aware(p.assinatura.carencia_termina_em)
+        assert 14 <= (fim - agora()).days <= 15
+        ConfiguracaoService.set_cobranca_ativa(True)          # já estava ligada: nada muda
+        assert aware(p.assinatura.carencia_termina_em) == fim
+
+    def test_carencia_mais_longa_nao_e_encurtada(self, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        expira(u, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()
+        u.assinatura.carencia_termina_em = agora() + timedelta(days=10)
+        db.session.commit()
+        assert BillingService.reabrir_carencias_apos_modo_gratis() == 0
+        assert 9 <= (aware(u.assinatura.carencia_termina_em) - agora()).days <= 10

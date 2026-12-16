@@ -51,9 +51,15 @@ class ConfiguracaoService:
         cache em seguida -- a próxima leitura (próxima request de
         qualquer usuário) já pega o valor novo."""
         config = ConfiguracaoService._obter_ou_criar()
+        religando = ativa and not config.cobranca_ativa
         config.cobranca_ativa = ativa
         db.session.commit()
         CacheService.invalidate(_CACHE_KEY_COBRANCA)
+        if religando:
+            # Quem estava em carência não pode ser bloqueado na hora seguinte
+            # por um prazo que venceu durante o modo grátis.
+            from services.billing_service import BillingService
+            BillingService.reabrir_carencias_apos_modo_gratis()
         logger.info('Cobrança %s pelo admin (modo %s)', 'ativada' if ativa else 'desativada', 'normal' if ativa else 'grátis')
 
     @staticmethod

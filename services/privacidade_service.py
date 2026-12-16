@@ -369,8 +369,30 @@ class PrivacidadeService:
           - cache do FitBot para este usuário: invalidado logo após o
             commit, para não esperar o TTL (ver services/
             fitbot_context_service.py).
+          - cobrança: a assinatura de cartão é apagada no Asaas ANTES de
+            tudo (senão o cartão de uma conta que não existe mais
+            continuaria sendo cobrado todo mês, sem ninguém para cancelar)
+            e a assinatura local fica 'canceled'. Se o Asaas não responder,
+            a exclusão não acontece (nada é apagado) e a pessoa tenta de
+            novo. O cliente no Asaas fica: o histórico de cobranças e notas
+            fiscais tem guarda obrigatória (obrigação legal/fiscal).
         """
         try:
+            assinatura = user.assinatura
+            if assinatura is not None and assinatura.gateway_subscription_id:
+                from services.billing_service import BillingService
+                if not BillingService._cancelar_subscription_asaas(
+                        assinatura.gateway_subscription_id, assinatura.id, motivo='exclusão da conta'):
+                    logger.error('Exclusão da conta %s adiada: não deu para cancelar a assinatura %s no Asaas',
+                                 user.id, assinatura.gateway_subscription_id)
+                    return False
+            if assinatura is not None:
+                assinatura.status = 'canceled'
+                assinatura.cancelado_em = datetime.now(timezone.utc)
+                assinatura.gateway_subscription_id = None
+                assinatura.carencia_termina_em = None
+                assinatura.vencido_em = None
+
             marcador = f"usuario-removido-{user.id}"
 
             user.username = marcador

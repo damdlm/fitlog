@@ -34,6 +34,10 @@ Pix vencidos entram em carência normal a partir daquele momento.
 
 ### Virada do modo grátis para cobrança
 
+Ao religar, a carência de quem está `past_due` recomeça a contar de agora
+(`BillingService.reabrir_carencias_apos_modo_gratis`, chamado por
+`ConfiguracaoService.set_cobranca_ativa`).
+
 O trial (30 dias) expira por leitura, sem job. Quem se cadastrou durante o modo
 grátis chegaria à virada com o trial já vencido. **Antes de religar a cobrança**:
 
@@ -88,6 +92,12 @@ exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
   período pago, estorno) ou com o trial vencido.
 - O cliente confirmado pela API do Asaas manda: se a referência apontar para
   outra assinatura, o pagamento vai para a do cliente (ou é ignorado).
+- **Exclusão de conta** (LGPD): a assinatura de cartão é apagada no Asaas antes
+  de anonimizar; se o Asaas não responder, a exclusão não acontece e a pessoa
+  tenta de novo. Pagamento que confirma depois (Pix gerado antes de excluir)
+  entra no histórico financeiro mas não reativa a conta — avaliar estorno.
+- **Religar a cobrança** depois do modo grátis reabre a carência de quem estava
+  `past_due` (3 dias, ou 15 no Pró/Premium), em vez de bloquear na hora.
 
 Cenários de ponta a ponta (normais e adversos) em
 `tests/unit/test_services/test_billing_cenarios.py`.

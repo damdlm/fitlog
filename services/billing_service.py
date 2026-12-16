@@ -1717,6 +1717,17 @@ class BillingService:
         agora = agora or datetime.now(timezone.utc)
         if tipo_evento in EVENTOS_CONFIRMACAO_PAGAMENTO:
             pagamento_id = (payment or {}).get('id')
+            if BillingService._conta_excluida(assinatura):
+                # Pix gerado antes de excluir a conta e pago depois: o dinheiro
+                # entrou (fica no histórico financeiro, com nota), mas a conta
+                # não volta a existir -- avaliar o estorno pelo painel do Asaas.
+                logger.warning(
+                    'Pagamento %s confirmado para a conta EXCLUÍDA (assinatura %s): não reativa; avaliar estorno',
+                    pagamento_id, assinatura.id,
+                )
+                if payment:
+                    BillingService._registrar_pagamento_recebido(assinatura, payment)
+                return
             if pagamento_id and pagamento_id == assinatura.gateway_ultimo_pagamento_confirmado_id:
                 # Este pagamento JÁ foi contabilizado (Pix dispara CONFIRMED e
                 # depois RECEIVED; o Asaas também reenvia eventos, e o painel
@@ -2313,6 +2324,12 @@ class BillingService:
         assinatura.gateway_subscription_id = subscription_id_novo
 
     @staticmethod
+    def _conta_excluida(assinatura: Assinatura) -> bool:
+        """Conta anonimizada a pedido do titular (PrivacidadeService.anonimizar_conta)."""
+        usuario = db.session.get(User, assinatura.usuario_id)
+        return usuario is not None and not usuario.ativo and (usuario.email or '').endswith('@removido.fitlog')
+
+    @staticmethod
     def _eh_da_recorrencia_atual(assinatura: Assinatura, payment: dict = None) -> bool:
         """True se a cobrança pertence à assinatura de cartão em uso."""
         subscription = _texto((payment or {}).get('subscription'))
@@ -2519,6 +2536,31 @@ class BillingService:
                 ),
                 url='/billing/minha-assinatura',
             )
+
+    @staticmethod
+    def reabrir_carencias_apos_modo_gratis() -> int:
+        """Chamado quando o admin religa a cobrança (ConfiguracaoService.
+        set_cobranca_ativa). No modo grátis os jobs não andam e todo mundo
+        tem acesso; quem estava em carência (past_due) chegava à volta da
+        cobrança com o prazo vencido há dias e era bloqueado na hora
+        seguinte, sem aviso. Aqui a carência recomeça a contar de agora
+        (mesmo prazo de sempre: 3 dias, ou 15 para Pró/Premium) -- igual
+        aos períodos Pix vencidos no modo grátis, que só entram em carência
+        a partir da volta. Nunca encurta uma carência mais longa."""
+        agora = datetime.now(timezone.utc)
+        total = 0
+        for assinatura in Assinatura.query.filter(Assinatura.status == 'past_due').all():
+            codigo = assinatura.plano.codigo if assinatura.plano else None
+            dias = CARENCIA_DIAS_PROFESSOR_GESTAO if codigo in PLANOS_GESTAO_PROFESSOR else CARENCIA_DIAS_PADRAO
+            nova = agora + timedelta(days=dias)
+            atual = Assinatura._aware(assinatura.carencia_termina_em)
+            if atual is None or atual < nova:
+                assinatura.carencia_termina_em = nova
+                total += 1
+        db.session.commit()
+        if total:
+            logger.info('%d carência(s) reaberta(s) ao religar a cobrança', total)
+        return total
 
     @staticmethod
     def expirar_carencias_vencidas():
