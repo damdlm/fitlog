@@ -386,6 +386,19 @@ def desativar_aluno(aluno_id):
         flash('Você não tem permissão para desativar este aluno.', 'danger')
         return redirect(url_for('professor.listar_alunos'))
     
+    # Desativado não entra mais no app (nem para cancelar): se paga no cartão,
+    # a recorrência é cancelada no Asaas antes, senão seguiria cobrando.
+    assinatura = aluno.assinatura
+    if (assinatura is not None and assinatura.status == 'active'
+            and assinatura.gateway_subscription_id and not assinatura.cancelado_em):
+        try:
+            BillingService.cancelar_assinatura(aluno)
+        except Exception:
+            db.session.rollback()
+            logger.exception('Desativar aluno %s: falha ao cancelar a assinatura no Asaas', aluno.id)
+            flash('Não foi possível cancelar a assinatura do aluno no sistema de pagamento. '
+                  'O aluno não foi desativado; tente novamente.', 'danger')
+            return redirect(url_for('professor.listar_alunos'))
     aluno.ativo = False
     db.session.commit()
     flash(f'Aluno {aluno.nome_completo or aluno.username} desativado com sucesso!', 'success')

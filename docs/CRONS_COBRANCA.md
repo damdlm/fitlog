@@ -98,6 +98,20 @@ exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
   entra no histórico financeiro mas não reativa a conta — avaliar estorno.
 - **Religar a cobrança** depois do modo grátis reabre a carência de quem estava
   `past_due` (3 dias, ou 15 no Pró/Premium), em vez de bloquear na hora.
+- **Contestação de cartão**: `PAYMENT_CHARGEBACK_REQUESTED` corta o acesso e deixa
+  uma marca (`contestacao:<pagamento>` em `eventos_webhook_asaas`). Se o lojista
+  ganhar a disputa, o Asaas manda `PAYMENT_CONFIRMED`/`RECEIVED` da mesma
+  cobrança: com a marca, o acesso volta como era (sem estender o período) e a
+  marca é apagada. Sem a marca, a mesma confirmação continua sendo reenvio.
+- **`PAYMENT_RECEIVED_IN_CASH_UNDONE`** (recebimento em dinheiro desfeito no
+  painel) cancela, se for o pagamento que liberou o acesso.
+- **Admin desativa um aluno** (ele não entra mais no app, nem para cancelar):
+  a assinatura de cartão é cancelada no Asaas antes; se o Asaas não responder,
+  o aluno não é desativado.
+- **Preços dos planos** precisam ser diferentes entre si (o 1º pagamento do
+  cartão é reconhecido pelo valor).
+- **Datas** na tela de assinatura, nas notificações e no relatório financeiro
+  são dias de Brasília (o banco guarda UTC).
 
 Cenários de ponta a ponta (normais e adversos) em
 `tests/unit/test_services/test_billing_cenarios.py`.

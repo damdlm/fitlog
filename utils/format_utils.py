@@ -35,6 +35,19 @@ def formatar_datahora_br(valor, formato='%d/%m/%Y %H:%M'):
     return valor.astimezone(FUSO_BRASIL).strftime(formato)
 
 
+def formatar_reais(centavos):
+    """Valor em centavos como dinheiro brasileiro, sem o "R$":
+    599 -> "5,99" · 123456 -> "1.234,56". Vazio -> "—"."""
+    if centavos is None or centavos == '':
+        return '\u2014'
+    try:
+        valor = int(centavos) / 100
+    except (TypeError, ValueError):
+        return str(centavos)
+    texto = f"{valor:,.2f}"
+    return texto.replace(',', '\x00').replace('.', ',').replace('\x00', '.')
+
+
 def formatar_numero_br(valor, casas=1):
     """Número no formato brasileiro: milhar com ponto, decimal com vírgula,
     até `casas` casas decimais e sem zeros sobrando à direita.

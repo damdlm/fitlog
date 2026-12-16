@@ -18,6 +18,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user
 from datetime import datetime, timezone
 
+from utils.format_utils import FUSO_BRASIL
+
 from extensions import limiter
 from services.financeiro_service import FinanceiroService
 from utils.decorators import admin_required
@@ -64,7 +66,7 @@ def painel():
     if not _financeiro_desbloqueado():
         return redirect(url_for('financeiro.login'))
 
-    hoje = datetime.now(timezone.utc)
+    hoje = datetime.now(FUSO_BRASIL)
     inicio_mes = hoje.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     return render_template(
@@ -87,10 +89,13 @@ def api_resumo():
     data_inicio_str = request.args.get('data_inicio', '')
     data_fim_str = request.args.get('data_fim', '')
     try:
-        data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+        # Dias de Brasília: em UTC, um pagamento das 21h às 24h caía no dia
+        # (e, no último dia do mês, no mês) seguinte.
+        data_inicio = datetime.strptime(data_inicio_str, '%Y-%m-%d').replace(tzinfo=FUSO_BRASIL)
         data_fim = datetime.strptime(data_fim_str, '%Y-%m-%d').replace(
-            hour=23, minute=59, second=59, tzinfo=timezone.utc
+            hour=23, minute=59, second=59, microsecond=999999, tzinfo=FUSO_BRASIL
         )
+        data_inicio, data_fim = data_inicio.astimezone(timezone.utc), data_fim.astimezone(timezone.utc)
     except ValueError:
         return jsonify({'erro': 'Datas inválidas.'}), 400
 

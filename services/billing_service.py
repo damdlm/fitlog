@@ -32,7 +32,7 @@ from sqlalchemy.exc import IntegrityError
 
 from models import db, AlunoProfessor, Assinatura, EventoWebhookAsaas, PagamentoRecebido, Plano, User
 from services.analytics_service import AnalyticsService
-from utils.format_utils import FUSO_BRASIL
+from utils.format_utils import FUSO_BRASIL, formatar_datahora_br
 
 logger = logging.getLogger(__name__)
 
@@ -142,9 +142,21 @@ EVENTOS_ATRASO = ('PAYMENT_OVERDUE',)
 # PAYMENT_CHARGEBACK_REQUESTED: o titular contestou a cobrança no banco emissor
 # do cartão -- trata como estorno (corta o acesso). Para o Asaas enviar esse
 # evento, ele precisa estar marcado na configuração do webhook no painel.
+# PAYMENT_RECEIVED_IN_CASH_UNDONE: alguém desfez no painel um "recebido em
+# dinheiro" -- o pagamento que liberou o acesso deixou de existir.
 EVENTOS_CANCELAMENTO = (
     'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED', 'SUBSCRIPTION_DELETED',
+    'PAYMENT_RECEIVED_IN_CASH_UNDONE',
 )
+# Marca (em eventos_webhook_asaas) de que uma cobrança foi contestada e
+# cortou o acesso: se o lojista ganhar a disputa, o Asaas manda
+# PAYMENT_CONFIRMED/RECEIVED da MESMA cobrança -- sem a marca, isso parecia
+# um reenvio e era ignorado (a pessoa ficava cancelada com o dinheiro de volta).
+TIPO_MARCA_CONTESTACAO = 'MARCA_CONTESTACAO'
+
+
+def _id_marca_contestacao(payment_id: str) -> str:
+    return f'contestacao:{payment_id}'[:80]
 
 
 # externalReference das cobranças Pix: "<assinatura_id>:plano:<plano_id>" --
@@ -1191,7 +1203,13 @@ class BillingService:
                 if resp_get.status_code == 200:
                     data_str = resp_get.json().get('nextDueDate')
                     if data_str:
-                        proximo_vencimento = datetime.strptime(data_str, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+                        # Data do Asaas é dia de Brasília: o acesso vai até o
+                        # começo desse dia no fuso de Brasília (meia-noite UTC
+                        # caía às 21h do dia anterior e a tela mostrava a véspera).
+                        proximo_vencimento = (
+                            datetime.strptime(data_str, '%Y-%m-%d').replace(tzinfo=FUSO_BRASIL)
+                            .astimezone(timezone.utc)
+                        )
                 else:
                     logger.warning(
                         'Cancelar assinatura %s (usuario=%s): GET da subscription %s no Asaas respondeu %s '
@@ -1236,7 +1254,7 @@ class BillingService:
         if proximo_vencimento is not None:
             mensagem = (
                 f'Sua assinatura foi cancelada. Seu acesso continua liberado até '
-                f'{proximo_vencimento.strftime("%d/%m/%Y")}.'
+                f'{formatar_datahora_br(proximo_vencimento, "%d/%m/%Y")}.'
             )
         else:
             mensagem = 'Sua assinatura foi cancelada e o acesso premium foi encerrado.'
@@ -1728,6 +1746,22 @@ class BillingService:
                 if payment:
                     BillingService._registrar_pagamento_recebido(assinatura, payment)
                 return
+            if (pagamento_id and pagamento_id == assinatura.gateway_ultimo_pagamento_confirmado_id
+                    and assinatura.status == 'canceled'):
+                marca = EventoWebhookAsaas.query.filter_by(event_id=_id_marca_contestacao(pagamento_id)).first()
+                if marca is not None:
+                    # Contestação resolvida a favor do lojista: o acesso volta
+                    # como era, sem estender o período (é o mesmo pagamento).
+                    db.session.delete(marca)
+                    assinatura.status = 'active'
+                    assinatura.cancelado_em = None
+                    assinatura.carencia_termina_em = None
+                    assinatura.vencido_em = None
+                    assinatura.ultima_notificacao_vencimento_dias = None
+                    logger.info('Assinatura %s reativada: contestação do pagamento %s resolvida a favor do lojista',
+                                assinatura.id, pagamento_id)
+                    BillingService._registrar_pagamento_recebido(assinatura, payment)
+                    return
             if pagamento_id and pagamento_id == assinatura.gateway_ultimo_pagamento_confirmado_id:
                 # Este pagamento JÁ foi contabilizado (Pix dispara CONFIRMED e
                 # depois RECEIVED; o Asaas também reenvia eventos, e o painel
@@ -1889,6 +1923,11 @@ class BillingService:
             else:
                 assinatura.status = 'canceled'
                 assinatura.cancelado_em = agora
+                pagamento_id = (payment or {}).get('id')
+                if (tipo_evento == 'PAYMENT_CHARGEBACK_REQUESTED' and pagamento_id
+                        and not EventoWebhookAsaas.query.filter_by(event_id=_id_marca_contestacao(pagamento_id)).first()):
+                    db.session.add(EventoWebhookAsaas(event_id=_id_marca_contestacao(pagamento_id),
+                                                      tipo_evento=TIPO_MARCA_CONTESTACAO))
         else:
             # Antes era logger.debug -- INVISÍVEL em produção, já que
             # app.logger está configurado pra nível INFO (ver app.py).

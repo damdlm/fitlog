@@ -83,6 +83,14 @@ class PlanoService:
         if not resultado.ok:
             return resultado
 
+        # Preços precisam ser diferentes entre si: o 1º pagamento de um
+        # cartão chega sem a referência do plano (o checkout do Asaas não a
+        # repassa) e o plano é reconhecido pelo valor pago -- com dois planos
+        # no mesmo preço, o professor que assinasse o Pró ficaria sem plano.
+        if len(set(novos_valores.values())) < len(novos_valores):
+            resultado.erros.append('Os planos precisam ter preços diferentes entre si.')
+            return resultado
+
         for plano in planos:
             plano.preco_centavos = novos_valores[plano.id]
         db.session.commit()

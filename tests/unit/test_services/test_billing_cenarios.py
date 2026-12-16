@@ -1052,3 +1052,357 @@ class TestReabrirCarencias:
         db.session.commit()
         assert BillingService.reabrir_carencias_apos_modo_gratis() == 0
         assert 9 <= (aware(u.assinatura.carencia_termina_em) - agora()).days <= 10
+
+
+# =====================================================================
+# RODADA 4 -- telas e rotas, datas e preços exibidos, ações do admin,
+# eventos do Asaas ainda não simulados
+# =====================================================================
+from routes.financeiro_routes import SESSION_KEY as SESSAO_FINANCEIRO  # noqa: E402
+
+
+def logar(app, u):
+    c = app.test_client()
+    r = c.post('/auth/login', data={'username': u.username, 'password': 'SenhaForte123!'})
+    assert r.status_code in (302, 303), r.status_code
+    return c
+
+
+def html(resp):
+    return resp.get_data(as_text=True)
+
+
+class TestTelaMinhaAssinatura:
+    @pytest.mark.parametrize('perfil', ['aluno', 'professor'])
+    @pytest.mark.parametrize('estado', ['trial', 'trial_vencido', 'pix', 'cartao', 'cartao_cancelando',
+                                        'pix_cancelando', 'atrasado', 'bloqueado', 'cancelado'])
+    def test_renderiza_em_todos_os_estados(self, app, asaas, seed_planos, perfil, estado):
+        u = usuario(perfil)
+        plano = seed_planos['professor_pro'] if perfil == 'professor' else seed_planos['aluno_fit']
+        if perfil == 'professor':
+            alunos_para(u, 4)
+        if estado == 'trial_vencido':
+            expira(u, trial_termina_em=timedelta(days=31))
+        elif estado in ('pix', 'pix_cancelando', 'atrasado', 'bloqueado', 'cancelado'):
+            gerar_e_pagar_pix(asaas, u, plano)
+        elif estado in ('cartao', 'cartao_cancelando'):
+            assinar_cartao(asaas, u, plano)
+        if estado.endswith('cancelando') or estado == 'cancelado':
+            BillingService.cancelar_assinatura(u)
+        if estado in ('atrasado', 'bloqueado', 'cancelado'):
+            expira(u, periodo_atual_fim=timedelta(days=32))
+            rodar_crons()
+        if estado == 'bloqueado':
+            expira(u, carencia_termina_em=timedelta(days=16))
+            rodar_crons()
+        r = logar(app, u).get('/billing/minha-assinatura')
+        assert r.status_code == 200, estado
+        texto = html(r)
+        import re
+        assert 'R$ ' in texto and not re.search(r'R\$ \d+\.\d\d', texto), 'preço com ponto'
+        if estado == 'cartao_cancelando':
+            assert 'Cancelamento agendado' in texto, 'cartão cancelado não mostra até quando vai o acesso'
+
+    def test_precos_em_formato_brasileiro(self, app, asaas, seed_planos):
+        texto = html(logar(app, usuario()).get('/billing/minha-assinatura'))
+        assert 'R$ 5,99' in texto and 'R$ 5.99' not in texto
+
+    def test_data_do_pix_no_horario_de_brasilia(self, app, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        # termina às 01:30 UTC de 16/01 = 22:30 de 15/01 em Brasília
+        u.assinatura.periodo_atual_fim = datetime(2027, 1, 16, 1, 30, tzinfo=timezone.utc)
+        db.session.commit()
+        texto = html(logar(app, u).get('/billing/minha-assinatura'))
+        assert '15/01/2027' in texto and '16/01/2027' not in texto
+
+    def test_data_do_trial_no_horario_de_brasilia(self, app, asaas, seed_planos):
+        u = usuario()
+        u.assinatura.trial_termina_em = datetime(2027, 1, 16, 1, 30, tzinfo=timezone.utc)
+        db.session.commit()
+        texto = html(logar(app, u).get('/billing/minha-assinatura'))
+        assert '15/01/2027' in texto
+
+    def test_aviso_de_cancelamento_com_data_de_brasilia(self, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        u.assinatura.periodo_atual_fim = datetime(2027, 1, 16, 1, 30, tzinfo=timezone.utc)
+        db.session.commit()
+        BillingService.cancelar_assinatura(u)
+        n = Notificacao.query.filter_by(destinatario_id=u.id, tipo='assinatura_cancelada').one()
+        assert '15/01/2027' in n.mensagem
+
+    @pytest.mark.parametrize('motivo, trecho', [
+        ('bloqueado', 'atrasado'), ('cancelado', 'cancel'), ('trial_vencido', 'teste'),
+    ])
+    def test_professor_bloqueado_ve_o_motivo_certo(self, app, asaas, seed_planos, motivo, trecho):
+        p = usuario('professor')
+        alunos_para(p, 4)
+        if motivo == 'trial_vencido':
+            expira(p, trial_termina_em=timedelta(days=31))
+        else:
+            gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+            if motivo == 'cancelado':
+                BillingService.cancelar_assinatura(p)
+            expira(p, periodo_atual_fim=timedelta(days=32))
+            rodar_crons()
+            if motivo == 'bloqueado':
+                expira(p, carencia_termina_em=timedelta(days=16))
+                rodar_crons()
+        texto = html(logar(app, p).get('/billing/minha-assinatura')).lower()
+        assert 'acesso aos alunos bloqueado' in texto
+        assert trecho in texto
+        if motivo != 'bloqueado':
+            assert 'atrasado há mais de 15 dias' not in texto
+
+
+class TestRotasDeCobranca:
+    def test_assinar_sem_dados_validos_nao_chama_o_asaas_nem_salva(self, app, asaas, seed_planos):
+        u = usuario()
+        u.cpf_cnpj = u.telefone = None
+        db.session.commit()
+        c = logar(app, u)
+        r = c.post('/billing/assinar', data={'cpf_cnpj': '123', 'telefone': '4799999000',
+                                            'endereco_cep': '89250000', 'endereco_numero': '1'})
+        assert r.status_code == 302 and '/billing/minha-assinatura' in r.location
+        assert asaas.checkouts == [] and asaas.clientes == {}
+        db.session.refresh(u)
+        assert u.cpf_cnpj is None
+
+    def test_assinar_salva_os_dados_e_vai_para_o_checkout(self, app, asaas, seed_planos):
+        u = usuario()
+        u.cpf_cnpj = None
+        db.session.commit()
+        r = logar(app, u).post('/billing/assinar', data={'cpf_cnpj': '529.982.247-25', 'forma_pagamento': 'cartao'})
+        assert r.status_code == 302 and r.location == 'https://checkout'
+        db.session.refresh(u)
+        assert u.cpf_cnpj == '52998224725'
+
+    def test_aluno_nao_escolhe_plano_de_professor(self, app, asaas, seed_planos):
+        r = logar(app, usuario()).post('/billing/assinar', data={'plano_codigo': 'professor_premium',
+                                                                 'forma_pagamento': 'pix'})
+        assert r.status_code == 302
+        assert list(asaas.cobrancas.values())[-1]['value'] == 5.99
+
+    def test_professor_nao_desce_abaixo_da_faixa_nem_inventa_plano(self, app, asaas, seed_planos):
+        p = usuario('professor')
+        alunos_para(p, 5)
+        c = logar(app, p)
+        for codigo in ('aluno_fit', 'plano_inexistente', ''):
+            c.post('/billing/assinar', data={'plano_codigo': codigo, 'forma_pagamento': 'pix'})
+        valores = [x['value'] for x in asaas.cobrancas.values()]
+        assert valores == [10.9]   # só a chamada sem escolha (recomendado = Pró)
+
+    def test_forma_de_pagamento_desconhecida_vira_cartao(self, app, asaas, seed_planos):
+        logar(app, usuario()).post('/billing/assinar', data={'forma_pagamento': 'boleto'})
+        assert len(asaas.checkouts) == 1 and asaas.cobrancas == {}
+
+    def test_asaas_fora_do_ar_mostra_aviso(self, app, asaas, seed_planos):
+        asaas.fora_do_ar = True
+        c = logar(app, usuario())
+        r = c.post('/billing/assinar', data={'forma_pagamento': 'pix'}, follow_redirects=True)
+        assert r.status_code == 200 and 'Não foi possível conectar' in html(r)
+
+    def test_modo_gratis_nao_gera_cobranca(self, app, asaas, seed_planos):
+        ConfiguracaoService.set_cobranca_ativa(False)
+        try:
+            logar(app, usuario()).post('/billing/assinar', data={'forma_pagamento': 'pix'})
+            assert asaas.cobrancas == {} and asaas.checkouts == []
+        finally:
+            ConfiguracaoService.set_cobranca_ativa(True)
+
+    def test_cancelar_pela_rota(self, app, asaas, seed_planos):
+        u = usuario()
+        c = logar(app, u)
+        r = c.post('/billing/cancelar', follow_redirects=True)
+        assert 'não tem nenhuma assinatura ativa' in html(r)
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        c.post('/billing/cancelar')
+        assert u.assinatura.cancelado_em is not None and u.assinatura.status == 'active'
+
+    def test_faturas_com_asaas_fora_nao_quebra(self, app, asaas, seed_planos):
+        u = usuario()
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        c = logar(app, u)
+        assert c.get('/billing/minha-assinatura/faturas').status_code == 200
+        asaas.fora_do_ar = True
+        r = c.get('/billing/minha-assinatura/faturas')
+        assert r.status_code == 200 and 'Não foi possível carregar' in html(r)
+
+    def test_api_minha_assinatura(self, app, asaas, seed_planos):
+        p = usuario('professor')
+        alunos_para(p, 4)
+        dados = logar(app, p).get('/billing/api/minha-assinatura').get_json()
+        assert dados['status'] == 'trialing' and dados['acesso_premium'] is True
+        assert dados['plano_gestao_necessario'] == 'professor_pro' and dados['acesso_alunos_liberado'] is True
+
+    def test_tela_paga_segue_o_status(self, app, asaas, seed_planos):
+        u = usuario()
+        c = logar(app, u)
+        url = '/estatisticas/estatisticas'
+        assert c.get(url).status_code == 200                     # trial
+        expira(u, trial_termina_em=timedelta(days=31))
+        assert c.get(url).status_code == 302                     # trial vencido
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        assert c.get(url).status_code == 200                     # pago
+
+
+class TestAcoesDoAdmin:
+    def test_desativar_aluno_que_paga_no_cartao_cancela_a_cobranca(self, app, asaas, seed_planos):
+        aluno = usuario()
+        pg = assinar_cartao(asaas, aluno, seed_planos['aluno_fit'])
+        admin = User.query.filter_by(is_admin=True).first()
+        admin.set_password('SenhaForte123!')
+        db.session.commit()
+        logar(app, admin).post(f'/professor/aluno/desativar/{aluno.id}')
+        db.session.refresh(aluno)
+        assert aluno.ativo is False
+        assert asaas.assinaturas[pg['subscription']].get('deleted'), \
+            'aluno desativado (sem login) continuaria sendo cobrado no cartão'
+
+    def test_precos_iguais_entre_planos_sao_recusados(self, asaas, seed_planos):
+        from services.plano_service import PlanoService
+        r = PlanoService.atualizar_precos({'preco_aluno_fit': '10,90', 'preco_professor_pro': '10,90',
+                                           'preco_professor_premium': '29,90'})
+        assert not r.ok
+        assert seed_planos['aluno_fit'].preco_centavos == 599
+
+    def test_reajuste_valido(self, asaas, seed_planos):
+        from services.plano_service import PlanoService
+        r = PlanoService.atualizar_precos({'preco_aluno_fit': '6,49', 'preco_professor_pro': '11.90',
+                                           'preco_professor_premium': '31,9'})
+        assert r.ok and [p.preco_centavos for p in PlanoService.listar_editaveis()] == [649, 1190, 3190]
+
+    def test_painel_de_contas_e_financeiro_com_todos_os_estados(self, app, asaas, seed_planos):
+        for estado in ('pix', 'cartao', 'cancelado'):
+            u = usuario()
+            if estado == 'cartao':
+                assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+            else:
+                gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+            if estado == 'cancelado':
+                BillingService.cancelar_assinatura(u)
+        p = usuario('professor')
+        alunos_para(p, 4)
+        db.session.add(PagamentoRecebido(usuario_id=None, gateway_payment_id='pay_sem_dono',
+                                         forma_pagamento='pix', valor_bruto_centavos=599))
+        db.session.commit()
+        admin = User.query.filter_by(is_admin=True).first()
+        admin.set_password('SenhaForte123!')
+        db.session.commit()
+        c = logar(app, admin)
+        assert c.get('/admin/contas').status_code == 200
+        assert c.get('/admin/contas/api/lista').status_code == 200
+        with c.session_transaction() as sessao:
+            sessao[SESSAO_FINANCEIRO] = True
+        assert c.get('/admin/financeiro/').status_code == 200
+        hoje = agora().date().isoformat()
+        r = c.get(f'/admin/financeiro/api/resumo?data_inicio={hoje}&data_fim={hoje}')
+        assert r.status_code == 200
+
+
+class TestEventosDoAsaasAindaNaoSimulados:
+    @pytest.mark.parametrize('evento', [
+        'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CHECKOUT_VIEWED', 'PAYMENT_REFUND_IN_PROGRESS',
+        'PAYMENT_PARTIALLY_REFUNDED', 'PAYMENT_REFUND_DENIED', 'PAYMENT_RESTORED', 'PAYMENT_ANTICIPATED',
+        'PAYMENT_CHARGEBACK_DISPUTE', 'PAYMENT_DUNNING_REQUESTED', 'PAYMENT_AWAITING_RISK_ANALYSIS',
+        'PAYMENT_REPROVED_BY_RISK_ANALYSIS', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_SPLIT_DONE',
+    ])
+    def test_eventos_informativos_nao_mudam_nada(self, asaas, seed_planos, evento):
+        u = usuario()
+        _, pid = gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        fim = u.assinatura.periodo_atual_fim
+        webhook(evento, asaas.cobrancas[pid])
+        assert u.assinatura.status == 'active' and u.assinatura.periodo_atual_fim == fim
+
+    def test_recebimento_em_dinheiro_desfeito_tira_o_acesso(self, asaas, seed_planos):
+        u = usuario()
+        BillingService.criar_pagamento_pix_ativacao(u, seed_planos['aluno_fit'])
+        pid = max(asaas.cobrancas)
+        asaas.cobrancas[pid].update(status='RECEIVED_IN_CASH', paymentDate=agora().date().isoformat())
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[pid])
+        asaas.cobrancas[pid]['status'] = 'PENDING'
+        webhook('PAYMENT_RECEIVED_IN_CASH_UNDONE', asaas.cobrancas[pid])
+        assert u.assinatura.status == 'canceled'
+
+    def test_contestacao_ganha_devolve_o_acesso_sem_estender(self, asaas, seed_planos):
+        u = usuario()
+        p = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        asaas.cobrancas[p['id']]['status'] = 'CHARGEBACK_REQUESTED'
+        webhook('PAYMENT_CHARGEBACK_REQUESTED', asaas.cobrancas[p['id']])
+        assert u.assinatura.status == 'canceled'
+        asaas.cobrancas[p['id']]['status'] = 'CHARGEBACK_DISPUTE'
+        webhook('PAYMENT_CHARGEBACK_DISPUTE', asaas.cobrancas[p['id']])
+        # o lojista ganhou: o Asaas manda CONFIRMED/RECEIVED da mesma cobrança
+        asaas.cobrancas[p['id']]['status'] = 'CONFIRMED'
+        webhook('PAYMENT_CONFIRMED', asaas.cobrancas[p['id']])
+        assert u.assinatura.status == 'active', 'quem ganhou a contestação continuou cancelado'
+        assert PagamentoRecebido.query.count() == 1
+
+    def test_contestacao_ganha_no_pix_mantem_o_periodo_original(self, asaas, seed_planos):
+        u = usuario()
+        _, pid = gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        fim = aware(u.assinatura.periodo_atual_fim)
+        asaas.cobrancas[pid]['status'] = 'CHARGEBACK_REQUESTED'
+        webhook('PAYMENT_CHARGEBACK_REQUESTED', asaas.cobrancas[pid])
+        asaas.cobrancas[pid]['status'] = 'RECEIVED'
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[pid])
+        assert u.assinatura.status == 'active' and aware(u.assinatura.periodo_atual_fim) == fim
+
+    def test_reenvio_depois_de_cancelamento_voluntario_nao_reativa(self, asaas, seed_planos):
+        """Reenvio do Asaas de uma confirmação antiga não pode ressuscitar quem cancelou."""
+        u = usuario()
+        p = assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        BillingService.cancelar_assinatura(u)
+        expira(u, periodo_atual_fim=timedelta(days=31))
+        rodar_crons()
+        assert u.assinatura.status == 'canceled'
+        webhook('PAYMENT_CONFIRMED', asaas.cobrancas[p['id']])
+        assert u.assinatura.status == 'canceled'
+
+
+class TestDetalhesDeFormatoEDatas:
+    @pytest.mark.parametrize('centavos, texto', [
+        (599, '5,99'), (1090, '10,90'), (123456, '1.234,56'), (0, '0,00'), (None, '—'), ('x', 'x'),
+    ])
+    def test_reais(self, centavos, texto):
+        from utils.format_utils import formatar_reais
+        assert formatar_reais(centavos) == texto
+
+    def test_financeiro_conta_os_dias_de_brasilia(self, app, asaas, seed_planos):
+        from services.financeiro_service import FinanceiroService  # noqa: F401
+        db.session.add_all([
+            # 23:30 de 31/12 em Brasília = 02:30 UTC de 01/01: é de 31/12
+            PagamentoRecebido(gateway_payment_id='pay_noite', forma_pagamento='pix', valor_bruto_centavos=599,
+                              confirmado_em=datetime(2027, 1, 1, 2, 30, tzinfo=timezone.utc)),
+            # 00:30 de 01/01 em Brasília = 03:30 UTC: é de 01/01
+            PagamentoRecebido(gateway_payment_id='pay_madrugada', forma_pagamento='pix', valor_bruto_centavos=1090,
+                              confirmado_em=datetime(2027, 1, 1, 3, 30, tzinfo=timezone.utc)),
+        ])
+        db.session.commit()
+        admin = User.query.filter_by(is_admin=True).first()
+        admin.set_password('SenhaForte123!')
+        db.session.commit()
+        c = logar(app, admin)
+        with c.session_transaction() as sessao:
+            sessao[SESSAO_FINANCEIRO] = True
+        dez = c.get('/admin/financeiro/api/resumo?data_inicio=2026-12-01&data_fim=2026-12-31').get_json()
+        jan = c.get('/admin/financeiro/api/resumo?data_inicio=2027-01-01&data_fim=2027-01-31').get_json()
+        assert dez['resumo']['total_bruto_centavos'] == 599
+        assert jan['resumo']['total_bruto_centavos'] == 1090
+
+    def test_contestacao_ganha_e_confirmacao_repetida_nao_estende(self, asaas, seed_planos):
+        u = usuario()
+        _, pid = gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        fim = aware(u.assinatura.periodo_atual_fim)
+        webhook('PAYMENT_CHARGEBACK_REQUESTED', {**asaas.cobrancas[pid], 'status': 'CHARGEBACK_REQUESTED'})
+        webhook('PAYMENT_CONFIRMED', asaas.cobrancas[pid])
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[pid])          # o Asaas manda os dois
+        assert u.assinatura.status == 'active' and aware(u.assinatura.periodo_atual_fim) == fim
+        assert EventoWebhookAsaas.query.filter_by(tipo_evento='MARCA_CONTESTACAO').count() == 0
+        # depois cancela por vontade própria; um reenvio antigo não ressuscita
+        BillingService.cancelar_assinatura(u)
+        expira(u, periodo_atual_fim=timedelta(days=40))
+        rodar_crons()
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[pid])
+        assert u.assinatura.status == 'canceled'

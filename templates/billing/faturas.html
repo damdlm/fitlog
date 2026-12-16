@@ -35,7 +35,7 @@
                 {% for fatura in faturas %}
                 <tr>
                     <td>{{ fatura.vencimento or '—' }}</td>
-                    <td>R$ {{ '%.2f'|format(fatura.valor_centavos / 100) }}</td>
+                    <td>R$ {{ fatura.valor_centavos|reais }}</td>
                     <td>
                         {% if fatura.forma_pagamento == 'PIX' %}<i class="bi bi-qr-code me-1"></i>Pix
                         {% elif fatura.forma_pagamento == 'CREDIT_CARD' %}<i class="bi bi-credit-card-2-front me-1"></i>Cartão

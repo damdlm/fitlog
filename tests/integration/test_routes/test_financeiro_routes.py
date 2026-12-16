@@ -284,9 +284,11 @@ class TestApiResumo:
         assert dados['resumo']['total_liquido_centavos'] == 2791
 
     def test_data_fim_e_inclusiva_ate_23h59m59s(self, admin_desbloqueado, app):
+        # Dias de Brasília (UTC-3): 23:59:58 de 31/03 ainda é março (02:59:58
+        # UTC de 01/04); 00:00:01 de 01/04 já é abril (03:00:01 UTC).
         with app.app_context():
-            _pagamento('pay_ultimo_seg', 1000, datetime(2026, 3, 31, 23, 59, 58, tzinfo=timezone.utc))
-            _pagamento('pay_dia_seguinte', 5000, datetime(2026, 4, 1, 0, 0, 1, tzinfo=timezone.utc))
+            _pagamento('pay_ultimo_seg', 1000, datetime(2026, 4, 1, 2, 59, 58, tzinfo=timezone.utc))
+            _pagamento('pay_dia_seguinte', 5000, datetime(2026, 4, 1, 3, 0, 1, tzinfo=timezone.utc))
 
         resp = admin_desbloqueado.get(BASE + '/api/resumo?data_inicio=2026-03-01&data_fim=2026-03-31')
 

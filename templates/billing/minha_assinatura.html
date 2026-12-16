@@ -19,9 +19,19 @@
     <div class="ma-cartao-salvo">
         <i class="bi bi-qr-code"></i>
         <span>
-            Ativado via <strong>Pix</strong>{% if assinatura.periodo_atual_fim %} até <strong>{{ assinatura.periodo_atual_fim.strftime('%d/%m/%Y') }}</strong>{% endif %}.
+            Ativado via <strong>Pix</strong>{% if assinatura.periodo_atual_fim %} até <strong>{{ assinatura.periodo_atual_fim|datahora_br('%d/%m/%Y') }}</strong>{% endif %}.
             {% if assinatura.cancelado_em %}<br><small class="text-warning">Cancelamento agendado -- seu acesso continua até o fim do período pago.</small>{% endif %}
             <br><small class="text-muted">Sem débito automático -- pague um novo Pix aqui pra renovar.</small>
+        </span>
+    </div>
+    {% endif %}
+    {% if assinatura and assinatura.status == 'active' and assinatura.cancelado_em and assinatura.forma_pagamento != 'pix' %}
+    <div class="ma-cartao-salvo">
+        <i class="bi bi-calendar-x"></i>
+        <span>
+            <strong>Cancelamento agendado</strong>{% if assinatura.periodo_atual_fim %} -- seu acesso continua até
+            <strong>{{ assinatura.periodo_atual_fim|datahora_br('%d/%m/%Y') }}</strong>{% endif %}.
+            <br><small class="text-muted">Nenhuma nova cobrança será feita. Mudou de ideia? É só assinar de novo.</small>
         </span>
     </div>
     {% endif %}
@@ -86,16 +96,25 @@
     {% if not acesso_alunos_liberado %}
         <span class="ma-status-pill ma-status-bloqueado"><i class="bi bi-lock"></i> Acesso aos alunos bloqueado</span>
         <p class="mt-3 mb-0">
+            {% if assinatura and assinatura.status == 'canceled' %}
+            Sua assinatura foi cancelada e você tem mais de 2 alunos, o que exige o
+            {{ plano_gestao_necessario.nome if plano_gestao_necessario else 'plano de gestão' }}.
+            {% elif assinatura and assinatura.status == 'trialing' %}
+            Seu período de teste terminou e você tem mais de 2 alunos, o que exige o
+            {{ plano_gestao_necessario.nome if plano_gestao_necessario else 'plano de gestão' }}.
+            {% else %}
             O pagamento do {{ plano_gestao_necessario.nome if plano_gestao_necessario else 'seu plano' }} está
-            atrasado há mais de 15 dias. Suas telas de alunos, e demais telas de monitoramento ficam bloqueadas até
-            regularizar -- os vínculos com seus alunos continuam intactos.
+            atrasado há mais de 15 dias.
+            {% endif %}
+            Suas telas de alunos e de monitoramento ficam bloqueadas até assinar -- os vínculos com seus
+            alunos continuam intactos.
         </p>
     {% elif acesso_premium and assinatura and assinatura.status == 'trialing' %}
         <span class="ma-status-pill ma-status-atencao"><i class="bi bi-hourglass-split"></i> Período de teste</span>
         <p class="mt-3 mb-0">
             Você está no teste grátis de 30 dias, com acesso completo às telas do FitLog.
             {% if assinatura.trial_termina_em %}
-                Termina em <strong>{{ assinatura.trial_termina_em.strftime('%d/%m/%Y') }}</strong>.
+                Termina em <strong>{{ assinatura.trial_termina_em|datahora_br('%d/%m/%Y') }}</strong>.
             {% endif %}
         </p>
     {% elif plano_gestao_necessario and assinatura and assinatura.status == 'active' and assinatura.plano_id == plano_gestao_necessario.id %}
@@ -132,7 +151,7 @@
 <div class="ma-proxima-faixa">
     <i class="bi bi-graph-up-arrow me-1"></i>
     Faltam <strong>{{ alunos_faltam_proxima_faixa }}</strong> aluno(s) pra você precisar do
-    <strong>{{ proxima_faixa.nome }}</strong> (R$ {{ '%.2f'|format(proxima_faixa.preco_centavos / 100) }}/mês).
+    <strong>{{ proxima_faixa.nome }}</strong> (R$ {{ proxima_faixa.preco_centavos|reais }}/mês).
     Vale planejar o upgrade com antecedência.
 </div>
 {% endif %}
@@ -164,14 +183,14 @@
                         {% elif plano.max_alunos is none %}{{ plano.min_alunos }}+ alunos
                         {% else %}{{ plano.min_alunos }}–{{ plano.max_alunos }} alunos{% endif %}
                     </div>
-                    <div class="preco">R$ {{ '%.2f'|format(plano.preco_centavos / 100) }}<small>/mês</small></div>
+                    <div class="preco">R$ {{ plano.preco_centavos|reais }}<small>/mês</small></div>
                 </label>
                 {% endfor %}
             </div>
         </div>
         {% else %}
         <input type="hidden" name="plano_codigo" value="{{ plano_oferecido.codigo }}">
-        <div class="ma-price">R$ {{ '%.2f'|format(plano_oferecido.preco_centavos / 100) }}<small> /mês</small></div>
+        <div class="ma-price">R$ {{ plano_oferecido.preco_centavos|reais }}<small> /mês</small></div>
         <p class="text-muted mb-3">
             {{ plano_oferecido.nome }}
             {% if plano_gestao_necessario %} — libera as telas do FitLog e gestão dos seus alunos
@@ -210,7 +229,7 @@
         <p class="mt-3 mb-0">
             Você está no teste grátis de 30 dias, com acesso completo às telas do FitLog.
             {% if assinatura.trial_termina_em %}
-                Termina em <strong>{{ assinatura.trial_termina_em.strftime('%d/%m/%Y') }}</strong>.
+                Termina em <strong>{{ assinatura.trial_termina_em|datahora_br('%d/%m/%Y') }}</strong>.
             {% endif %}
         </p>
     {% elif acesso_premium and assinatura and assinatura.status == 'active' %}
@@ -236,7 +255,7 @@
 
 {% if plano_oferecido %}
 <div class="ma-card text-center">
-    <div class="ma-price">R$ {{ '%.2f'|format(plano_oferecido.preco_centavos / 100) }}<small> /mês</small></div>
+    <div class="ma-price">R$ {{ plano_oferecido.preco_centavos|reais }}<small> /mês</small></div>
     <p class="text-muted mb-3">{{ plano_oferecido.nome }} — Telas do FitLog liberadas</p>
     <form method="POST" action="{{ url_for('billing.assinar') }}" id="form-assinar-aluno" target="_blank">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
