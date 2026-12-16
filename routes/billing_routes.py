@@ -29,8 +29,18 @@ def _chave_rate_limit_webhook():
     return f'asaas-webhook-anonimo:{get_remote_address()}'
 
 
+def _limite_webhook():
+    """Quem tem o token (o Asaas) ganha um limite folgado: ao reativar uma
+    fila pausada, o Asaas reenvia tudo o que acumulou em sequência, e um 429
+    conta como falha -- 15 seguidas pausam a fila de novo. O limite apertado
+    continua para quem não tem o token."""
+    if _chave_rate_limit_webhook() == 'asaas-webhook-autenticado':
+        return "3000 per minute"
+    return "120 per minute"
+
+
 @billing_bp.route('/webhook/asaas', methods=['POST'])
-@limiter.limit("120 per minute", key_func=_chave_rate_limit_webhook)
+@limiter.limit(_limite_webhook, key_func=_chave_rate_limit_webhook)
 def webhook_asaas():
     """Recebe eventos do Asaas. NUNCA exige login nem CSRF (ver
     csrf.exempt aplicado a esta view em routes/__init__.py) -- quem

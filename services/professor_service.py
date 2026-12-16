@@ -90,6 +90,11 @@ class ProfessorService(BaseService):
             professor.set_password(dados['password'])
             
             db.session.add(professor)
+            db.session.flush()
+            # Todo professor tem uma Assinatura (trial) desde o cadastro --
+            # sem ela, perde Estatísticas/FitBot no primeiro acesso.
+            from services.billing_service import BillingService
+            BillingService.iniciar_trial(professor, commit=False)
             db.session.commit()
             
             logger.info(f"Professor {professor.username} criado por admin {current_user.id}")

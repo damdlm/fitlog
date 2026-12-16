@@ -112,6 +112,12 @@ exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
   cartão é reconhecido pelo valor).
 - **Datas** na tela de assinatura, nas notificações e no relatório financeiro
   são dias de Brasília (o banco guarda UTC).
+- **Tela "Minha Assinatura" escondida** pelo admin só some no modo grátis: com
+  a cobrança ligada ela continua visível (`tela_assinatura_visivel`), senão
+  quem precisa pagar não teria por onde.
+- **Webhook**: quem manda o token certo (o Asaas) tem limite de 3000/min, para a
+  fila reativada reenviar o acumulado sem levar 429 (15 falhas seguidas pausam
+  a fila de novo); sem o token, 120/min.
 
 Cenários de ponta a ponta (normais e adversos) em
 `tests/unit/test_services/test_billing_cenarios.py`.

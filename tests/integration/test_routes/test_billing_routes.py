@@ -864,6 +864,8 @@ class TestTelaAssinaturaDesativada:
     def test_tela_escondida_bloqueia_aluno(self, client, app):
         with app.app_context():
             from services.configuracao_service import ConfiguracaoService
+            # Esconder só vale no modo grátis (ver tela_assinatura_visivel).
+            ConfiguracaoService.set_cobranca_ativa(False)
             ConfiguracaoService.set_tela_assinatura_ativa(False)
             aluno = _criar_usuario('tela_assinatura_off_aluno')
             BillingService.iniciar_trial(aluno)
@@ -904,6 +906,7 @@ class TestTelaAssinaturaDesativada:
     def test_link_some_do_menu_quando_desativada(self, client, app):
         with app.app_context():
             from services.configuracao_service import ConfiguracaoService
+            ConfiguracaoService.set_cobranca_ativa(False)
             ConfiguracaoService.set_tela_assinatura_ativa(False)
             aluno = _criar_usuario('tela_assinatura_menu_aluno')
             BillingService.iniciar_trial(aluno)

@@ -982,6 +982,8 @@ def api_buscar_alunos():
     
     if not current_user.is_professor() and not current_user.is_admin:
         return jsonify([])
+    if not current_user.is_admin and not BillingService.professor_acesso_alunos_liberado(current_user):
+        return jsonify({'erro': 'Acesso aos alunos bloqueado: regularize a assinatura.'}), 403
     
     if current_user.is_admin:
         query = User.query.filter_by(tipo_usuario='aluno', ativo=True)

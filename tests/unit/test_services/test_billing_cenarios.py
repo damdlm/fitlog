@@ -1406,3 +1406,142 @@ class TestDetalhesDeFormatoEDatas:
         rodar_crons()
         webhook('PAYMENT_RECEIVED', asaas.cobrancas[pid])
         assert u.assinatura.status == 'canceled'
+
+
+# =====================================================================
+# RODADA 5 -- faturas, tela escondida, rajada de webhooks, professor
+# pelas rotas, aluno de professor bloqueado
+# =====================================================================
+from models import SolicitacaoVinculo  # noqa: E402
+
+
+class TestFaturas:
+    def test_status_e_datas_legiveis(self, app, asaas, seed_planos):
+        u = usuario()
+        _, pago = gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        asaas.cobrancas[pago].update(dueDate='2026-12-10', paymentDate='2026-12-10')
+        for status in ('REFUNDED', 'REFUND_IN_PROGRESS', 'CHARGEBACK_REQUESTED', 'OVERDUE', 'PENDING'):
+            asaas.post('https://x/v3/payments', json={'customer': u.assinatura.gateway_customer_id,
+                                                     'billingType': 'PIX', 'value': 5.99, 'dueDate': '2026-11-10'})
+            asaas.cobrancas[max(asaas.cobrancas)]['status'] = status
+        texto = html(logar(app, u).get('/billing/minha-assinatura/faturas'))
+        assert 'Pago em 10/12/2026' in texto and '2026-12-10' not in texto and '10/11/2026' in texto
+        assert 'Estornada' in texto and 'Estorno em andamento' in texto and 'Contestada' in texto
+        assert texto.count('Pendente') == 1 and 'Vencida' in texto
+
+
+class TestTelaDeAssinaturaEscondida:
+    def test_com_a_cobranca_ligada_a_tela_nao_some(self, app, asaas, seed_planos):
+        u = usuario()
+        expira(u, trial_termina_em=timedelta(days=31))
+        ConfiguracaoService.set_tela_assinatura_ativa(False)
+        try:
+            c = logar(app, u)
+            r = c.get('/billing/minha-assinatura')
+            assert r.status_code == 200, 'sem a tela, quem precisa pagar não consegue'
+            assert c.post('/billing/assinar', data={'forma_pagamento': 'pix'}).status_code == 302
+            assert asaas.cobrancas
+        finally:
+            ConfiguracaoService.set_tela_assinatura_ativa(True)
+
+    def test_no_modo_gratis_a_tela_pode_sumir(self, app, asaas, seed_planos):
+        ConfiguracaoService.set_cobranca_ativa(False)
+        ConfiguracaoService.set_tela_assinatura_ativa(False)
+        try:
+            r = logar(app, usuario()).get('/billing/minha-assinatura')
+            assert r.status_code == 302
+        finally:
+            ConfiguracaoService.set_tela_assinatura_ativa(True)
+            ConfiguracaoService.set_cobranca_ativa(True)
+
+
+class TestRajadaDeWebhooks:
+    def test_fila_reativada_com_muitos_eventos_nao_leva_429(self, app, asaas, seed_planos):
+        app.config['ASAAS_WEBHOOK_TOKEN'] = 'tok'
+        c = app.test_client()
+        codigos = [c.post('/billing/webhook/asaas', json={'id': f'rj{i}', 'event': 'PAYMENT_CREATED',
+                                                          'payment': {'id': f'p{i}', 'customer': 'cus_x'}},
+                          headers={'asaas-access-token': 'tok'}).status_code for i in range(200)]
+        assert 429 not in codigos, 'o Asaas pausa a fila depois de 15 falhas seguidas'
+
+    def test_quem_nao_tem_o_token_continua_limitado(self, app, asaas, seed_planos):
+        app.config['ASAAS_WEBHOOK_TOKEN'] = 'tok'
+        c = app.test_client()
+        codigos = [c.post('/billing/webhook/asaas', json={}, headers={'asaas-access-token': 'x'}).status_code
+                   for _ in range(130)]
+        assert codigos[0] == 401 and 429 in codigos
+
+
+class TestProfessorPelasRotas:
+    def _bloqueado(self, asaas, seed_planos):
+        p = usuario('professor')
+        alunos_para(p, 4)
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        expira(p, periodo_atual_fim=timedelta(days=32))
+        rodar_crons()
+        expira(p, carencia_termina_em=timedelta(days=16))
+        rodar_crons()
+        return p
+
+    def test_bloqueado_nao_entra_nas_telas_dos_alunos_e_volta_ao_pagar(self, app, asaas, seed_planos):
+        p = self._bloqueado(asaas, seed_planos)
+        aluno_id = AlunoProfessor.query.filter_by(professor_id=p.id).first().aluno_id
+        c = logar(app, p)
+        for url in ('/professor/alunos', f'/professor/aluno/{aluno_id}', f'/professor/aluno/{aluno_id}/versoes',
+                    '/professor/dashboard'):
+            r = c.get(url)
+            assert r.status_code == 302 and 'minha-assinatura' in r.location, url
+        api = c.get(f'/api/estatisticas/resumo?aluno_id={aluno_id}')
+        assert api.status_code in (403, 404)
+        assert c.get('/professor/api/buscar-alunos').status_code == 403
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        assert c.get('/professor/alunos').status_code == 200
+        assert c.get(f'/professor/aluno/{aluno_id}').status_code == 200
+
+    def test_aluno_de_professor_bloqueado_nao_e_afetado(self, app, asaas, seed_planos):
+        p = self._bloqueado(asaas, seed_planos)
+        aluno = db.session.get(User, AlunoProfessor.query.filter_by(professor_id=p.id).first().aluno_id)
+        aluno.set_password('SenhaForte123!')
+        db.session.commit()
+        assert logar(app, aluno).get('/estatisticas/estatisticas').status_code == 200   # trial do aluno
+
+    def test_aprovar_solicitacao_respeita_o_limite(self, app, asaas, seed_planos):
+        p = usuario('professor')
+        alunos_para(p, 2)
+        novo = usuario()
+        s = SolicitacaoVinculo(aluno_id=novo.id, professor_id=p.id, status='pendente')
+        db.session.add(s)
+        db.session.commit()
+        c = logar(app, p)
+        c.post(f'/professor/solicitacao/{s.id}/aprovar')
+        db.session.refresh(s)
+        assert s.status == 'pendente'                                   # 3º aluno exige Pró pago
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        c.post(f'/professor/solicitacao/{s.id}/aprovar')
+        db.session.refresh(s)
+        assert s.status == 'aprovado'
+        assert AlunoProfessor.query.filter_by(professor_id=p.id, ativo=True).count() == 3
+
+    def test_cadastrar_aluno_respeita_o_limite(self, app, asaas, seed_planos):
+        p = usuario('professor')
+        alunos_para(p, 2)
+        c = logar(app, p)
+        dados = {'username': 'aluno_limite', 'email': 'aluno_limite@t.com', 'password': 'SenhaForte123!',
+                 'nome_completo': 'Aluno Limite'}
+        c.post('/professor/aluno/novo', data=dados)
+        assert User.query.filter_by(username='aluno_limite').first() is None
+        gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        c.post('/professor/aluno/novo', data=dados)
+        novo = User.query.filter_by(username='aluno_limite').first()
+        assert novo is not None and novo.assinatura is not None and novo.assinatura.status == 'trialing'
+
+
+class TestCriarProfessorPeloServico:
+    def test_professor_criado_pelo_admin_ganha_trial(self, app, asaas, seed_planos, monkeypatch):
+        from services.base_service import BaseService
+        from services.professor_service import ProfessorService
+        admin = User.query.filter_by(is_admin=True).first()
+        monkeypatch.setattr(BaseService, 'get_current_user', staticmethod(lambda: admin))
+        prof = ProfessorService.criar_professor({'username': 'prof_admin', 'email': 'prof_admin@t.com',
+                                                 'password': 'SenhaForte123!'})
+        assert prof is not None and prof.assinatura is not None and prof.assinatura.status == 'trialing'

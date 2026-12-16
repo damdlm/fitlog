@@ -230,7 +230,7 @@ def tela_assinatura_ativa_required(f):
             return f(*args, **kwargs)
 
         from services.configuracao_service import ConfiguracaoService
-        if not ConfiguracaoService.tela_assinatura_ativa():
+        if not ConfiguracaoService.tela_assinatura_visivel():
             if request.blueprint == 'api' or '/api/' in request.path:
                 return jsonify({'erro': 'tela_indisponivel'}), 404
             flash('Essa página não está disponível no momento.', 'warning')

@@ -487,6 +487,10 @@ def telas_controladas():
             ConfiguracaoService.set_tela_assinatura_ativa(ativa)
             if ativa:
                 flash('Tela de assinatura reativada -- volta a aparecer no menu pra todo mundo.', 'success')
+            elif ConfiguracaoService.cobranca_ativa():
+                flash('Tela de assinatura marcada como desativada, mas ela continua aparecendo enquanto a '
+                      'cobrança estiver ligada -- sem ela, quem precisa pagar não teria como. '
+                      'Ela some quando o modo grátis for ligado.', 'warning')
             else:
                 flash('Tela de assinatura desativada -- escondida do menu e bloqueada pra quem não é admin.', 'warning')
             return redirect(url_for('admin.telas_controladas'))

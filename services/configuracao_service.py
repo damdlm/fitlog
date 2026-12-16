@@ -76,6 +76,15 @@ class ConfiguracaoService:
         return valor
 
     @staticmethod
+    def tela_assinatura_visivel() -> bool:
+        """A tela "Minha Assinatura" aparece (menu e rotas /billing) quando
+        o admin a deixa ligada OU quando a cobrança está ligada: escondê-la
+        com a cobrança valendo prendia quem precisa pagar (a área paga manda
+        para a tela, que mandava de volta para o início). Esconder só tem
+        efeito no modo grátis, que é o uso previsto."""
+        return ConfiguracaoService.tela_assinatura_ativa() or ConfiguracaoService.cobranca_ativa()
+
+    @staticmethod
     def set_tela_assinatura_ativa(ativa: bool) -> None:
         """Chamado pela tela /admin/telas-controladas."""
         config = ConfiguracaoService._obter_ou_criar()

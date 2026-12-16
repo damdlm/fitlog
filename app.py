@@ -1006,7 +1006,7 @@ def create_app(config_class=None):
             formatar_data_para_input=formatar_data_para_input,
             now=datetime.now,
             google_site_verification=app.config.get('GOOGLE_SITE_VERIFICATION'),
-            tela_assinatura_ativa=ConfiguracaoService.tela_assinatura_ativa(),
+            tela_assinatura_ativa=ConfiguracaoService.tela_assinatura_visivel(),
         )
 
     # =============================================================

@@ -164,6 +164,9 @@ class TestPreCondicoes:
         assert any(c == 'info' and 'gratuito' in m for c, m in _flashes(client))
 
     def test_tela_de_assinatura_desligada_bloqueia_usuario_comum(self, client, aluno, monkeypatch):
+        # Esconder a tela só vale no modo grátis (com a cobrança ligada ela
+        # continua visível -- ver ConfiguracaoService.tela_assinatura_visivel).
+        ConfiguracaoService.set_cobranca_ativa(False)
         ConfiguracaoService.set_tela_assinatura_ativa(False)
         chamadas = _checkout(monkeypatch, 'https://x/pague')
 

@@ -34,7 +34,7 @@
             <tbody>
                 {% for fatura in faturas %}
                 <tr>
-                    <td>{{ fatura.vencimento or '—' }}</td>
+                    <td>{{ formatar_data(fatura.vencimento) or '—' }}</td>
                     <td>R$ {{ fatura.valor_centavos|reais }}</td>
                     <td>
                         {% if fatura.forma_pagamento == 'PIX' %}<i class="bi bi-qr-code me-1"></i>Pix
@@ -43,11 +43,19 @@
                     </td>
                     <td>
                         {% if fatura.status in ('RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH') %}
-                        <span class="ma-fatura-status pago">Pago{% if fatura.pago_em %} em {{ fatura.pago_em }}{% endif %}</span>
+                        <span class="ma-fatura-status pago">Pago{% if fatura.pago_em %} em {{ formatar_data((fatura.pago_em or '')[:10]) }}{% endif %}</span>
                         {% elif fatura.status == 'OVERDUE' %}
                         <span class="ma-fatura-status vencido">Vencida</span>
-                        {% else %}
+                        {% elif fatura.status == 'REFUNDED' %}
+                        <span class="ma-fatura-status vencido">Estornada</span>
+                        {% elif fatura.status in ('REFUND_REQUESTED', 'REFUND_IN_PROGRESS') %}
+                        <span class="ma-fatura-status pendente">Estorno em andamento</span>
+                        {% elif fatura.status in ('CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL') %}
+                        <span class="ma-fatura-status vencido">Contestada</span>
+                        {% elif fatura.status in ('PENDING', 'AWAITING_RISK_ANALYSIS') %}
                         <span class="ma-fatura-status pendente">Pendente</span>
+                        {% else %}
+                        <span class="ma-fatura-status pendente">{{ fatura.status or '—' }}</span>
                         {% endif %}
                     </td>
                     <td class="text-end">
