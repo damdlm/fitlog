@@ -91,6 +91,28 @@ psql "postgresql://.../fitlog_restaurado" -c "select version_num from alembic_ve
 Restaurar por cima do banco de produção (último caso, com o app e os crons
 parados): acrescente `--clean --if-exists` ao `pg_restore`.
 
+### Depois de restaurar: refazer a cobrança a partir do Asaas
+
+O banco volta para o horário do backup, mas os pagamentos feitos depois disso
+continuam no Asaas (o Asaas não reenvia webhooks que já entregou). Com o app
+já apontando para o banco restaurado, rode a reconciliação a partir do **dia
+do backup** (o Asaas só informa a data dos pagamentos):
+
+```bash
+# 1. Simulação: mostra o que seria aplicado e o que conferir à mão
+railway run flask billing-reconciliar --desde 2026-12-15
+
+# 2. Aplica
+railway run flask billing-reconciliar --desde 2026-12-15 --executar
+```
+
+Ela aplica, pelo mesmo caminho do webhook, os pagamentos confirmados que o
+banco não tem (liberação de acesso, renovação do Pix contando da data do
+pagamento, histórico financeiro e nota fiscal, sem duplicar nota que já
+existe) e os estornos/contestações do pagamento que liberou cada acesso. Pode
+rodar mais de uma vez: o que já foi aplicado não é aplicado de novo.
+Detalhes em `docs/CRONS_COBRANCA.md`.
+
 ## Local
 
 ```bash

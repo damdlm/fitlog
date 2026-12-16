@@ -62,3 +62,39 @@ perder o dia exato de um marco, o aviso sai no run seguinte (uma vez só).
 
 Todos os crons rebuildam a cada push. Limite com `watchPatterns` por serviço, por
 exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
+
+## Reconciliação com o Asaas (depois de restaurar um backup)
+
+O backup do banco roda 2x por dia (`backup_service/`). Restaurar perde o que os
+webhooks gravaram depois do horário do backup, e o Asaas não reenvia eventos
+já entregues (a fila só reenvia o que **não** foi entregue). O comando manual
+`billing-reconciliar` busca na API do Asaas o que falta:
+
+```
+railway run flask billing-reconciliar --desde AAAA-MM-DD             # simulação
+railway run flask billing-reconciliar --desde AAAA-MM-DD --executar  # aplica
+```
+
+- **Pagamentos confirmados** (`GET /payments` desde a data, com 45 dias de folga
+  na data de criação porque cobrança de cartão é criada antes de ser paga):
+  os que não estão em `pagamentos_recebidos` são aplicados por
+  `processar_webhook` (que reconsulta o pagamento na API), com evento
+  `reconc:<pagamento>:<evento>`. O "agora" é o meio-dia (Brasília) do dia do
+  pagamento: a renovação do Pix e a competência da NFS-e ficam como teriam
+  ficado no dia.
+- **NFS-e**: antes de agendar, consulta `GET /invoices?payment=` e só agenda se
+  não houver nota (fora as canceladas). Se não der para consultar, não agenda e
+  lista para conferir — nota duplicada é pior que nota faltando. A chave da API
+  precisa da permissão `INVOICE:READ`.
+- **Estornos**: para cada assinatura ativa/em atraso, consulta o pagamento que
+  liberou o acesso (`gateway_ultimo_pagamento_confirmado_id`); se estiver
+  `REFUNDED`, em contestação (`CHARGEBACK_*`) ou apagado, aplica o evento
+  correspondente (corta o acesso, como o webhook).
+- **Só lista, para conferir à mão**: pagamentos de clientes sem assinatura no
+  banco (ex.: cadastro feito depois do backup), assinaturas de cartão apagadas
+  ou inativas no Asaas e notas não agendadas.
+
+Cada pagamento é uma transação própria; erro em um não impede os outros e o
+comando sai com código 1 (rodar de novo é seguro). Sem `--executar` nada muda.
+Mudanças que só existem no nosso banco (pedido de cancelamento, ações do admin)
+não estão no Asaas e dependem do backup.

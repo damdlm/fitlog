@@ -784,6 +784,55 @@ def create_app(config_class=None):
         else:
             print(f"[dry-run] {total} trial(s) seriam reiniciados por {dias} dias. Use --executar para aplicar.")
 
+    @app.cli.command("billing-reconciliar")
+    @click.option("--desde", required=True, type=click.DateTime(formats=["%Y-%m-%d"]),
+                  help="Data (AAAA-MM-DD) do backup restaurado: refaz o que o Asaas registrou desde então.")
+    @click.option("--executar", is_flag=True,
+                  help="Aplica de verdade. Sem esta flag é só uma simulação (dry-run).")
+    def billing_reconciliar(desde, executar):
+        """Depois de restaurar um backup do banco: busca no Asaas os
+        pagamentos confirmados e os estornos desde DESDE e aplica o que o
+        banco perdeu, pelo mesmo caminho do webhook. Ver
+        services/reconciliacao_asaas_service.py e backup_service/README.md.
+        NÃO é um cron -- é manual (railway run flask billing-reconciliar ...)."""
+        from datetime import datetime, timezone
+        from services.reconciliacao_asaas_service import AsaasIndisponivelError, ReconciliacaoAsaasService
+        hoje = datetime.now(timezone.utc).date()
+        dia = desde.date()
+        if dia > hoje or (hoje - dia).days > 90:
+            print("--desde precisa estar entre hoje e 90 dias atrás.", file=sys.stderr)
+            raise SystemExit(2)
+        try:
+            rel = ReconciliacaoAsaasService.reconciliar(dia, executar=executar)
+        except AsaasIndisponivelError as exc:
+            print(f"Não deu para consultar o Asaas ({exc}). Nada foi alterado; rode de novo.", file=sys.stderr)
+            raise SystemExit(1)
+        verbo = "aplicado(s)" if executar else "seria(m) aplicado(s)"
+        print(f"{'' if executar else '[dry-run] '}Reconciliação com o Asaas desde {dia.isoformat()}")
+        print(f"  Pagamentos confirmados no Asaas: {rel.pagamentos_no_asaas} "
+              f"({rel.ja_registrados} já estavam no banco)")
+        print(f"  Pagamentos {verbo}: {len(rel.confirmados)}")
+        for pid, assinatura_id, valor, data_pg in rel.confirmados:
+            print(f"    {pid}  assinatura {assinatura_id}  R$ {valor}  pago em {data_pg}")
+        print(f"  Estornos/contestações {verbo}: {len(rel.estornos)}")
+        for pid, assinatura_id, evento in rel.estornos:
+            print(f"    {pid}  assinatura {assinatura_id}  {evento}")
+        conferir = rel.orfaos or rel.assinaturas_apagadas or rel.nfse_puladas or rel.erros
+        if conferir:
+            print("  CONFERIR À MÃO:")
+        for pid, cliente, valor, data_pg in rel.orfaos:
+            print(f"    pagamento {pid} (cliente {cliente}, R$ {valor}, {data_pg}) sem assinatura no banco")
+        for assinatura_id, sub in rel.assinaturas_apagadas:
+            print(f"    assinatura {assinatura_id}: assinatura de cartão {sub} apagada/inativa no Asaas")
+        for pid, motivo in rel.nfse_puladas:
+            print(f"    nota fiscal do pagamento {pid} não agendada: {motivo}")
+        for pid, erro in rel.erros:
+            print(f"    ERRO no pagamento {pid}: {erro} (rode de novo)")
+        if not executar:
+            print("Nada foi alterado. Use --executar para aplicar.")
+        if rel.erros:
+            raise SystemExit(1)
+
     # =============================================================
     # COMANDOS CLI (notificações)
     # =============================================================

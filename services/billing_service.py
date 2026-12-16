@@ -1325,11 +1325,16 @@ class BillingService:
         return hmac.compare_digest(token_esperado, token_recebido)
 
     @staticmethod
-    def processar_webhook(payload: dict) -> bool:
+    def processar_webhook(payload: dict, agora: datetime | None = None) -> bool:
         """Processa um evento de webhook do Asaas de forma idempotente.
         A validação do token do header é feita ANTES de chamar este
         método (ver routes/billing_routes.py) -- este método assume que
         o payload já é confiável.
+
+        `agora` só é passado pela reconciliação com o Asaas (ver
+        services/reconciliacao_asaas_service.py): o momento em que o
+        pagamento foi feito, para a renovação de Pix contar dele e não da
+        hora em que a reconciliação rodou. O webhook normal usa o agora real.
 
         Retorna True se processado (ou já tinha sido processado antes),
         False se o payload não tiver o formato mínimo esperado.
@@ -1503,7 +1508,8 @@ class BillingService:
         g.pop('nfse_avisos_pendentes', None)
         if assinatura:
             status_antes = assinatura.status
-            BillingService._aplicar_evento(assinatura, tipo_evento, payment, assinatura_nova=assinatura_nova)
+            BillingService._aplicar_evento(assinatura, tipo_evento, payment, assinatura_nova=assinatura_nova,
+                                           agora=agora)
             logger.info(
                 'Assinatura %s (usuario=%s): status %s -> %s (evento %s)',
                 assinatura.id, assinatura.usuario_id, status_antes, assinatura.status, tipo_evento,
@@ -1626,8 +1632,9 @@ class BillingService:
         return candidatos[0] if len(candidatos) == 1 else None
 
     @staticmethod
-    def _aplicar_evento(assinatura: Assinatura, tipo_evento: str, payment: dict = None, assinatura_nova: bool = False):
-        agora = datetime.now(timezone.utc)
+    def _aplicar_evento(assinatura: Assinatura, tipo_evento: str, payment: dict = None, assinatura_nova: bool = False,
+                        agora: datetime | None = None):
+        agora = agora or datetime.now(timezone.utc)
         if tipo_evento in EVENTOS_CONFIRMACAO_PAGAMENTO:
             pagamento_id = (payment or {}).get('id')
             if pagamento_id and pagamento_id == assinatura.gateway_ultimo_pagamento_confirmado_id:
@@ -1833,6 +1840,28 @@ class BillingService:
         ))
 
     @staticmethod
+    def _nota_fiscal_existente(payment_id: str):
+        """True se o pagamento já tem nota fiscal no Asaas (qualquer status
+        menos CANCELED), False se não tem, None se não deu para consultar.
+        GET /invoices?payment={id} -- https://docs.asaas.com/reference/listar-notas-fiscais
+        (a chave da API precisa da permissão INVOICE:READ)."""
+        try:
+            resp = requests.get(
+                f'{BillingService._base_url()}/invoices',
+                params={'payment': payment_id, 'limit': 100},
+                headers=BillingService._headers(),
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+            if resp.status_code != 200:
+                logger.warning('Asaas respondeu %s ao listar notas do pagamento %s', resp.status_code, payment_id)
+                return None
+            notas = (resp.json() or {}).get('data') or []
+        except (requests.RequestException, ValueError, AttributeError):
+            logger.exception('Erro ao listar notas fiscais do pagamento %s', payment_id)
+            return None
+        return any(isinstance(n, dict) and n.get('status') != 'CANCELED' for n in notas)
+
+    @staticmethod
     def _agendar_nota_fiscal(payment_id: str, valor: float):
         """Agenda a emissão automática da NFS-e de uma cobrança
         confirmada (Pix avulso ou parcela de assinatura por cartão --
@@ -1884,6 +1913,20 @@ class BillingService:
                 payment_id,
             )
             return
+        # Reconciliação com o Asaas (depois de restaurar um backup): o
+        # pagamento pode ter tido a nota agendada antes da perda de dados.
+        # Só agenda se o Asaas confirmar que não há nota para ele; na
+        # dúvida (erro ao consultar), não agenda e a reconciliação lista o
+        # pagamento para conferir à mão -- nota duplicada é pior que faltar.
+        reconciliacao = g.get('reconciliacao_asaas')
+        if reconciliacao is not None:
+            existe = BillingService._nota_fiscal_existente(payment_id)
+            if existe is not False:
+                motivo = 'já tem nota no Asaas' if existe else 'não deu para consultar as notas no Asaas'
+                logger.info('Reconciliação: nota fiscal do pagamento %s não agendada (%s)', payment_id, motivo)
+                reconciliacao.setdefault('nfse_puladas', []).append((payment_id, motivo))
+                return
+        competencia = reconciliacao.get('agora') if reconciliacao else None
         try:
             resp = requests.post(
                 f'{BillingService._base_url()}/invoices',
@@ -1893,7 +1936,7 @@ class BillingService:
                     'serviceDescription': DESCRICAO_SERVICO_NFSE,
                     # Competência no fuso de São Paulo, não em UTC --
                     # ver _data_competencia_nfse.
-                    'effectiveDate': _data_competencia_nfse(),
+                    'effectiveDate': _data_competencia_nfse(competencia),
                     'municipalServiceCode': CODIGO_SERVICO_MUNICIPAL_NFSE,
                     'municipalServiceName': DESCRICAO_SERVICO_NFSE,
                     # HISTÓRICO DE VALORES JÁ REJEITADOS (Portal
