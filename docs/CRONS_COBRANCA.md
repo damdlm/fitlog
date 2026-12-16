@@ -103,6 +103,20 @@ exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
   ganhar a disputa, o Asaas manda `PAYMENT_CONFIRMED`/`RECEIVED` da mesma
   cobrança: com a marca, o acesso volta como era (sem estender o período) e a
   marca é apagada. Sem a marca, a mesma confirmação continua sendo reenvio.
+  Se a pessoa já tinha pedido o cancelamento (mesmo em atraso), ele continua
+  valendo. Se a assinatura do cartão foi apagada no Asaas durante a disputa,
+  o mês pago volta como cancelamento agendado (fim = 1 mês depois da
+  confirmação), porque ninguém vai cobrar o mês seguinte.
+- **Liquidação do cartão**: o `PAYMENT_RECEIVED` que chega ~30 dias depois do
+  `PAYMENT_CONFIRMED` do mesmo mês não é pagamento novo (já está em
+  `pagamentos_recebidos`): não desfaz cancelamento nem troca a assinatura.
+- **Assinatura de cartão** só é adotada (ou substituída) por uma confirmação
+  de pagamento ainda não contado. Eventos atrasados de uma cobrança antiga não
+  religam uma assinatura que o app já apagou.
+- **Campos do webhook com tamanho limitado**: dos dados do cartão só ficam os 4
+  últimos dígitos e a bandeira (até 30 letras); um `id` de evento com mais de
+  80 caracteres vira hash (o reenvio gera o mesmo hash). Antes, um valor maior
+  que a coluna derrubava o webhook no Postgres e o Asaas pausava a fila.
 - **`PAYMENT_RECEIVED_IN_CASH_UNDONE`** (recebimento em dinheiro desfeito no
   painel) cancela, se for o pagamento que liberou o acesso.
 - **Admin desativa um aluno** (ele não entra mais no app, nem para cancelar):
@@ -121,6 +135,26 @@ exemplo: `services/**`, `models.py`, `app.py`, `utils/**`, `requirements.txt`.
 
 Cenários de ponta a ponta (normais e adversos) em
 `tests/unit/test_services/test_billing_cenarios.py`.
+
+Histórias aleatórias em `tests/unit/test_services/test_billing_invariantes.py`:
+cada semente sorteia 30 passos (gerar/pagar Pix, assinar/renovar/atrasar/
+liquidar cartão, estorno, contestação ganha ou perdida, cancelar, apagar no
+Asaas, reenviar evento, passar dias com os crons, ganhar/perder alunos) e
+confere as regras abaixo depois de cada passo. Na CI rodam 160 sementes; para
+uma varredura maior: `BILLING_INVARIANTES_SEMENTES=3000 pytest
+tests/unit/test_services/test_billing_invariantes.py -n auto --no-cov`.
+Quando uma semente falha, a mensagem traz a sequência de passos.
+
+- status sempre válido; nunca volta a `trialing` depois de pagar;
+- financeiro = exatamente os pagamentos confirmados (um registro por
+  pagamento) e uma nota fiscal por pagamento;
+- acesso premium coerente com o status, a carência e o trial;
+- Pix ativo tem data de fim; cancelamento agendado tem data de fim, e depois
+  dos crons nenhum cancelamento vencido continua ativo;
+- cartão ativo sem cancelamento tem uma assinatura viva no Asaas, e nunca há
+  duas assinaturas de cartão cobrando o mesmo cliente;
+- professor com mais de 2 alunos bloqueado/cancelado não gerencia alunos;
+- reenviar qualquer evento já entregue não muda nada.
 
 ## Reconciliação com o Asaas (depois de restaurar um backup)
 

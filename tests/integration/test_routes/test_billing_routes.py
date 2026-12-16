@@ -1032,3 +1032,33 @@ class TestLinkDasNotificacoesDeBilling:
             f'clicar na notificação de upgrade de plano levou a {resp.status_code} '
             f'em {url_da_notificacao}'
         )
+
+# ---------------------------------------------------------------------
+# Quem não é aluno nem professor, e cancelar sem cobrança configurada
+# ---------------------------------------------------------------------
+class TestTelasParaQuemNaoAssina:
+    def test_admin_e_mandado_para_o_inicio(self, client, app):
+        with app.app_context():
+            admin = _criar_usuario('admin_billing', tipo_usuario='admin')
+            db.session.commit()
+            _login(client, admin)
+        for url in ('/billing/minha-assinatura', '/billing/minha-assinatura/faturas', '/billing/api/minha-assinatura'):
+            resp = client.get(url)
+            assert resp.status_code == 302, url
+            assert '/billing' not in resp.headers['Location'], url
+
+
+class TestCancelarSemCobrancaConfigurada:
+    def test_runtime_error_vira_aviso_e_nao_erro_500(self, client, app, monkeypatch):
+        with app.app_context():
+            aluno = _criar_usuario('aluno_cancel_rt')
+            db.session.commit()
+            _login(client, aluno)
+
+        def sem_chave(usuario):
+            raise RuntimeError('ASAAS_API_KEY não configurada')
+        monkeypatch.setattr(BillingService, 'cancelar_assinatura', staticmethod(sem_chave))
+        resp = client.post('/billing/cancelar')
+        assert resp.status_code == 302 and resp.headers['Location'].endswith('/billing/minha-assinatura')
+        with client.session_transaction() as sess:
+            assert any('ainda não está disponível' in m for _, m in sess.get('_flashes', []))

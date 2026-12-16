@@ -400,3 +400,48 @@ class TestComando:
         monkeypatch.setattr(BillingService, 'processar_webhook', staticmethod(quebrar))
         r = _invoke(app, '--desde', date.today().isoformat(), '--executar')
         assert r.exit_code == 1 and 'ERRO no pagamento pay_ce' in r.output
+
+
+# ------------------------------------------------- respostas ruins do Asaas
+class TestAsaasRespondendoMal:
+    def test_resposta_que_nao_e_json_para_sem_mudar_nada(self, asaas, monkeypatch):
+        a = _vencida('naojson')
+        monkeypatch.setattr(billing.requests, 'get', lambda *a, **k: _Resp(200, None))
+        with pytest.raises(AsaasIndisponivelError, match='não é JSON'):
+            _reconciliar()
+        db.session.refresh(a)
+        assert a.status == 'past_due' and PagamentoRecebido.query.count() == 0
+
+    def test_queda_de_rede_para_sem_mudar_nada(self, asaas, monkeypatch):
+        _vencida('rede')
+
+        def cair(*a, **k):
+            raise billing.requests.ConnectionError('sem rede')
+        monkeypatch.setattr(billing.requests, 'get', cair)
+        with pytest.raises(AsaasIndisponivelError, match='sem rede'):
+            _reconciliar()
+        assert PagamentoRecebido.query.count() == 0
+
+    def test_falha_ao_aplicar_estorno_vai_para_erros_e_nao_para_estornos(self, asaas, monkeypatch):
+        a = _assinatura('esterr', status='active', forma_pagamento='pix',
+                        periodo_atual_fim=AGORA + timedelta(days=20),
+                        gateway_ultimo_pagamento_confirmado_id='pay_esterr')
+        asaas.pagamento('pay_esterr', customer='cus_esterr', status='REFUNDED', dateCreated='2026-11-01')
+
+        def quebrar(payload, agora=None):
+            raise RuntimeError('banco caiu')
+        monkeypatch.setattr(BillingService, 'processar_webhook', staticmethod(quebrar))
+        rel = _reconciliar()
+        assert rel.estornos == [] and [e[0] for e in rel.erros] == ['pay_esterr']
+        db.session.refresh(a)
+        assert a.status == 'active'
+
+    def test_estorno_que_o_app_ignorou_nao_e_reaplicado(self, asaas):
+        """Marca de reconciliação já gravada para o estorno: não reaplica."""
+        _assinatura('estmarc', status='active', forma_pagamento='pix',
+                    periodo_atual_fim=AGORA + timedelta(days=20),
+                    gateway_ultimo_pagamento_confirmado_id='pay_estmarc')
+        asaas.pagamento('pay_estmarc', customer='cus_estmarc', status='REFUNDED', dateCreated='2026-11-01')
+        db.session.add(EventoWebhookAsaas(event_id='reconc:pay_estmarc:PAYMENT_REFUNDED', tipo_evento='PAYMENT_REFUNDED'))
+        db.session.commit()
+        assert _reconciliar().estornos == []

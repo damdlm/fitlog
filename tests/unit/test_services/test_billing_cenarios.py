@@ -1545,3 +1545,141 @@ class TestCriarProfessorPeloServico:
         prof = ProfessorService.criar_professor({'username': 'prof_admin', 'email': 'prof_admin@t.com',
                                                  'password': 'SenhaForte123!'})
         assert prof is not None and prof.assinatura is not None and prof.assinatura.status == 'trialing'
+
+
+# =====================================================================
+# Rodada 6 -- defeitos achados pelos testes de invariantes
+# (tests/unit/test_services/test_billing_invariantes.py). Cada um vira um
+# cenário fixo aqui para não depender do sorteio.
+# =====================================================================
+class TestRegressoesRodada6:
+    def _assinar_cartao(self, asaas, u, plano):
+        BillingService.criar_assinatura_checkout(u, plano)
+        pagamento = asaas.checkout_pago(u.assinatura.gateway_customer_id, plano.preco_centavos / 100)
+        webhook('PAYMENT_CONFIRMED', pagamento)
+        return pagamento
+
+    def test_evento_de_cobranca_antiga_nao_readota_assinatura_apagada(self, asaas, seed_planos):
+        """Cartão cancelado, voltou pelo Pix (o app apaga a recorrência do
+        cartão): eventos atrasados da cobrança antiga do cartão não podem
+        religar aquela assinatura nem trocar a forma de pagamento."""
+        u = usuario()
+        p1 = self._assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        BillingService.cancelar_assinatura(u)
+        gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        a = u.assinatura
+        assert a.gateway_subscription_id is None and a.forma_pagamento == 'pix' and a.status == 'active'
+        for evento in ('PAYMENT_UPDATED', 'PAYMENT_OVERDUE', 'PAYMENT_RECEIVED'):
+            webhook(evento, {**p1, 'status': 'RECEIVED' if evento == 'PAYMENT_RECEIVED' else p1['status']})
+            assert a.gateway_subscription_id is None and a.forma_pagamento == 'pix', evento
+            assert a.status == 'active' and a.cancelado_em is None, evento
+        assert PagamentoRecebido.query.count() == 2
+
+    def test_liquidacao_do_cartao_30_dias_depois_nao_e_pagamento_novo(self, asaas, seed_planos):
+        u = usuario()
+        p1 = self._assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        a = u.assinatura
+        p2 = asaas.cobranca_cartao(p1['subscription'])          # mês 2 já confirmado
+        webhook('PAYMENT_CONFIRMED', p2)
+        BillingService.cancelar_assinatura(u)
+        fim = a.periodo_atual_fim
+        # o dinheiro do mês 1 cai agora: RECEIVED de uma cobrança já contada
+        asaas.cobrancas[p1['id']]['status'] = 'RECEIVED'
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[p1['id']])
+        assert a.cancelado_em is not None, 'liquidação desfez o cancelamento'
+        assert a.periodo_atual_fim == fim and PagamentoRecebido.query.count() == 2 and len(asaas.notas) == 2
+
+    def test_contestacao_ganha_depois_de_cancelar_em_atraso_nao_reativa(self, asaas, seed_planos):
+        """Semente 83: atrasou, cancelou, contestação aberta e ganha -- não
+        pode voltar a 'active' com a assinatura do cartão já apagada."""
+        u = usuario()
+        p1 = self._assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        a = u.assinatura
+        p2 = asaas.cobranca_cartao(p1['subscription'], status='OVERDUE')
+        webhook('PAYMENT_OVERDUE', p2)
+        assert a.status == 'past_due'
+        BillingService.cancelar_assinatura(u)
+        webhook('SUBSCRIPTION_DELETED', subscription={**asaas.assinaturas[p1['subscription']], 'deleted': True})
+        asaas.cobrancas[p1['id']]['status'] = 'CHARGEBACK_REQUESTED'
+        webhook('PAYMENT_CHARGEBACK_REQUESTED', asaas.cobrancas[p1['id']])
+        asaas.cobrancas[p1['id']]['status'] = 'RECEIVED'
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[p1['id']])
+        assert not (a.status == 'active' and a.cancelado_em is None)
+
+    def test_contestacao_ganha_com_cartao_vivo_devolve_o_acesso_e_mantem_cancelamento(self, asaas, seed_planos):
+        u = usuario()
+        p1 = self._assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        a = u.assinatura
+        asaas.cobrancas[p1['id']]['status'] = 'CHARGEBACK_REQUESTED'
+        webhook('PAYMENT_CHARGEBACK_REQUESTED', asaas.cobrancas[p1['id']])
+        assert a.status == 'canceled'
+        asaas.cobrancas[p1['id']]['status'] = 'RECEIVED'
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[p1['id']])
+        assert a.status == 'active' and a.cancelado_em is None
+
+
+    def test_contestacao_ganha_com_cartao_ja_apagado_devolve_so_o_mes_pago(self, asaas, seed_planos):
+        """Contestação aberta, o Asaas apaga a assinatura do cartão, e depois
+        a disputa é ganha: o mês foi pago, então o acesso volta -- mas como
+        cancelamento agendado, porque ninguém vai cobrar o mês seguinte."""
+        u = usuario()
+        p1 = self._assinar_cartao(asaas, u, seed_planos['aluno_fit'])
+        a = u.assinatura
+        sid = p1['subscription']
+        asaas.cobrancas[p1['id']]['status'] = 'CHARGEBACK_REQUESTED'
+        webhook('PAYMENT_CHARGEBACK_REQUESTED', asaas.cobrancas[p1['id']])
+        asaas.assinaturas[sid]['deleted'] = True
+        webhook('SUBSCRIPTION_DELETED', subscription=asaas.assinaturas[sid])
+        assert a.status == 'canceled' and a.gateway_subscription_id is None
+        asaas.cobrancas[p1['id']]['status'] = 'RECEIVED'
+        webhook('PAYMENT_RECEIVED', asaas.cobrancas[p1['id']])
+        assert a.status == 'active' and a.acesso_premium_ativo()
+        assert a.cancelado_em is not None, 'cartão sem recorrência ficaria "ativo" para sempre'
+        assert PagamentoRecebido.query.count() == 1
+        expira(u, periodo_atual_fim=timedelta(days=31))
+        rodar_crons()
+        db.session.refresh(a)
+        assert a.status == 'canceled'
+
+
+class TestCamposDoWebhookComTamanhoLimitado:
+    """No Postgres, texto maior que a coluna derruba o INSERT, o webhook
+    devolve 500 e o Asaas pausa a fila (rodar também com TEST_DATABASE_URL)."""
+
+    def _cartao(self, asaas, u, credit_card):
+        BillingService.criar_assinatura_checkout(u, seed := Plano.query.filter_by(codigo='aluno_fit').first())
+        pagamento = asaas.checkout_pago(u.assinatura.gateway_customer_id, seed.preco_centavos / 100)
+        pagamento['creditCard'] = credit_card
+        asaas.cobrancas[pagamento['id']]['creditCard'] = credit_card
+        assert webhook('PAYMENT_CONFIRMED', pagamento) is True
+        db.session.commit()
+        return u.assinatura
+
+    @pytest.mark.parametrize('cartao, digitos, bandeira', [
+        ({'creditCardNumber': '4242', 'creditCardBrand': 'VISA'}, '4242', 'VISA'),
+        ({'creditCardNumber': '**** **** **** 1234', 'creditCardBrand': 'MASTERCARD'}, '1234', 'MASTERCARD'),
+        ({'creditCardNumber': 5678, 'creditCardBrand': 'B' * 50}, '5678', 'B' * 30),
+        ({'creditCardNumber': '12'}, None, None),
+        ('texto', None, None),
+        (['lista'], None, None),
+    ])
+    def test_cartao_estranho_nao_quebra_e_guarda_so_4_digitos(self, asaas, seed_planos, cartao, digitos, bandeira):
+        a = self._cartao(asaas, usuario(), cartao)
+        assert a.status == 'active'
+        assert a.cartao_ultimos_digitos == digitos and a.cartao_bandeira == bandeira
+
+    def test_event_id_gigante_vira_hash_e_continua_idempotente(self, asaas, seed_planos):
+        u = usuario()
+        BillingService.criar_pagamento_pix_ativacao(u, seed_planos['aluno_fit'])
+        pago = asaas.pagar_pix(max(asaas.cobrancas))
+        gigante = 'evt_' + 'x' * 300
+        assert webhook('PAYMENT_RECEIVED', pago, evt_id=gigante) is True
+        db.session.commit()
+        assert webhook('PAYMENT_RECEIVED', pago, evt_id=gigante) is True
+        eventos = EventoWebhookAsaas.query.all()
+        assert len(eventos) == 1 and len(eventos[0].event_id) <= 80
+        assert PagamentoRecebido.query.count() == 1
+
+    def test_tipo_de_evento_gigante_desconhecido_nao_quebra(self, asaas, seed_planos):
+        assert BillingService.processar_webhook({'id': 'evt_t', 'event': 'X' * 200, 'payment': {}}) in (True, False)
+        db.session.commit()

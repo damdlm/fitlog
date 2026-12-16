@@ -21,6 +21,7 @@ Duas responsabilidades bem separadas de propósito:
 """
 
 import calendar
+import hashlib
 import hmac
 import logging
 import re
@@ -153,6 +154,9 @@ EVENTOS_CANCELAMENTO = (
 # PAYMENT_CONFIRMED/RECEIVED da MESMA cobrança -- sem a marca, isso parecia
 # um reenvio e era ignorado (a pessoa ficava cancelada com o dinheiro de volta).
 TIPO_MARCA_CONTESTACAO = 'MARCA_CONTESTACAO'
+# Mesma marca, para quem já tinha pedido o cancelamento antes da contestação:
+# se o lojista ganhar, o cancelamento continua valendo.
+TIPO_MARCA_CONTESTACAO_COM_CANCELAMENTO = 'MARCA_CONTESTACAO_COM_CANCELAMENTO'
 
 
 def _id_marca_contestacao(payment_id: str) -> str:
@@ -1405,6 +1409,15 @@ class BillingService:
         if not event_id or not tipo_evento or not isinstance(event_id, str) or not isinstance(tipo_evento, str):
             logger.warning('Webhook Asaas sem id/event no payload, ignorado. Chaves recebidas: %s', sorted(payload.keys()) if isinstance(payload, dict) else type(payload).__name__)
             return False
+        # A coluna event_id tem 80 caracteres e tipo_evento 60. Um id maior
+        # (formato novo do Asaas, ou lixo) faria o INSERT falhar no Postgres,
+        # o webhook responderia 500 e o Asaas reenviaria até pausar a fila
+        # -- travando TODOS os pagamentos seguintes. Ids longos viram um hash
+        # (estável: o reenvio do mesmo evento gera o mesmo hash, então a
+        # idempotência continua valendo).
+        if len(event_id) > 80:
+            event_id = 'sha256:' + hashlib.sha256(event_id.encode('utf-8')).hexdigest()
+        tipo_evento_registro = tipo_evento[:60]
 
         # Eventos PAYMENT_* trazem os dados em payload['payment'].
         # Eventos SUBSCRIPTION_* (ex: SUBSCRIPTION_DELETED, tratado
@@ -1449,7 +1462,7 @@ class BillingService:
         if tipo_evento.startswith('INVOICE_'):
             invoice = payload.get('invoice') if isinstance(payload.get('invoice'), dict) else {}
             BillingService._registrar_evento_nota_fiscal(tipo_evento, invoice)
-            db.session.add(EventoWebhookAsaas(event_id=event_id, tipo_evento=tipo_evento))
+            db.session.add(EventoWebhookAsaas(event_id=event_id, tipo_evento=tipo_evento_registro))
             try:
                 db.session.commit()
             except IntegrityError:
@@ -1531,8 +1544,24 @@ class BillingService:
 
         # True quando este evento apresenta uma assinatura recorrente (cartão)
         # que ainda não era a da conta: é o PRIMEIRO pagamento dela.
+        # Pagamento que já está no histórico financeiro não é novo: no cartão o
+        # Asaas manda CONFIRMED na cobrança e RECEIVED ~30 dias depois (quando
+        # o dinheiro cai), já com outro mês confirmado ou até outra assinatura.
+        # Tratar isso como pagamento novo trocava a assinatura atual pela
+        # antiga (cancelando no Asaas a que estava cobrando) e desfazia
+        # cancelamentos agendados.
+        pagamento_conhecido = bool(
+            tipo_evento in EVENTOS_CONFIRMACAO_PAGAMENTO and _texto(payment.get('id'))
+            and PagamentoRecebido.query.filter_by(gateway_payment_id=_texto(payment.get('id'))).first()
+        )
         assinatura_nova = False
-        if assinatura and subscription_id and not assinatura.gateway_subscription_id:
+        if (assinatura and subscription_id and not assinatura.gateway_subscription_id
+                and tipo_evento in EVENTOS_CONFIRMACAO_PAGAMENTO and not pagamento_conhecido):
+            # Só um PAGAMENTO CONFIRMADO apresenta a assinatura de cartão
+            # nova. Antes, qualquer evento (estorno, atraso, exclusão) de uma
+            # cobrança de cartão antiga religava a assinatura já apagada a
+            # quem tinha trocado para o Pix ou cancelado -- e aí o atraso ou
+            # a exclusão dela derrubava quem estava em dia.
             assinatura.gateway_subscription_id = subscription_id
             assinatura_nova = True
         elif (
@@ -1540,6 +1569,7 @@ class BillingService:
             and assinatura.gateway_subscription_id
             and subscription_id != assinatura.gateway_subscription_id
             and tipo_evento in EVENTOS_CONFIRMACAO_PAGAMENTO
+            and not pagamento_conhecido
         ):
             # Chegou um pagamento confirmado de uma subscription
             # DIFERENTE da que já tínhamos salva -- acontece quando um
@@ -1565,10 +1595,18 @@ class BillingService:
         # sandbox); se o nome do campo vier diferente, isto
         # simplesmente não preenche nada -- não quebra o resto do
         # processamento do webhook.
-        credit_card = payment.get('creditCard') or {}
-        if assinatura and credit_card.get('creditCardNumber'):
-            assinatura.cartao_ultimos_digitos = credit_card.get('creditCardNumber')
-            assinatura.cartao_bandeira = credit_card.get('creditCardBrand')
+        # As colunas têm 4 (dígitos) e 30 (bandeira) caracteres: se o Asaas
+        # mandar o número mascarado ("**** **** **** 4242"), um tipo
+        # inesperado ou uma bandeira longa, o INSERT falharia no Postgres e o
+        # webhook inteiro (inclusive a liberação do acesso) voltaria 500.
+        # Guardamos só os 4 últimos dígitos e a bandeira cortada.
+        credit_card = payment.get('creditCard')
+        if assinatura and isinstance(credit_card, dict):
+            digitos = re.sub(r'\D', '', str(credit_card.get('creditCardNumber') or ''))[-4:]
+            if len(digitos) == 4:
+                assinatura.cartao_ultimos_digitos = digitos
+                bandeira = credit_card.get('creditCardBrand')
+                assinatura.cartao_bandeira = str(bandeira)[:30] if bandeira else None
 
         g.pop('nfse_avisos_pendentes', None)
         if assinatura:
@@ -1602,7 +1640,7 @@ class BillingService:
                 subscription_id, external_reference, customer_id,
             )
 
-        db.session.add(EventoWebhookAsaas(event_id=event_id, tipo_evento=tipo_evento))
+        db.session.add(EventoWebhookAsaas(event_id=event_id, tipo_evento=tipo_evento_registro))
         try:
             db.session.commit()
         except IntegrityError:
@@ -1754,7 +1792,25 @@ class BillingService:
                     # como era, sem estender o período (é o mesmo pagamento).
                     db.session.delete(marca)
                     assinatura.status = 'active'
-                    assinatura.cancelado_em = None
+                    sem_recorrencia = assinatura.forma_pagamento == 'cartao' and not assinatura.gateway_subscription_id
+                    if sem_recorrencia:
+                        # A assinatura de cartão foi apagada no Asaas depois da
+                        # contestação: o mês pago volta, mas ninguém vai cobrar
+                        # o próximo -- fica como cancelamento agendado e
+                        # finalizar_cancelamentos_agendados encerra no fim.
+                        # O cartão não guarda periodo_atual_fim (quem sabe a
+                        # data é o Asaas) e sem ela o cron nunca encerraria:
+                        # o fim é um mês depois da confirmação deste pagamento.
+                        assinatura.cancelado_em = assinatura.cancelado_em or agora
+                        if assinatura.periodo_atual_fim is None:
+                            registro = PagamentoRecebido.query.filter_by(gateway_payment_id=pagamento_id).first()
+                            confirmado = Assinatura._aware(registro.confirmado_em) if registro else agora
+                            assinatura.periodo_atual_fim = _proximo_vencimento_mensal(confirmado)
+                    elif marca.tipo_evento != TIPO_MARCA_CONTESTACAO_COM_CANCELAMENTO:
+                        assinatura.cancelado_em = None
+                    # (se a pessoa já tinha pedido o cancelamento antes da
+                    # contestação, ele continua valendo: a assinatura de cartão
+                    # já foi apagada no Asaas e o acesso vai até o fim do período)
                     assinatura.carencia_termina_em = None
                     assinatura.vencido_em = None
                     assinatura.ultima_notificacao_vencimento_dias = None
@@ -1762,8 +1818,12 @@ class BillingService:
                                 assinatura.id, pagamento_id)
                     BillingService._registrar_pagamento_recebido(assinatura, payment)
                     return
-            if pagamento_id and pagamento_id == assinatura.gateway_ultimo_pagamento_confirmado_id:
-                # Este pagamento JÁ foi contabilizado (Pix dispara CONFIRMED e
+            if pagamento_id and (
+                pagamento_id == assinatura.gateway_ultimo_pagamento_confirmado_id
+                or PagamentoRecebido.query.filter_by(gateway_payment_id=pagamento_id).first() is not None
+            ):
+                # Este pagamento JÁ foi contabilizado (inclusive um mês antigo
+                # do cartão cujo RECEIVED chega ~30 dias depois do CONFIRMED) (Pix dispara CONFIRMED e
                 # depois RECEIVED; o Asaas também reenvia eventos, e o painel
                 # tem "reenviar"). Reprocessar estendia o período a cada
                 # reenvio e reativava assinatura que já tinha vencido.
@@ -1921,13 +1981,25 @@ class BillingService:
                     (payment or {}).get('id'), assinatura.gateway_ultimo_pagamento_confirmado_id,
                 )
             else:
+                status_antes = assinatura.status
+                cancelamento_ja_pedido = assinatura.cancelado_em is not None
                 assinatura.status = 'canceled'
                 assinatura.cancelado_em = agora
+                if tipo_evento == 'SUBSCRIPTION_DELETED':
+                    # A assinatura de cartão não existe mais no Asaas: esquece o
+                    # vínculo, para nada (nem uma contestação ganha depois)
+                    # tratar como "cartão ativo" algo que ninguém está cobrando.
+                    assinatura.gateway_subscription_id = None
                 pagamento_id = (payment or {}).get('id')
+                # A marca só guarda o que a contestação TIROU: quem já estava
+                # cancelado não tem acesso a devolver.
                 if (tipo_evento == 'PAYMENT_CHARGEBACK_REQUESTED' and pagamento_id
+                        and status_antes in ('active', 'past_due', 'blocked')
                         and not EventoWebhookAsaas.query.filter_by(event_id=_id_marca_contestacao(pagamento_id)).first()):
-                    db.session.add(EventoWebhookAsaas(event_id=_id_marca_contestacao(pagamento_id),
-                                                      tipo_evento=TIPO_MARCA_CONTESTACAO))
+                    db.session.add(EventoWebhookAsaas(
+                        event_id=_id_marca_contestacao(pagamento_id),
+                        tipo_evento=(TIPO_MARCA_CONTESTACAO_COM_CANCELAMENTO if cancelamento_ja_pedido
+                                     else TIPO_MARCA_CONTESTACAO)))
         else:
             # Antes era logger.debug -- INVISÍVEL em produção, já que
             # app.logger está configurado pra nível INFO (ver app.py).
