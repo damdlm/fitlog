@@ -199,16 +199,17 @@ class TestMain:
         recebido = {}
         monkeypatch.setattr(bk, '_cliente_s3', lambda: 'cli')
         monkeypatch.setattr(bk, 'executar', lambda cli, b, url, **kw: recebido.update(kw))
-        monkeypatch.setattr(bk, 'conferir_espaco', lambda url, lim: recebido.update(limite=lim))
+        monkeypatch.setattr(bk, 'conferir_espaco', lambda url, lim, wal: recebido.update(limite=lim, wal=wal))
         assert bk.main() == 0
-        assert recebido['manter'] == (14, 5, 6) and recebido['limite'] == 3.0
+        assert recebido['manter'] == (14, 5, 6)
+        assert recebido['limite'] == 3.0 and recebido['wal'] == 500.0
 
     def test_sucesso_sai_com_0_e_le_a_retencao(self, monkeypatch):
         self._env(monkeypatch, BACKUP_MANTER_DIARIOS='2')
         recebido = {}
         monkeypatch.setattr(bk, '_cliente_s3', lambda: 'cli')
         monkeypatch.setattr(bk, 'executar', lambda cli, b, url, **kw: recebido.update(kw, cli=cli, b=b))
-        monkeypatch.setattr(bk, 'conferir_espaco', lambda url, lim: None)
+        monkeypatch.setattr(bk, 'conferir_espaco', lambda url, lim, wal: None)
         assert bk.main() == 0
         assert recebido['manter'] == (2, 5, 6)  # diários vem da variável and recebido['prefixo'] == 'postgres/'
         assert recebido['cli'] == 'cli' and recebido['b'] == 'bkt'
@@ -262,43 +263,84 @@ class TestMain:
         assert criado['endpoint_url'] == 'https://s3' and criado['region_name'] == 'auto'
 
 
-def _psql(saida='', rc=0, erro=None):
+GB, MB = 1024 ** 3, 1024 ** 2
+
+
+def _psql(banco=int(0.5 * GB), wal=170 * MB, falha_ha=-1, erro=None, rc_wal=0):
+    """Simula o psql respondendo pela consulta: tamanho do banco, soma do
+    pg_wal e segundos desde a última falha de arquivamento."""
     chamadas = []
 
     def run(cmd, capture_output, text):
         chamadas.append(cmd)
         if erro:
             raise erro
-        return subprocess.CompletedProcess(cmd, rc, saida, 'falha de conexão' if rc else '')
+        sql = cmd[-1]
+        if 'pg_database_size' in sql:
+            return subprocess.CompletedProcess(cmd, 0, f'{banco}\n', '')
+        if 'pg_ls_waldir' in sql:
+            if rc_wal:
+                return subprocess.CompletedProcess(cmd, 1, '', 'permission denied for function pg_ls_waldir')
+            return subprocess.CompletedProcess(cmd, 0, f'{wal}\n', '')
+        assert 'pg_stat_archiver' in sql
+        return subprocess.CompletedProcess(cmd, 0, f'{falha_ha}\n', '')
     run.chamadas = chamadas
     return run
 
 
+@pytest.fixture
+def avisos(monkeypatch):
+    lista = []
+    monkeypatch.setattr(bk, '_avisar_sentry', lambda **kw: lista.append(kw['mensagem']))
+    return lista
+
+
 class TestEspaco:
-    def test_abaixo_do_limite_so_registra(self, monkeypatch, capsys):
-        avisos = []
-        monkeypatch.setattr(bk, '_avisar_sentry', lambda **kw: avisos.append(kw))
-        run = _psql(f'{int(0.5 * 1024 ** 3)}\n')
-        assert bk.conferir_espaco(URL, 3, executar=run) == pytest.approx(0.5)
-        assert avisos == [] and run.chamadas[0][0] == 'psql'
+    def test_tudo_normal_so_registra(self, avisos, capsys):
+        run = _psql()
+        m = bk.conferir_espaco(URL, 3, 500, executar=run)
+        assert m['banco_gb'] == pytest.approx(0.5) and m['wal_mb'] == pytest.approx(170)
+        assert m['arquivamento_ok'] is True and avisos == []
+        assert all(c[0] == 'psql' for c in run.chamadas) and len(run.chamadas) == 3
         out = capsys.readouterr().out
-        assert '0.50 GB' in out and 'SENHA_SECRETA' not in out
+        assert '0.50 GB' in out and '170 MB' in out and 'em dia' in out
+        assert 'SENHA_SECRETA' not in out
 
-    def test_acima_do_limite_avisa_o_sentry(self, monkeypatch, capsys):
-        avisos = []
-        monkeypatch.setattr(bk, '_avisar_sentry', lambda **kw: avisos.append(kw))
-        assert bk.conferir_espaco(URL, 3, executar=_psql(str(int(3.2 * 1024 ** 3)))) > 3
-        assert len(avisos) == 1 and '3.20 GB' in avisos[0]['mensagem']
-        assert 'ALERTA' in capsys.readouterr().out
+    def test_banco_acima_do_limite_avisa(self, avisos):
+        bk.conferir_espaco(URL, 3, 500, executar=_psql(banco=int(3.2 * GB)))
+        assert len(avisos) == 1 and '3.20 GB' in avisos[0]
 
-    def test_limite_zero_desliga_o_aviso(self, monkeypatch):
-        monkeypatch.setattr(bk, '_avisar_sentry', lambda **kw: pytest.fail('não devia avisar'))
-        assert bk.conferir_espaco(URL, 0, executar=_psql(str(10 * 1024 ** 3))) == 10
+    def test_wal_acumulado_avisa(self, avisos):
+        bk.conferir_espaco(URL, 3, 500, executar=_psql(wal=800 * MB))
+        assert len(avisos) == 1 and '800 MB' in avisos[0] and 'PITR' in avisos[0]
 
-    @pytest.mark.parametrize('run', [_psql(rc=1), _psql('lixo'), _psql(erro=FileNotFoundError('psql'))])
-    def test_erro_ao_medir_nao_levanta(self, run, capsys):
-        assert bk.conferir_espaco(URL, 3, executar=run) is None
-        assert 'não consegui medir o banco' in capsys.readouterr().out
+    def test_arquivamento_falhando_avisa(self, avisos):
+        m = bk.conferir_espaco(URL, 3, 500, executar=_psql(falha_ha=1800))
+        assert m['arquivamento_ok'] is False
+        assert len(avisos) == 1 and 'há 30 min' in avisos[0]
+
+    def test_tudo_errado_manda_os_tres_avisos(self, avisos):
+        bk.conferir_espaco(URL, 3, 500, executar=_psql(banco=4 * GB, wal=2 * GB, falha_ha=60))
+        assert len(avisos) == 3
+
+    def test_limites_zero_desligam_os_avisos_de_tamanho(self, avisos):
+        bk.conferir_espaco(URL, 0, 0, executar=_psql(banco=10 * GB, wal=3 * GB))
+        assert avisos == []
+
+    def test_sem_permissao_no_pg_wal_mede_o_resto(self, avisos, capsys):
+        m = bk.conferir_espaco(URL, 3, 500, executar=_psql(rc_wal=1))
+        assert 'wal_mb' not in m and 'banco_gb' in m and 'arquivamento_ok' in m
+        assert 'permission denied' in capsys.readouterr().out
+
+    @pytest.mark.parametrize('erro', [FileNotFoundError('psql'), OSError('x')])
+    def test_erro_ao_medir_nao_levanta(self, erro, avisos, capsys):
+        assert bk.conferir_espaco(URL, 3, 500, executar=_psql(erro=erro)) == {}
+        assert 'consulta falhou' in capsys.readouterr().out
+
+    def test_saida_inesperada_nao_levanta(self, capsys):
+        def run(cmd, capture_output, text):
+            return subprocess.CompletedProcess(cmd, 0, 'lixo', '')
+        assert bk.conferir_espaco(URL, 3, 500, executar=run) == {}
 
     def test_aviso_por_mensagem_usa_capture_message(self, monkeypatch):
         monkeypatch.setenv('SENTRY_DSN', 'https://x@sentry.invalid/1')
