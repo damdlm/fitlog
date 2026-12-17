@@ -11,6 +11,9 @@ omit =
     venv/*
     .venv/*
     */__pycache__/*
+    # Roteiro que só roda contra o sandbox real do Asaas (ver
+    # docs/TESTE_SANDBOX_ASAAS.md); as travas dele têm teste próprio.
+    scripts/teste_sandbox_asaas.py
 
 [report]
 # Ordena os arquivos com menor cobertura primeiro, pra facilitar achar

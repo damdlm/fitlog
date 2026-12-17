@@ -156,6 +156,9 @@ Quando uma semente falha, a mensagem traz a sequência de passos.
 - professor com mais de 2 alunos bloqueado/cancelado não gerencia alunos;
 - reenviar qualquer evento já entregue não muda nada.
 
+Teste com o Asaas de verdade (sandbox, webhooks reais): ver
+`docs/TESTE_SANDBOX_ASAAS.md` e `scripts/teste_sandbox_asaas.py`.
+
 ## Reconciliação com o Asaas (depois de restaurar um backup)
 
 O backup do banco roda 2x por dia (`backup_service/`). Restaurar perde o que os

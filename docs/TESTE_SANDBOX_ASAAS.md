@@ -1,0 +1,117 @@
+# Teste da cobrança contra o sandbox do Asaas
+
+`scripts/teste_sandbox_asaas.py` testa a cobrança de ponta a ponta com o Asaas
+de verdade (ambiente sandbox, dinheiro de mentira): cria cobranças, paga,
+cancela, contesta, e confere se o app reagiu certo aos **webhooks reais**.
+Complementa os testes simulados (`tests/unit/test_services/test_billing_*.py`),
+que não conseguem mostrar o formato e a ordem reais dos eventos.
+
+Quando rodar: antes de publicar mudanças em `services/billing_service.py`,
+`services/reconciliacao_asaas_service.py` ou `routes/billing_routes.py`, ou se o
+Asaas anunciar mudança na API ou nos webhooks.
+
+## O que ele verifica
+
+| Etapa | O que faz |
+|---|---|
+| e00 | Confere as travas, liga a cobrança, cadastra (ou religa) o webhook de teste |
+| e01 | Pix gerado e pago: ativa, plano certo, ~1 mês, um registro no financeiro |
+| e02 | Estorno pedido por API: enquanto o Asaas não autoriza (ação crítica), o acesso continua |
+| e03 | Pix abandonado e apagado: continua no trial |
+| e04 | Cartão: checkout gera o link; pagamento ativa e adota a assinatura; formato dos dados do cartão |
+| e05 | Cancelar no cartão: mantém o mês pago, apaga no Asaas, `SUBSCRIPTION_DELETED` respeitado |
+| e06 | Cartão recusado: não ativa |
+| e07 | Contestação: corta o acesso e continua cortado na disputa (chave com permissão CHARGEBACK) |
+| e08 | Recebido em dinheiro e desfeito: ativa e depois cancela |
+| e09 | Reconciliação após "restaurar backup": acha, simula sem mudar, recupera, não repete |
+| e10 | Professor Pró → Premium no cartão: valor muda no Asaas; cobrança antiga não rebaixa o plano |
+| e11 | Fila de webhooks não interrompida; tipos e tamanho dos ids de evento recebidos |
+
+Leva uns 8 minutos. Não testável no sandbox: a liquidação do cartão ~30 dias
+depois, o atraso na renovação do cartão e a página do checkout (o pagamento é
+feito por API).
+
+## Travas (nunca roda contra a produção)
+
+O script sai com código 2, sem tocar em nada, se:
+
+- `TESTE_SANDBOX_CONFIRMO` não for `sim`;
+- `ASAAS_ENV` não for `sandbox`, ou a chave tiver `_prod_`;
+- o banco tiver algum usuário que não seja do teste (prefixo `sbx_`). O banco
+  de teste precisa ser novo e vazio: a etapa e09 apaga registros de pagamento
+  de propósito.
+
+## Ambiente no Railway (projeto fitlog, ambiente production)
+
+Tudo com o prefixo `teste-asaas-`, separado da produção. Custo: centavos por
+rodada; apague tudo no fim.
+
+**0. Chave do sandbox (uma vez só).** Na conta de sandbox do Asaas
+(Configurações > Sandbox para criar a conta; Integrações para gerar a chave,
+com a permissão CHARGEBACK). Guardar no Railway como **variável compartilhada**
+do ambiente (Project Settings > Shared Variables): `ASAAS_SANDBOX_API_KEY`.
+Variável compartilhada só chega a um serviço que a referencie, então a
+produção não a recebe. A chave começa com `$aact_hmlg_`.
+
+**1. Banco:** template PostgreSQL, renomear para `teste-asaas-postgres`.
+
+**2. Serviço `teste-asaas-web`** (recebe os webhooks):
+
+- Fonte: repositório `damdlm/fitlog`, fixado no commit a testar.
+- Start: `gunicorn -c gunicorn.conf.py app:app`; pré-deploy: `alembic upgrade head`;
+  healthcheck `/health`; limite 1 vCPU / 0,5 GB.
+- Domínio público gerado, porta 8080 (`teste-asaas-web-production.up.railway.app`).
+- Variáveis:
+
+| Variável | Valor |
+|---|---|
+| `FLASK_ENV` | `production` |
+| `PORT` | `8080` |
+| `DATABASE_URL` | `${{teste-asaas-postgres.DATABASE_URL}}` |
+| `REDIS_URL` | `${{fitlog.REDIS_URL}}/1` (banco 1 do Redis: não mistura com o cache da produção) |
+| `SECRET_KEY` | qualquer valor aleatório |
+| `ASAAS_ENV` | `sandbox` |
+| `ASAAS_API_KEY` | `${{shared.ASAAS_SANDBOX_API_KEY}}` |
+| `ASAAS_WEBHOOK_TOKEN` | valor aleatório (32+ caracteres) |
+| `APP_BASE_URL` | `https://teste-asaas-web-production.up.railway.app` |
+| `TZ` | `America/Sao_Paulo` |
+| `EMAIL_VERIFICACAO_OBRIGATORIA` | `false` |
+
+Sem `RESEND_API_KEY`, chaves de IA, S3 nem Sentry: o teste não manda e-mail
+nem gasta nada fora do Asaas.
+
+**3. Serviço `teste-asaas-roteiro`** (roda o script uma vez):
+
+- Fonte: mesmo repositório e commit.
+- Start: `python scripts/teste_sandbox_asaas.py`; política de reinício: **nunca**.
+- Variáveis: as mesmas do web por referência (`${{teste-asaas-web.<NOME>}}` para
+  `FLASK_ENV`, `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `ASAAS_ENV`,
+  `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `APP_BASE_URL`, `TZ`,
+  `EMAIL_VERIFICACAO_OBRIGATORIA`) e `TESTE_SANDBOX_CONFIRMO=sim`.
+  Opcional: `TESTE_SANDBOX_ETAPAS=e01,e04`.
+
+Suba o roteiro depois que o web estiver no ar.
+
+## Resultado
+
+Nos logs do `teste-asaas-roteiro`: `RESULTADO|OK|...` / `RESULTADO|FALHA|...`
+por verificação, `INFO|...` para observações e `FIM|<n> ok, <m> falhas` no fim.
+Nos logs do `teste-asaas-web`, cada webhook aparece como
+`Webhook Asaas recebido: event=...`.
+
+## Limpeza
+
+Apagar `teste-asaas-roteiro`, `teste-asaas-web`, `teste-asaas-postgres` **e o
+volume do Postgres de teste** (apagar o serviço não apaga o volume). O webhook
+cadastrado na conta de sandbox pode ficar: na próxima rodada a etapa e00 o religa
+(desde que o serviço web tenha o mesmo nome e, portanto, o mesmo endereço).
+
+## Resultado da primeira rodada (17/12/2026, commit 3dc5112)
+
+Sem defeitos do app. Observações reais: ids de evento `evt_<32 hex>&<número>`
+(~45 caracteres); `creditCard` traz `creditCardNumber` com 4 dígitos,
+`creditCardBrand` e `creditCardToken`; estorno por API fica em
+`AWAITING_CRITICAL_ACTION_AUTHORIZATION` sem evento até ser autorizado; os
+dois hosts do sandbox (`sandbox.asaas.com/api/v3` e `api-sandbox.asaas.com/v3`)
+respondem; cobranças já geradas mantêm o valor antigo depois da troca de plano
+(`updatePendingPayments=False`).
