@@ -62,11 +62,21 @@ os.environ.setdefault('FLASK_ENV', 'production')
 import requests  # noqa: E402
 
 from app import app  # noqa: E402
-from models import db, User, Assinatura, Plano, PagamentoRecebido, EventoWebhookAsaas, AlunoProfessor  # noqa: E402
+from models import db, User, Assinatura, Plano, PagamentoRecebido, EventoWebhookAsaas, AlunoProfessor, Notificacao  # noqa: E402
 from services.billing_service import BillingService, AssinaturaAtualizadaError  # noqa: E402
 from services.configuracao_service import ConfiguracaoService  # noqa: E402
 
 RESULTADOS = []
+EVENTOS_WEBHOOK = [
+    'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'PAYMENT_OVERDUE',
+    'PAYMENT_DELETED', 'PAYMENT_RESTORED', 'PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS',
+    'PAYMENT_RECEIVED_IN_CASH_UNDONE', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE',
+    'PAYMENT_AWAITING_CHARGEBACK_REVERSAL', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
+    'PAYMENT_REPROVED_BY_RISK_ANALYSIS', 'SUBSCRIPTION_CREATED', 'SUBSCRIPTION_UPDATED',
+    'SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED',
+    'INVOICE_CREATED', 'INVOICE_UPDATED', 'INVOICE_SYNCHRONIZED', 'INVOICE_AUTHORIZED',
+    'INVOICE_PROCESSING_CANCELLATION', 'INVOICE_CANCELED', 'INVOICE_CANCELLATION_DENIED', 'INVOICE_ERROR',
+]
 
 
 # ------------------------------------------------------------------ apoio
@@ -137,7 +147,7 @@ def cpf():
     return ''.join(map(str, n))
 
 
-def novo_usuario(rotulo, tipo='aluno', trial=True):
+def novo_usuario(rotulo, tipo='aluno', trial=True, admin=False):
     sufixo = uuid.uuid4().hex[:6]
     u = User(username=f'{PREFIXO}{rotulo}_{sufixo}', email=f'{PREFIXO}{rotulo}_{sufixo}@example.com',
              tipo_usuario=tipo, nome_completo=f'Sandbox {rotulo}')
@@ -147,6 +157,7 @@ def novo_usuario(rotulo, tipo='aluno', trial=True):
     u.endereco_cep = '01310100'
     u.endereco_numero = '100'
     u.email_verificado_em = datetime.now(timezone.utc)
+    u.is_admin = admin
     db.session.add(u)
     db.session.commit()
     if trial:
@@ -210,21 +221,16 @@ def e00_preparar():
     existente = next((w for w in corpo.get('data') or [] if w.get('url') == url), None)
     if existente:
         # A fila pode ter sido interrompida depois que o serviço da última
-        # rodada foi apagado: religa e atualiza o token.
+        # rodada foi apagado: religa, atualiza o token e os eventos.
         st, corpo = api('PUT', f"/webhooks/{existente['id']}", json={
-            'enabled': True, 'interrupted': False, 'authToken': os.environ['ASAAS_WEBHOOK_TOKEN']})
+            'enabled': True, 'interrupted': False, 'authToken': os.environ['ASAAS_WEBHOOK_TOKEN'],
+            'events': EVENTOS_WEBHOOK})
         resultado(st == 200, 'webhook_religado', f'{st} {str(corpo.get("errors") or "")[:200]}')
         return st == 200
-    eventos = ['PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED', 'PAYMENT_OVERDUE',
-               'PAYMENT_DELETED', 'PAYMENT_RESTORED', 'PAYMENT_REFUNDED', 'PAYMENT_REFUND_IN_PROGRESS',
-               'PAYMENT_RECEIVED_IN_CASH_UNDONE', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_CHARGEBACK_DISPUTE',
-               'PAYMENT_AWAITING_CHARGEBACK_REVERSAL', 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
-               'PAYMENT_REPROVED_BY_RISK_ANALYSIS', 'SUBSCRIPTION_CREATED', 'SUBSCRIPTION_UPDATED',
-               'SUBSCRIPTION_DELETED', 'SUBSCRIPTION_INACTIVATED']
     st, corpo = api('POST', '/webhooks', json={
         'name': 'fitlog-teste-sandbox', 'url': url, 'email': 'teste-webhook@example.com', 'enabled': True,
         'interrupted': False, 'authToken': os.environ['ASAAS_WEBHOOK_TOKEN'], 'sendType': 'SEQUENTIALLY',
-        'apiVersion': 3, 'events': eventos})
+        'apiVersion': 3, 'events': EVENTOS_WEBHOOK})
     resultado(st == 200, 'webhook_cadastrado', f'{st} {str(corpo.get("errors") or "")[:200]}')
     return st == 200
 
@@ -442,6 +448,38 @@ def e10_troca_de_plano_professor():
               'troca_professor_gerencia_alunos', '')
 
 
+def e12_nota_fiscal():
+    """Sem informações fiscais na conta de sandbox (exigem certificado digital
+    em Jaraguá do Sul), o Asaas recusa o agendamento: o pagamento vale e os
+    admins recebem o aviso no sino. Com elas cadastradas, a nota é agendada,
+    sem aviso, e os eventos INVOICE_* que chegarem ficam registrados."""
+    st_fiscal, _ = api('GET', '/fiscalInfo/')
+    info('nf_informacoes_fiscais', 'cadastradas' if st_fiscal == 200 else f'não cadastradas ({st_fiscal})')
+    admin = novo_usuario('admin', trial=False, admin=True)
+    u = novo_usuario('nf')
+    BillingService.criar_pagamento_pix_ativacao(u, plano('aluno_fit'))
+    pag = ultimo_pagamento(assinatura(u).gateway_customer_id)
+    sandbox(f"/sandbox/payment/{pag['id']}/confirm")
+    resultado(esperar(lambda: assinatura(u).status == 'active'), 'nf_pagamento_vale_mesmo_sem_nota',
+              f'status={assinatura(u).status}')
+    time.sleep(15)
+    db.session.expire_all()
+    avisos = Notificacao.query.filter_by(destinatario_id=admin.id, tipo='nota_fiscal_erro').all()
+    _, notas = api('GET', '/invoices', params={'payment': pag['id']})
+    notas = notas.get('data') or []
+    if st_fiscal == 200:
+        resultado(len(notas) == 1, 'nf_agendada_uma_vez', f'notas={[n.get("status") for n in notas]}')
+        resultado(not avisos, 'nf_sem_aviso_quando_agenda', f'avisos={len(avisos)}')
+        time.sleep(60)
+        db.session.expire_all()
+        info('nf_eventos', sorted({e.tipo_evento for e in EventoWebhookAsaas.query.all()
+                                   if e.tipo_evento.startswith('INVOICE_')}))
+    else:
+        resultado(not notas, 'nf_recusada_sem_nota', f'notas={len(notas)}')
+        resultado(len(avisos) == 1 and pag['id'] in avisos[0].mensagem, 'nf_recusa_avisa_admin',
+                  avisos[0].mensagem[:150] if avisos else 'nenhum aviso')
+
+
 def e11_saude_do_webhook():
     _, corpo = api('GET', '/webhooks')
     url = os.environ['APP_BASE_URL'].rstrip('/') + '/billing/webhook/asaas'
@@ -488,7 +526,8 @@ def main():
                                    ('e07', 'e07_contestacao', e07_contestacao),
                                    ('e08', 'e08_dinheiro_desfeito', e08_dinheiro_desfeito),
                                    ('e09', 'e09_reconciliacao', e09_reconciliacao),
-                                   ('e10', 'e10_troca_de_plano_professor', e10_troca_de_plano_professor)):
+                                   ('e10', 'e10_troca_de_plano_professor', e10_troca_de_plano_professor),
+                                   ('e12', 'e12_nota_fiscal', e12_nota_fiscal)):
             if quer(codigo):
                 rodar(nome, func)
         rodar('e11_saude_do_webhook', e11_saude_do_webhook)
