@@ -26,8 +26,10 @@ Asaas anunciar mudança na API ou nos webhooks.
 | e09 | Reconciliação após "restaurar backup": acha, simula sem mudar, recupera, não repete |
 | e10 | Professor Pró → Premium no cartão: valor muda no Asaas; cobrança antiga não rebaixa o plano |
 | e11 | Fila de webhooks não interrompida; tipos e tamanho dos ids de evento recebidos |
+| e12 | Nota fiscal: sem informações fiscais no sandbox, o Asaas recusa, o pagamento vale e os admins recebem o aviso no sino; com elas, a nota é agendada sem aviso e os eventos `INVOICE_*` ficam registrados |
 
-Leva uns 8 minutos. Não testável no sandbox: a liquidação do cartão ~30 dias
+O webhook de teste assina também os eventos de nota fiscal (`INVOICE_*`).
+Leva uns 9 minutos. Não testável no sandbox: a liquidação do cartão ~30 dias
 depois, o atraso na renovação do cartão e a página do checkout (o pagamento é
 feito por API).
 
@@ -128,3 +130,13 @@ webhook), e com `--executar` só conta como recuperado o que o app gravou; o
 resto vai para "CONFERIR À MÃO". Apareceu porque a conta de sandbox guardava os
 pagamentos da primeira rodada, com referências que no banco novo eram de outras
 pessoas.
+
+## Nota fiscal no sandbox (17/12/2026)
+
+A conta de sandbox é MEI de Jaraguá do Sul (mesmo município da produção) e não
+tem informações fiscais cadastradas. A prefeitura exige **certificado digital**
+para cadastrá-las (`GET /fiscalInfo/municipalOptions` → `authenticationType:
+CERTIFICATE`), então a emissão de verdade não é testável sem o certificado A1
+da empresa. Testado (e12): o Asaas recusa o agendamento ("Você precisa informar
+suas informações fiscais..."), o pagamento é aplicado normalmente e os admins
+recebem "Nota fiscal não foi agendada" com o motivo e o pagamento.
