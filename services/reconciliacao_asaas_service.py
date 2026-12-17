@@ -71,6 +71,7 @@ class Relatorio:
     assinaturas_apagadas: list = field(default_factory=list)  # (assinatura_id, subscription_id)
     nfse_puladas: list = field(default_factory=list)     # (payment_id, motivo)
     erros: list = field(default_factory=list)            # (payment_id, mensagem)
+    nao_aplicados: list = field(default_factory=list)    # (payment_id, assinatura_id): o app não gravou
 
 
 def _data_do_pagamento(payment: dict):
@@ -135,7 +136,11 @@ class ReconciliacaoAsaasService:
 
     @staticmethod
     def _localizar_assinatura(payment: dict):
-        """Mesma ordem do webhook: assinatura recorrente, externalReference, cliente."""
+        """Mesma ordem e mesma checagem do webhook: assinatura recorrente,
+        externalReference, cliente -- e o cliente do pagamento manda. Depois de
+        restaurar um backup os ids de assinatura voltam a ser usados: a
+        referência de um Pix perdido pode apontar para a assinatura de OUTRA
+        pessoa, cadastrada depois da restauração."""
         subscription_id = _texto(payment.get('subscription'))
         external_reference = _texto(payment.get('externalReference'))
         customer_id = _texto(payment.get('customer'))
@@ -146,6 +151,8 @@ class ReconciliacaoAsaasService:
         if assinatura is None and assinatura_id_ref:
             assinatura = db.session.get(Assinatura, assinatura_id_ref)
         if assinatura is None and customer_id:
+            assinatura = Assinatura.query.filter_by(gateway_customer_id=customer_id).first()
+        if assinatura is not None and customer_id and assinatura.gateway_customer_id != customer_id:
             assinatura = Assinatura.query.filter_by(gateway_customer_id=customer_id).first()
         return assinatura
 
@@ -186,8 +193,14 @@ class ReconciliacaoAsaasService:
                 rel.orfaos.append((payment_id, payment.get('customer'), payment.get('value'), dia))
                 continue
             tipo = 'PAYMENT_CONFIRMED' if payment.get('status') == 'CONFIRMED' else 'PAYMENT_RECEIVED'
-            if executar and not ReconciliacaoAsaasService._aplicar(rel, payment, tipo, _momento(dia, agora)):
-                continue
+            if executar:
+                if not ReconciliacaoAsaasService._aplicar(rel, payment, tipo, _momento(dia, agora)):
+                    continue
+                if not PagamentoRecebido.query.filter_by(gateway_payment_id=payment_id).first():
+                    # O webhook decidiu não aplicar (ver o log): não dizer
+                    # "recuperado" sobre um pagamento que ficou de fora.
+                    rel.nao_aplicados.append((payment_id, assinatura.id))
+                    continue
             rel.confirmados.append((payment_id, assinatura.id, payment.get('value'), dia))
 
         # 2) Estornos/contestações do pagamento que liberou o acesso atual.

@@ -817,7 +817,7 @@ def create_app(config_class=None):
         print(f"  Estornos/contestações {verbo}: {len(rel.estornos)}")
         for pid, assinatura_id, evento in rel.estornos:
             print(f"    {pid}  assinatura {assinatura_id}  {evento}")
-        conferir = rel.orfaos or rel.assinaturas_apagadas or rel.nfse_puladas or rel.erros
+        conferir = rel.orfaos or rel.assinaturas_apagadas or rel.nfse_puladas or rel.erros or rel.nao_aplicados
         if conferir:
             print("  CONFERIR À MÃO:")
         for pid, cliente, valor, data_pg in rel.orfaos:
@@ -826,6 +826,8 @@ def create_app(config_class=None):
             print(f"    assinatura {assinatura_id}: assinatura de cartão {sub} apagada/inativa no Asaas")
         for pid, motivo in rel.nfse_puladas:
             print(f"    nota fiscal do pagamento {pid} não agendada: {motivo}")
+        for pid, assinatura_id in rel.nao_aplicados:
+            print(f"    pagamento {pid}: o app não aplicou na assinatura {assinatura_id} (ver o log)")
         for pid, erro in rel.erros:
             print(f"    ERRO no pagamento {pid}: {erro} (rode de novo)")
         if not executar:

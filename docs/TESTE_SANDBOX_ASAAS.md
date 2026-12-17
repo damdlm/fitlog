@@ -46,12 +46,12 @@ O script sai com código 2, sem tocar em nada, se:
 Tudo com o prefixo `teste-asaas-`, separado da produção. Custo: centavos por
 rodada; apague tudo no fim.
 
-**0. Chave do sandbox (uma vez só).** Na conta de sandbox do Asaas
+**0. Chave do sandbox (já feito).** Gerada na conta de sandbox do Asaas
 (Configurações > Sandbox para criar a conta; Integrações para gerar a chave,
-com a permissão CHARGEBACK). Guardar no Railway como **variável compartilhada**
-do ambiente (Project Settings > Shared Variables): `ASAAS_SANDBOX_API_KEY`.
-Variável compartilhada só chega a um serviço que a referencie, então a
-produção não a recebe. A chave começa com `$aact_hmlg_`.
+com a permissão CHARGEBACK; começa com `$aact_hmlg_`). Está guardada como
+variável `ASAAS_SANDBOX_API_KEY` do serviço `fitlog` (produção), para não se
+perder quando os serviços de teste são apagados. O app não lê essa variável:
+na produção ela não tem efeito; os serviços de teste a referenciam.
 
 **1. Banco:** template PostgreSQL, renomear para `teste-asaas-postgres`.
 
@@ -71,7 +71,7 @@ produção não a recebe. A chave começa com `$aact_hmlg_`.
 | `REDIS_URL` | `${{fitlog.REDIS_URL}}/1` (banco 1 do Redis: não mistura com o cache da produção) |
 | `SECRET_KEY` | qualquer valor aleatório |
 | `ASAAS_ENV` | `sandbox` |
-| `ASAAS_API_KEY` | `${{shared.ASAAS_SANDBOX_API_KEY}}` |
+| `ASAAS_API_KEY` | `${{fitlog.ASAAS_SANDBOX_API_KEY}}` |
 | `ASAAS_WEBHOOK_TOKEN` | valor aleatório (32+ caracteres) |
 | `APP_BASE_URL` | `https://teste-asaas-web-production.up.railway.app` |
 | `TZ` | `America/Sao_Paulo` |
@@ -115,3 +115,16 @@ Sem defeitos do app. Observações reais: ids de evento `evt_<32 hex>&<número>`
 dois hosts do sandbox (`sandbox.asaas.com/api/v3` e `api-sandbox.asaas.com/v3`)
 respondem; cobranças já geradas mantêm o valor antigo depois da troca de plano
 (`updatePendingPayments=False`).
+
+## Segunda rodada (17/12/2026, commit 9bc88a9)
+
+30 ok, 1 falha -- **defeito real na reconciliação**: ao procurar a assinatura
+dona de um pagamento, ela não conferia o cliente (o webhook confere). Depois de
+restaurar um backup os ids de assinatura voltam a ser usados, então o Pix
+perdido de alguém podia apontar para a assinatura de outra pessoa: o relatório
+dizia "recuperado" e o app, corretamente, não aplicava nada -- o pagamento
+ficava sem ninguém olhar. Corrigido: o cliente do pagamento manda (como no
+webhook), e com `--executar` só conta como recuperado o que o app gravou; o
+resto vai para "CONFERIR À MÃO". Apareceu porque a conta de sandbox guardava os
+pagamentos da primeira rodada, com referências que no banco novo eram de outras
+pessoas.

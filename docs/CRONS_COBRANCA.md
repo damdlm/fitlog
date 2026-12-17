@@ -186,9 +186,14 @@ railway run flask billing-reconciliar --desde AAAA-MM-DD --executar  # aplica
   liberou o acesso (`gateway_ultimo_pagamento_confirmado_id`); se estiver
   `REFUNDED`, em contestação (`CHARGEBACK_*`) ou apagado, aplica o evento
   correspondente (corta o acesso, como o webhook).
+- **O cliente do pagamento manda**, como no webhook: depois de restaurar, os ids
+  de assinatura voltam a ser usados, então a referência de um Pix perdido pode
+  apontar para a assinatura de outra pessoa. Nesse caso vale a assinatura do
+  cliente que pagou (ou o pagamento vai para conferir à mão).
 - **Só lista, para conferir à mão**: pagamentos de clientes sem assinatura no
-  banco (ex.: cadastro feito depois do backup), assinaturas de cartão apagadas
-  ou inativas no Asaas e notas não agendadas.
+  banco (ex.: cadastro feito depois do backup), pagamentos que o app decidiu não
+  aplicar (motivo no log), assinaturas de cartão apagadas ou inativas no Asaas e
+  notas não agendadas.
 
 Cada pagamento é uma transação própria; erro em um não impede os outros e o
 comando sai com código 1 (rodar de novo é seguro). Sem `--executar` nada muda.

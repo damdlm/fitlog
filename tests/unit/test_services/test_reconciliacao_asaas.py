@@ -445,3 +445,42 @@ class TestAsaasRespondendoMal:
         db.session.add(EventoWebhookAsaas(event_id='reconc:pay_estmarc:PAYMENT_REFUNDED', tipo_evento='PAYMENT_REFUNDED'))
         db.session.commit()
         assert _reconciliar().estornos == []
+
+
+# ------------------------------------- ids de assinatura reaproveitados
+class TestReferenciaDeOutraPessoa:
+    """Depois de restaurar um backup os ids de assinatura voltam a ser usados:
+    o Pix perdido de alguém traz "<id>:plano:<plano>" de uma assinatura que, no
+    banco restaurado, é de OUTRA pessoa (cadastrada depois da restauração).
+    Achado no teste contra o sandbox real (17/12/2026)."""
+
+    def test_dono_perdido_vai_para_conferir_e_nao_toca_na_outra_pessoa(self, asaas):
+        outra = _assinatura('outra', status='trialing')
+        asaas.pagamento('pay_perdido', customer='cus_quem_pagou', externalReference=f'{outra.id}:plano:{_plano().id}')
+        for executar in (False, True):
+            rel = _reconciliar(executar=executar)
+            assert rel.confirmados == [] and rel.nao_aplicados == []
+            assert [o[0] for o in rel.orfaos] == ['pay_perdido']
+        db.session.refresh(outra)
+        assert outra.status == 'trialing' and PagamentoRecebido.query.count() == 0
+
+    def test_dono_ainda_no_banco_recebe_o_pagamento(self, asaas):
+        outra = _assinatura('outra2', status='trialing')
+        dona = _vencida('dona')
+        asaas.pagamento('pay_da_dona', customer='cus_dona', externalReference=f'{outra.id}:plano:{_plano().id}')
+        rel = _reconciliar()
+        assert rel.confirmados and rel.confirmados[0][:2] == ('pay_da_dona', dona.id)
+        db.session.refresh(dona)
+        db.session.refresh(outra)
+        assert dona.status == 'active' and outra.status == 'trialing'
+
+    def test_o_que_o_app_nao_aplicou_nao_aparece_como_recuperado(self, app, asaas, monkeypatch):
+        a = _vencida('ignorado')
+        asaas.pagamento('pay_ignorado', customer='cus_ignorado', paymentDate=date.today().isoformat(),
+                        dateCreated=date.today().isoformat())
+        monkeypatch.setattr(BillingService, 'processar_webhook', staticmethod(lambda payload, agora=None: True))
+        r = _invoke(app, '--desde', date.today().isoformat(), '--executar')
+        assert 'Pagamentos aplicado(s): 0' in r.output
+        assert 'pay_ignorado: o app não aplicou' in r.output
+        rel = _reconciliar()
+        assert rel.confirmados == [] and rel.nao_aplicados == [('pay_ignorado', a.id)]
