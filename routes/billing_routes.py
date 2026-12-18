@@ -2,6 +2,7 @@
 
 import logging
 import re
+from datetime import timedelta
 
 import requests
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
@@ -9,10 +10,11 @@ from flask_limiter.util import get_remote_address
 from flask_login import current_user, login_required
 
 from extensions import limiter
-from models import db, Plano
+from models import db, Assinatura, Plano
 from services.billing_service import BillingService, AssinaturaAtualizadaError, AssinaturaJaAtivaError, AssinaturaGatewaySumiuError, DadosCobrancaIncompletosError, NadaParaCancelarError, ConfirmacaoPagamentoIndisponivelError
 from services.configuracao_service import ConfiguracaoService
 from utils.decorators import tela_assinatura_ativa_required
+from utils.format_utils import formatar_datahora_br
 from utils.validators import corpo_json_objeto
 
 billing_bp = Blueprint('billing', __name__)
@@ -112,6 +114,16 @@ def minha_assinatura():
     else:
         contexto['plano_oferecido'] = Plano.query.filter_by(codigo='aluno_fit', ativo=True).first()
 
+    # Cortesia do admin: mostra até quando vale e esconde assinar/cancelar
+    # (não há o que pagar -- ver BillingService.conceder_cortesia).
+    contexto['cortesia'] = bool(assinatura and assinatura.cortesia_vigente())
+    contexto['cortesia_ultimo_dia'] = None
+    if contexto['cortesia']:
+        contexto['plano_oferecido'] = None
+        if assinatura.cortesia_ate:
+            contexto['cortesia_ultimo_dia'] = formatar_datahora_br(
+                Assinatura._aware(assinatura.cortesia_ate) - timedelta(seconds=1), '%d/%m/%Y')
+
     return render_template('billing/minha_assinatura.html', **contexto)
 
 
@@ -151,6 +163,7 @@ def api_minha_assinatura():
     resultado = {
         'status': assinatura.status if assinatura else 'sem_assinatura',
         'acesso_premium': assinatura.acesso_premium_ativo() if assinatura else False,
+        'cortesia': bool(assinatura and assinatura.cortesia_vigente()),
         'trial_termina_em': (
             assinatura.trial_termina_em.isoformat()
             if assinatura and assinatura.trial_termina_em else None
@@ -221,6 +234,10 @@ def assinar():
         # faz sentido nenhum acionar o Asaas pra gerar uma cobrança
         # que ninguém precisa pagar agora.
         flash('O app está gratuito no momento, nenhuma assinatura é necessária.', 'info')
+        return redirect(url_for('billing.minha_assinatura'))
+
+    if current_user.assinatura is not None and current_user.assinatura.cortesia_vigente():
+        flash('Você tem uma cortesia ativa: não há nada para pagar enquanto ela valer.', 'info')
         return redirect(url_for('billing.minha_assinatura'))
 
     campos_faltando = BillingService.campos_cobranca_faltando(current_user)

@@ -10,14 +10,15 @@ escrever. Uma falha mostra a semente e o histórico de passos para reproduzir.
 """
 import importlib.util
 import random
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 import services.billing_service as billing
-from models import db, AlunoProfessor, Assinatura, EventoWebhookAsaas, PagamentoRecebido, Plano
+from models import db, AlunoProfessor, Assinatura, EventoWebhookAsaas, Notificacao, PagamentoRecebido, Plano, User
 from services.billing_service import BillingService
+from utils.format_utils import FUSO_BRASIL
 
 _CAMINHO = Path(__file__).with_name('test_billing_cenarios.py')
 _spec = importlib.util.spec_from_file_location('cenarios_billing', _CAMINHO)
@@ -66,6 +67,16 @@ class Historia:
         self.eventos_entregues = []          # (corpo) para reenviar depois
         self.confirmados_validos = set()     # pagamentos que a API confirma e o app aplicou
         self.log = []
+        self._adm = None
+
+    def admin(self):
+        if self._adm is None:
+            self._adm = User(username=f'adm_{self.u.id}', email=f'adm_{self.u.id}@t.com',
+                             tipo_usuario='aluno', is_admin=True)
+            self._adm.set_password('SenhaForte123!')
+            db.session.add(self._adm)
+            db.session.commit()
+        return self._adm
 
     # ---------------------------------------------------------- utilidades
     def planos_elegiveis(self):
@@ -100,6 +111,8 @@ class Historia:
             BillingService.criar_pagamento_pix_ativacao(self.u, plano)
         except billing.AssinaturaJaAtivaError:
             return 'pix recusado (já ativo)'
+        except billing.CortesiaInvalidaError:
+            return 'pix recusado (cortesia)'
         return f'gerou pix {plano.codigo}'
 
     def pagar_pix(self):
@@ -121,7 +134,7 @@ class Historia:
         try:
             BillingService.criar_assinatura_checkout(self.u, plano)
         except (billing.AssinaturaJaAtivaError, billing.AssinaturaAtualizadaError,
-                billing.AssinaturaGatewaySumiuError) as e:
+                billing.AssinaturaGatewaySumiuError, billing.CortesiaInvalidaError) as e:
             return f'checkout: {type(e).__name__}'
         if self.rng.random() < 0.3:
             return 'abriu checkout e desistiu'
@@ -179,8 +192,14 @@ class Historia:
         if contestar and self.rng.random() < 0.5:
             c['status'] = 'RECEIVED'      # o lojista ganhou a disputa
             antes2, depois2 = self.entregar('PAYMENT_RECEIVED', c)
-            assert depois2['periodo'] == antes2['periodo'] or antes2['ultimo'] != c['id'], \
-                'contestação ganha estendeu o período'
+            # Sem recorrência viva, a contestação ganha devolve só o mês pago:
+            # cria uma data de fim (cancelamento agendado) até 1 mês depois
+            # do pagamento original. Fora isso, o período não pode mudar.
+            sem_recorrencia_com_fim = (
+                antes2['periodo'] is None and depois2['sub'] is None and depois2['cancelado']
+                and depois2['periodo'] is not None and depois2['periodo'] <= cen.agora() + timedelta(days=32))
+            assert (depois2['periodo'] == antes2['periodo'] or antes2['ultimo'] != c['id']
+                    or sem_recorrencia_com_fim), 'contestação ganha estendeu o período'
             return f'contestação de {c["id"]} ganha'
         return f'{evento} {c["id"]}'
 
@@ -229,16 +248,32 @@ class Historia:
         assert PagamentoRecebido.query.count() == n_pag
         return f'reenviou {corpo["id"]} {corpo["event"]}'
 
+    def cortesia(self):
+        a = db.session.get(Assinatura, self.a.id)
+        if a.cortesia_vigente() and self.rng.random() < 0.5:
+            BillingService.revogar_cortesia(self.u, self.admin())
+            return 'admin encerrou a cortesia'
+        dias = self.rng.choice([None, 0, 5, 40])
+        ate = None if dias is None else datetime.now(FUSO_BRASIL).date() + timedelta(days=dias)
+        r = BillingService.conceder_cortesia(self.u, self.admin(), ate=ate)
+        return f"admin deu cortesia até {ate or 'sem prazo'}{' (cancelou o cartão)' if r['cobranca_cancelada'] else ''}"
+
     def passar_tempo(self):
         dias = self.rng.choice([1, 3, 10, 20, 35])
         a = db.session.get(Assinatura, self.a.id)
-        for campo in ('trial_termina_em', 'periodo_atual_fim', 'carencia_termina_em', 'vencido_em'):
+        com_cortesia = a.cortesia_vigente(cen.agora() + timedelta(days=dias))
+        avisos_antes = Notificacao.query.filter_by(destinatario_id=self.u.id, tipo='plano_vencido').count()
+        for campo in ('trial_termina_em', 'periodo_atual_fim', 'carencia_termina_em', 'vencido_em', 'cortesia_ate'):
             valor = getattr(a, campo)
             if valor is not None:
                 setattr(a, campo, Assinatura._aware(valor) - timedelta(days=dias))
         db.session.commit()
         cen.rodar_crons()
         BillingService.notificar_vencimentos_pendentes()
+        BillingService.notificar_fim_cortesias()
+        if com_cortesia:
+            assert Notificacao.query.filter_by(destinatario_id=self.u.id, tipo='plano_vencido').count() == avisos_antes, \
+                '"seu plano expirou" para quem tem cortesia'
         a = db.session.get(Assinatura, self.a.id)
         if a.status == 'active' and a.cancelado_em and a.periodo_atual_fim:
             assert Assinatura._aware(a.periodo_atual_fim) > cen.agora(), 'cron não encerrou cancelamento vencido'
@@ -279,7 +314,8 @@ class Historia:
         # acesso coerente com o status
         agora = cen.agora()
         esperado = (
-            a.status == 'active'
+            a.cortesia_vigente()
+            or a.status == 'active'
             or (a.status == 'trialing' and (a.trial_termina_em is None or Assinatura._aware(a.trial_termina_em) > agora))
             or (a.status == 'past_due' and a.carencia_termina_em is not None
                 and Assinatura._aware(a.carencia_termina_em) > agora)
@@ -300,17 +336,21 @@ class Historia:
         vivas = [s for s in self.asaas.assinaturas.values()
                  if s['customer'] == a.gateway_customer_id and not s.get('deleted')]
         assert len(vivas) <= 1, f'duas assinaturas de cartão cobrando ao mesmo tempo: {[s["id"] for s in vivas]}'
+        if a.cortesia_vigente():
+            assert not vivas, f'cortesia valendo e cartão ainda cobrando no Asaas: {[s["id"] for s in vivas]}'
         # professor com mais de 2 alunos só gerencia se estiver pagando (ou em carência / trial válido)
         if self.perfil == 'professor' and BillingService.contar_alunos_ativos(self.u) > 2:
             liberado = BillingService.professor_acesso_alunos_liberado(self.u)
-            if a.status in ('blocked', 'canceled'):
+            if a.cortesia_vigente():
+                assert liberado, 'cortesia valendo e gestão de alunos bloqueada'
+            elif a.status in ('blocked', 'canceled'):
                 assert not liberado
 
     ACOES = [
         ('gerar_pix', 2), ('pagar_pix', 4), ('assinar_cartao', 3), ('renovar_cartao', 2),
         ('atrasar_cartao', 2), ('estornar', 1), ('contestar', 1), ('apagar_pendente', 2),
         ('cancelar', 2), ('apagar_assinatura_no_asaas', 1), ('reenviar', 3), ('passar_tempo', 4),
-        ('mexer_em_alunos', 2), ('liquidar_cartao', 3),
+        ('mexer_em_alunos', 2), ('liquidar_cartao', 3), ('cortesia', 2),
     ]
 
     def passo(self):

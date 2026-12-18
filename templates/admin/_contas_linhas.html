@@ -40,6 +40,8 @@
             <span class="badge bg-danger"><i class="bi bi-lock"></i> <span class="d-none d-lg-inline">{{ c.rotulo }}</span><span class="d-lg-none">{{ rotulo_mobile }}</span></span>
         {% elif c.inadimplente %}
             <span class="badge bg-danger"><span class="d-none d-lg-inline">{{ c.rotulo }}</span><span class="d-lg-none">{{ rotulo_mobile }}</span></span>
+        {% elif c.codigo == 'cortesia' %}
+            <span class="badge bg-primary"><i class="bi bi-gift"></i> {{ c.rotulo }}</span>
         {% elif c.codigo == 'active' %}
             <span class="badge bg-success">{{ c.rotulo }}</span>
         {% elif c.codigo == 'trialing' %}
@@ -48,9 +50,21 @@
             <span class="badge bg-light text-dark border">{{ c.rotulo }}</span>
         {% endif %}
     </td>
+    <td class="text-end">
+        <button type="button" class="btn btn-sm btn-outline-primary contas-cortesia-btn" title="Cortesia"
+                data-bs-toggle="modal" data-bs-target="#cortesiaModal"
+                data-url="{{ url_for('admin.conceder_cortesia', usuario_id=c.usuario.id) }}"
+                data-revogar="{{ url_for('admin.revogar_cortesia', usuario_id=c.usuario.id) if c.codigo == 'cortesia' else '' }}"
+                data-nome="{{ c.usuario.nome_completo or c.usuario.username }}"
+                data-plano="{{ 'Plano Premium' if c.usuario.is_professor() else 'Plano Fit' }}"
+                data-ate="{{ c.cortesia_ultimo_dia or '' }}"
+                data-motivo="{{ c.cortesia_motivo or '' }}">
+            <i class="bi bi-gift"></i><span class="d-none d-lg-inline"> Cortesia</span>
+        </button>
+    </td>
 </tr>
 {% else %}
 <tr>
-    <td colspan="4" class="text-center text-muted py-4">Nenhuma conta encontrada com esses filtros.</td>
+    <td colspan="5" class="text-center text-muted py-4">Nenhuma conta encontrada com esses filtros.</td>
 </tr>
 {% endfor %}

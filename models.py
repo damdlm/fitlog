@@ -757,10 +757,25 @@ class Assinatura(db.Model):
     cartao_ultimos_digitos = db.Column(db.String(4), nullable=True)
     cartao_bandeira = db.Column(db.String(30), nullable=True)
 
+    # Cortesia concedida pelo admin (ver BillingService.conceder_cortesia):
+    # uma camada POR CIMA do status de pagamento -- enquanto vigente, o
+    # aluno é tratado como Plano Fit pago e o professor como Premium pago,
+    # sem que o status real (trialing/active/past_due/...) seja alterado.
+    # Webhooks e crons continuam mexendo no status normalmente; quando a
+    # cortesia acaba (cortesia_ate) ou é revogada, vale de novo o status
+    # real. cortesia_desde None = sem cortesia; cortesia_ate None = sem prazo.
+    cortesia_desde = db.Column(db.DateTime(timezone=True), nullable=True)
+    cortesia_ate = db.Column(db.DateTime(timezone=True), nullable=True)
+    cortesia_motivo = db.Column(db.String(200), nullable=True)
+    cortesia_concedida_por_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    # Quando o aviso "sua cortesia termina em 7 dias" saiu (não repete).
+    cortesia_aviso_fim_em = db.Column(db.DateTime(timezone=True), nullable=True)
+
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     usuario = db.relationship('User', foreign_keys=[usuario_id], backref=db.backref('assinatura', uselist=False))
+    cortesia_concedida_por = db.relationship('User', foreign_keys=[cortesia_concedida_por_id])
     plano = db.relationship('Plano', foreign_keys=[plano_id])
 
     @staticmethod
@@ -774,6 +789,14 @@ class Assinatura(db.Model):
             return dt.replace(tzinfo=timezone.utc)
         return dt
 
+    def cortesia_vigente(self, agora=None):
+        """True se há uma cortesia do admin valendo agora (sem prazo, ou
+        com cortesia_ate no futuro)."""
+        if self.cortesia_desde is None:
+            return False
+        fim = self._aware(self.cortesia_ate)
+        return fim is None or fim > (agora or datetime.now(timezone.utc))
+
     def acesso_premium_ativo(self):
         """True se o usuário deve ter acesso às telas de Estatísticas/
         FitBot agora. Único ponto de verdade consultado pelo decorator
@@ -782,6 +805,8 @@ class Assinatura(db.Model):
         professor com Pró/Premium ativo passa aqui tanto quanto um com
         Plano Fit -- o que importa é só o status, não qual plano."""
         agora = datetime.now(timezone.utc)
+        if self.cortesia_vigente(agora):
+            return True
         if self.status == 'active':
             return True
         if self.status == 'trialing':

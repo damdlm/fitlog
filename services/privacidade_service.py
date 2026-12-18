@@ -242,6 +242,9 @@ class PrivacidadeService:
                 'trial_termina_em': assinatura.trial_termina_em.isoformat() if assinatura.trial_termina_em else None,
                 'periodo_atual_fim': assinatura.periodo_atual_fim.isoformat() if assinatura.periodo_atual_fim else None,
                 'cancelado_em': assinatura.cancelado_em.isoformat() if assinatura.cancelado_em else None,
+                'cortesia_desde': assinatura.cortesia_desde.isoformat() if assinatura.cortesia_desde else None,
+                'cortesia_ate': assinatura.cortesia_ate.isoformat() if assinatura.cortesia_ate else None,
+                'cortesia_motivo': assinatura.cortesia_motivo,
             }
 
         pagamentos = [

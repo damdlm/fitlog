@@ -19,6 +19,7 @@ Cada cron é um serviço Railway do mesmo repositório, com `startCommand` e
 1. `verificar_mudancas_tier_professores` — só auditoria (log `tier_pendente ...`).
 2. `notificar_professores_tier_desatualizado` — aviso de upgrade (a cada 7 dias).
 3. `notificar_vencimentos_pendentes` — régua de aviso de plano vencido.
+4. `notificar_fim_cortesias` — aviso, uma vez, 7 dias antes do fim de uma cortesia.
 
 Se qualquer etapa levantar exceção, as demais ainda rodam, a exceção vai para o
 log e o Sentry e o comando termina com **código 1** (o Railway mostra a execução
@@ -154,10 +155,37 @@ Quando uma semente falha, a mensagem traz a sequência de passos.
 - cartão ativo sem cancelamento tem uma assinatura viva no Asaas, e nunca há
   duas assinaturas de cartão cobrando o mesmo cliente;
 - professor com mais de 2 alunos bloqueado/cancelado não gerencia alunos;
+- com cortesia valendo: acesso liberado, professor gerencia os alunos, nenhuma
+  recorrência de cartão viva no Asaas e nenhum aviso de "plano expirou";
 - reenviar qualquer evento já entregue não muda nada.
 
 Teste com o Asaas de verdade (sandbox, webhooks reais): ver
 `docs/TESTE_SANDBOX_ASAAS.md` e `scripts/teste_sandbox_asaas.py`.
+
+## Cortesia (concedida pelo admin)
+
+Em **Admin > Contas**, botão "Cortesia" em cada linha: data de fim opcional (o
+último dia, no horário de Brasília; em branco = sem prazo) e motivo. Também
+serve para mudar a data e para encerrar.
+
+- Enquanto vale, o **aluno** é tratado como Plano Fit pago e o **professor**
+  como Premium pago (Estatísticas/FitBot, gestão dos alunos e o limite de
+  alunos do Premium). É uma camada **por cima** do status de pagamento
+  (`assinaturas.cortesia_*`): webhooks e crons continuam mudando o status
+  real normalmente, e quando a cortesia acaba ou é encerrada vale de novo a
+  situação real.
+- Ao conceder, qualquer assinatura de cartão ainda viva no Asaas é cancelada
+  antes (se o Asaas falhar, nada é gravado). Cartão em dia segue o caminho de
+  quem cancela (o mês pago continua valendo); em outro status (ex.: depois de
+  uma contestação, que não apaga a recorrência) a recorrência é apagada e o
+  vínculo esquecido.
+- Durante a cortesia não se gera checkout nem Pix (o app não cobra quem tem
+  cortesia). Um Pix gerado antes e pago durante vale normalmente e continua
+  valendo depois que a cortesia acaba.
+- Avisos no sino: ao conceder/atualizar, ao encerrar e 7 dias antes do fim.
+  Ninguém com cortesia recebe "seu plano expirou" nem aviso de upgrade.
+- O painel mostra "Cortesia" / "Cortesia até dd/mm/aaaa" na situação e tem o
+  filtro "Cortesia". A reconciliação não muda por causa da cortesia.
 
 ## Reconciliação com o Asaas (depois de restaurar um backup)
 

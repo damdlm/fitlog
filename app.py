@@ -754,6 +754,7 @@ def create_app(config_class=None):
             ('verificar_tiers', BillingService.verificar_mudancas_tier_professores),
             ('notificar_tier_desatualizado', BillingService.notificar_professores_tier_desatualizado),
             ('notificar_vencimentos', BillingService.notificar_vencimentos_pendentes),
+            ('notificar_fim_cortesias', BillingService.notificar_fim_cortesias),
         ])
         for m in resultados.get('verificar_tiers', []):
             atual = m['tier_atual'].codigo if m['tier_atual'] else 'gratuito'
@@ -762,6 +763,7 @@ def create_app(config_class=None):
         print(f"{len(resultados.get('verificar_tiers', []))} mudança(s) de tier pendente(s).")
         print(f"{resultados.get('notificar_tier_desatualizado', 0)} notificação(ões) de tier desatualizado enviada(s).")
         print(f"{resultados.get('notificar_vencimentos', 0)} notificação(ões) de vencimento enviada(s).")
+        print(f"{resultados.get('notificar_fim_cortesias', 0)} aviso(s) de fim de cortesia enviado(s).")
         if falhas:
             print(f"FALHA nas etapas: {', '.join(falhas)}", file=sys.stderr)
             raise SystemExit(1)

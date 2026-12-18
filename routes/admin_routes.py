@@ -4,7 +4,7 @@ from services.treino_service import TreinoService
 from services.exercicio_service import ExercicioService
 from services.musculo_service import MusculoService
 from services.versao_service import VersaoService
-from services.billing_service import BillingService
+from services.billing_service import BillingService, CortesiaInvalidaError
 from services.monitoring_service import MonitoringService
 from services.acesso_tela_service import AcessoTelaService
 from services.tela_controlada_service import TelaControladaService
@@ -16,10 +16,11 @@ from services.fitbot_limite_service import FitBotLimiteService
 from utils.exercise_utils import buscar_musculo_no_catalogo
 from utils.decorators import admin_required
 from extensions import limiter
-from models import db, ExercicioCustomizado, ExercicioUsuario, Musculo, RegistroTreino, HistoricoTreino, ExercicioSistema, TreinoVersao, VersaoExercicio, Plano
+from models import db, User, ExercicioCustomizado, ExercicioUsuario, Musculo, RegistroTreino, HistoricoTreino, ExercicioSistema, TreinoVersao, VersaoExercicio, Plano
 from sqlalchemy.orm import joinedload
 from sqlalchemy import func
 import logging
+from datetime import datetime
 
 admin_bp = Blueprint('admin', __name__)
 logger = logging.getLogger(__name__)
@@ -360,6 +361,60 @@ def contas_api():
 
     html = render_template("admin/_contas_linhas.html", contas=contas_lista)
     return jsonify({"html": html, "total_inadimplentes": total_inadimplentes})
+
+
+@admin_bp.route("/contas/<int:usuario_id>/cortesia", methods=["POST"])
+@admin_required
+def conceder_cortesia(usuario_id):
+    """Concede ou atualiza a cortesia de um aluno/professor (Plano Fit /
+    Premium como se estivesse pago). Data de fim opcional (último dia, no
+    formato do <input type=date>); vazia = sem prazo. Se a pessoa paga no
+    cartão, a cobrança é cancelada no Asaas antes. Ver
+    BillingService.conceder_cortesia."""
+    usuario = db.session.get(User, usuario_id)
+    if usuario is None:
+        flash('Conta não encontrada.', 'danger')
+        return redirect(url_for('admin.contas'))
+    ate = None
+    ate_texto = request.form.get('ate', '').strip()
+    if ate_texto:
+        try:
+            ate = datetime.strptime(ate_texto, '%Y-%m-%d').date()
+        except ValueError:
+            flash('Data de fim inválida.', 'danger')
+            return redirect(url_for('admin.contas'))
+    nome = usuario.nome_completo or usuario.username
+    try:
+        resultado = BillingService.conceder_cortesia(usuario, current_user, ate=ate, motivo=request.form.get('motivo'))
+    except CortesiaInvalidaError as e:
+        flash(str(e), 'danger')
+    except Exception:
+        db.session.rollback()
+        logger.exception('Falha ao conceder cortesia ao usuario=%s', usuario_id)
+        flash(f'Não foi possível conceder a cortesia a {nome}: a cobrança no cartão não pôde ser cancelada no Asaas. '
+              'Nada foi alterado; tente de novo em alguns minutos.', 'danger')
+    else:
+        acao = 'atualizada' if resultado['atualizada'] else 'concedida'
+        extra = ' A cobrança no cartão foi cancelada no Asaas.' if resultado['cobranca_cancelada'] else ''
+        flash(f'Cortesia {acao} para {nome}.{extra}', 'success')
+    return redirect(url_for('admin.contas'))
+
+
+@admin_bp.route("/contas/<int:usuario_id>/cortesia/revogar", methods=["POST"])
+@admin_required
+def revogar_cortesia(usuario_id):
+    """Encerra a cortesia na hora (vale de novo a situação real)."""
+    usuario = db.session.get(User, usuario_id)
+    if usuario is None:
+        flash('Conta não encontrada.', 'danger')
+        return redirect(url_for('admin.contas'))
+    try:
+        BillingService.revogar_cortesia(usuario, current_user)
+    except CortesiaInvalidaError as e:
+        flash(str(e), 'danger')
+    else:
+        flash(f'Cortesia de {usuario.nome_completo or usuario.username} encerrada.', 'success')
+    return redirect(url_for('admin.contas'))
 
 
 # =============================================

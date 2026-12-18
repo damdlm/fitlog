@@ -89,6 +89,7 @@
                         <option value="blocked" {% if filtro_situacao == 'blocked' %}selected{% endif %}>Bloqueado</option>
                         <option value="pendente" {% if filtro_situacao == 'pendente' %}selected{% endif %}>Pendente de pagamento</option>
                         <option value="gratuito" {% if filtro_situacao == 'gratuito' %}selected{% endif %}>Faixa gratuita</option>
+                        <option value="cortesia" {% if filtro_situacao == 'cortesia' %}selected{% endif %}>Cortesia</option>
                     </select>
                 </div>
                 <button type="submit" class="btn btn-primary flex-shrink-0">
@@ -109,12 +110,54 @@
                         <th>Tipo</th>
                         <th>Plano</th>
                         <th>Situação</th>
+                        <th class="text-end"><span class="visually-hidden">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody id="contas-tbody">
                     {% include 'admin/_contas_linhas.html' %}
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- Cortesia: conceder / atualizar / encerrar -->
+<div class="modal fade" id="cortesiaModal" tabindex="-1" aria-labelledby="cortesiaModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" id="cortesia-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cortesiaModalLabel">Cortesia para <span id="cortesia-nome"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">Enquanto a cortesia valer, a conta fica com o <strong id="cortesia-plano"></strong>
+                        como se estivesse pago. Se a pessoa paga no cartão, a cobrança é cancelada no Asaas.
+                        Ela recebe um aviso no app ao ganhar a cortesia e 7 dias antes do fim.</p>
+                    <div class="mb-3">
+                        <label for="cortesia-ate" class="form-label fw-bold">Válida até (último dia)</label>
+                        <input type="date" class="form-control" id="cortesia-ate" name="ate">
+                        <div class="form-text">Deixe em branco para uma cortesia sem prazo.</div>
+                    </div>
+                    <div class="mb-1">
+                        <label for="cortesia-motivo" class="form-label fw-bold">Motivo (opcional)</label>
+                        <input type="text" class="form-control" id="cortesia-motivo" name="motivo" maxlength="200"
+                               placeholder="Ex.: parceria, beta tester, compensação">
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="submit" class="btn btn-outline-danger" id="cortesia-revogar"
+                            formaction="" formnovalidate
+                            onclick="return confirm('Encerrar a cortesia agora? A conta volta para a situação de pagamento real.');">
+                        Encerrar cortesia
+                    </button>
+                    <div>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                        <button type="submit" class="btn btn-primary" id="cortesia-salvar">Conceder</button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 </div>

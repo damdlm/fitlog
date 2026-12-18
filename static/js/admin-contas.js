@@ -81,4 +81,25 @@
     });
 
     initPopovers();
+
+    // Cortesia: o modal é um só; o botão de cada linha leva os dados dela.
+    var modal = document.getElementById('cortesiaModal');
+    if (modal) {
+        modal.addEventListener('show.bs.modal', function (ev) {
+            var btn = ev.relatedTarget;
+            if (!btn) return;
+            var revogar = btn.getAttribute('data-revogar');
+            document.getElementById('cortesia-form').setAttribute('action', btn.getAttribute('data-url'));
+            document.getElementById('cortesia-nome').textContent = btn.getAttribute('data-nome');
+            document.getElementById('cortesia-plano').textContent = btn.getAttribute('data-plano');
+            var ate = document.getElementById('cortesia-ate');
+            ate.value = btn.getAttribute('data-ate') || '';
+            ate.min = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+            document.getElementById('cortesia-motivo').value = btn.getAttribute('data-motivo') || '';
+            document.getElementById('cortesia-salvar').textContent = revogar ? 'Salvar alterações' : 'Conceder';
+            var btnRevogar = document.getElementById('cortesia-revogar');
+            btnRevogar.style.display = revogar ? '' : 'none';
+            btnRevogar.setAttribute('formaction', revogar || '');
+        });
+    }
 })();

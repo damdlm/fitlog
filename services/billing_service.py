@@ -62,6 +62,8 @@ LIMITE_ALUNOS_GRATIS = 2
 REQUEST_TIMEOUT_SECONDS = 10
 
 PLANOS_GESTAO_PROFESSOR = ('professor_pro', 'professor_premium')
+# Quantos dias antes do fim da cortesia sai o aviso (notificar_fim_cortesias).
+DIAS_AVISO_FIM_CORTESIA = 7
 ORDEM_PLANOS_GESTAO = {'professor_pro': 1, 'professor_premium': 2}
 
 # Pix não gera cobrança recorrente automática (ver
@@ -251,6 +253,12 @@ class AssinaturaAtualizadaError(Exception):
     def __init__(self, plano):
         self.plano = plano
         super().__init__(f'Assinatura atualizada para o plano {plano.codigo}, sem checkout novo')
+
+
+class CortesiaInvalidaError(Exception):
+    """Pedido de cortesia que não pode ser atendido (data no passado,
+    conta que não é de aluno/professor, revogar quem não tem cortesia).
+    A mensagem vai direto para o admin."""
 
 
 class AssinaturaGatewaySumiuError(Exception):
@@ -468,6 +476,14 @@ class BillingService:
         if novo_total <= LIMITE_ALUNOS_GRATIS:
             return True, None
 
+        assinatura_cortesia = professor.assinatura
+        if assinatura_cortesia is not None and assinatura_cortesia.cortesia_vigente():
+            # Cortesia do admin: vale como Premium pago (limite do Premium).
+            premium = BillingService._plano_da_cortesia(professor)
+            if premium is None or premium.max_alunos is None or novo_total <= premium.max_alunos:
+                return True, None
+            return False, 'Limite de alunos da sua cortesia atingido. Fale com o suporte para ampliar.'
+
         plano_necessario = BillingService._plano_gestao_para_total(novo_total)
         if plano_necessario is None:
             # Nenhum plano ativo cobre esse total (plano desativado no
@@ -500,7 +516,10 @@ class BillingService:
         pode, mensagem = BillingService.pode_cadastrar_aluno(professor)
         limite = LIMITE_ALUNOS_GRATIS
         assinatura = professor.assinatura
-        if (assinatura is not None and assinatura.status == 'active' and assinatura.plano is not None
+        if assinatura is not None and assinatura.cortesia_vigente():
+            premium = BillingService._plano_da_cortesia(professor)
+            limite = premium.max_alunos if premium is not None else None
+        elif (assinatura is not None and assinatura.status == 'active' and assinatura.plano is not None
                 and assinatura.plano.codigo in PLANOS_GESTAO_PROFESSOR):
             limite = assinatura.plano.max_alunos
         return {'total': total, 'limite': limite, 'pode_cadastrar': pode, 'mensagem': mensagem}
@@ -525,6 +544,8 @@ class BillingService:
         if BillingService.contar_alunos_ativos(professor) <= LIMITE_ALUNOS_GRATIS:
             return True
         assinatura = professor.assinatura
+        if assinatura is not None and assinatura.cortesia_vigente():
+            return True
         if assinatura is None:
             # Não deveria acontecer (pode_cadastrar_aluno já teria
             # barrado chegar a mais de 2 alunos sem assinatura), mas
@@ -568,6 +589,8 @@ class BillingService:
                 continue  # faixa gratuita, sem exigência de plano de gestão
 
             assinatura = professor.assinatura
+            if assinatura is not None and assinatura.cortesia_vigente():
+                continue  # cortesia vale como Premium: nada a cobrar
             plano_atual = assinatura.plano if assinatura else None
             if plano_atual is not None and plano_atual.id == plano_necessario.id:
                 continue
@@ -606,9 +629,12 @@ class BillingService:
         for professor in professores:
             assinatura = professor.assinatura
             plano_necessario = BillingService.plano_gestao_necessario(professor)
-            plano_atual = (
-                assinatura.plano if (assinatura and assinatura.status == 'active') else None
-            )
+            if assinatura is not None and assinatura.cortesia_vigente():
+                plano_atual = BillingService._plano_da_cortesia(professor)
+            else:
+                plano_atual = (
+                    assinatura.plano if (assinatura and assinatura.status == 'active') else None
+                )
             ordem_necessaria = ORDEM_PLANOS_GESTAO.get(plano_necessario.codigo, 0) if plano_necessario else 0
             ordem_atual = ORDEM_PLANOS_GESTAO.get(plano_atual.codigo, 0) if plano_atual else 0
 
@@ -666,6 +692,20 @@ class BillingService:
             'canceled': 'Cancelado',
         }
         assinatura = usuario.assinatura
+
+        if assinatura is not None and assinatura.cortesia_vigente():
+            plano = BillingService._plano_da_cortesia(usuario)
+            fim = Assinatura._aware(assinatura.cortesia_ate)
+            return {
+                'codigo': 'cortesia',
+                'rotulo': f"Cortesia até {formatar_datahora_br(fim - timedelta(seconds=1), '%d/%m/%Y')}" if fim else 'Cortesia',
+                'inadimplente': False,
+                'plano_codigo': plano.codigo if plano else None,
+                'acesso_alunos_bloqueado': False,
+                # Para o formulário do admin já vir preenchido.
+                'cortesia_ultimo_dia': (fim - timedelta(seconds=1)).astimezone(FUSO_BRASIL).date().isoformat() if fim else '',
+                'cortesia_motivo': assinatura.cortesia_motivo or '',
+            }
 
         if usuario.is_professor():
             plano_necessario = BillingService.plano_gestao_necessario(usuario)
@@ -856,6 +896,9 @@ class BillingService:
         principalmente o nome do campo com o link/QR Code do Pix na
         resposta (usei 'invoiceUrl', mesmo campo já usado no restante
         do código pro link de checkout de cartão)."""
+        if usuario.assinatura is not None and usuario.assinatura.cortesia_vigente():
+            # Ninguém com cortesia é cobrado (ver conceder_cortesia).
+            raise CortesiaInvalidaError('Você tem uma cortesia ativa: não há nada para pagar enquanto ela valer.')
         faltando = BillingService.campos_cobranca_faltando(usuario)
         if faltando:
             raise DadosCobrancaIncompletosError(faltando)
@@ -1016,6 +1059,9 @@ class BillingService:
         no Asaas, nunca cria uma segunda cobrança recorrente pro mesmo
         cliente. Ver https://docs.asaas.com/reference/atualizar-assinatura-existente
         """
+        if usuario.assinatura is not None and usuario.assinatura.cortesia_vigente():
+            # Ninguém com cortesia é cobrado (ver conceder_cortesia).
+            raise CortesiaInvalidaError('Você tem uma cortesia ativa: não há nada para pagar enquanto ela valer.')
         faltando = BillingService.campos_cobranca_faltando(usuario)
         if faltando:
             raise DadosCobrancaIncompletosError(faltando)
@@ -1158,7 +1204,7 @@ class BillingService:
         )
 
     @staticmethod
-    def cancelar_assinatura(usuario: User):
+    def cancelar_assinatura(usuario: User, notificar: bool = True):
         """Interrompe a renovação automática da assinatura do usuário
         no Asaas -- DELETE /subscriptions/{id}, que encerra a
         recorrência (cobranças pendentes/vencidas são removidas; as já
@@ -1178,7 +1224,8 @@ class BillingService:
         deixar acesso liberado indefinidamente sem saber até quando.
 
         Levanta NadaParaCancelarError se não houver nada pra
-        cancelar."""
+        cancelar. notificar=False não manda o aviso "Assinatura cancelada"
+        (usado ao conceder cortesia, que manda o aviso dela)."""
         assinatura = usuario.assinatura
         agora = datetime.now(timezone.utc)
         eh_pix = assinatura is not None and assinatura.forma_pagamento == 'pix'
@@ -1262,6 +1309,8 @@ class BillingService:
             )
         else:
             mensagem = 'Sua assinatura foi cancelada e o acesso premium foi encerrado.'
+        if not notificar:
+            return
         NotificacaoService._criar(
             destinatario_id=usuario.id,
             remetente_id=None,
@@ -1270,6 +1319,165 @@ class BillingService:
             mensagem=mensagem,
             url='/billing/minha-assinatura',
         )
+
+    # ================================================================
+    # Cortesias (concedidas pelo admin)
+    # ================================================================
+
+    @staticmethod
+    def _plano_da_cortesia(usuario: User):
+        """O plano que a cortesia equivale a ter pago: Premium para
+        professor, Plano Fit para aluno."""
+        codigo = 'professor_premium' if usuario.is_professor() else 'aluno_fit'
+        return Plano.query.filter_by(codigo=codigo).first()
+
+    @staticmethod
+    def conceder_cortesia(usuario: User, admin: User, ate=None, motivo=None, agora=None) -> dict:
+        """Concede (ou atualiza) a cortesia de um aluno/professor:
+        enquanto vigente, vale como Plano Fit pago (aluno) ou Premium pago
+        (professor) -- ver Assinatura.cortesia_vigente. `ate` (date) é o
+        último dia da cortesia, no horário de Brasília; None = sem prazo.
+
+        Se a pessoa paga no cartão, a assinatura recorrente é cancelada no
+        Asaas ANTES de gravar a cortesia (ninguém com cortesia é cobrado).
+        Se o Asaas falhar, nada é gravado e o erro sobe para o admin.
+
+        Devolve {'cobranca_cancelada': bool, 'atualizada': bool}."""
+        agora = agora or datetime.now(timezone.utc)
+        if not (usuario.is_aluno() or usuario.is_professor()):
+            raise CortesiaInvalidaError('Cortesia é só para contas de aluno ou professor.')
+        fim = None
+        if ate is not None:
+            fim = (datetime(ate.year, ate.month, ate.day, tzinfo=FUSO_BRASIL) + timedelta(days=1)).astimezone(timezone.utc)
+            if fim <= agora:
+                raise CortesiaInvalidaError('A data de fim da cortesia precisa ser hoje ou uma data futura.')
+        motivo = (motivo or '').strip()[:200] or None
+
+        assinatura = BillingService.garantir_registro_assinatura(usuario)
+        cobranca_cancelada = False
+        if assinatura.gateway_subscription_id:
+            if assinatura.status == 'active' and assinatura.cancelado_em is None:
+                # Cartão em dia: mesmo caminho de quem cancela (o mês pago
+                # continua valendo e o cron encerra no fim).
+                BillingService.cancelar_assinatura(usuario, notificar=False)
+                cobranca_cancelada = True
+                db.session.refresh(assinatura)
+            else:
+                # Qualquer outro status: a recorrência pode continuar viva no
+                # Asaas mesmo assim (uma contestação deixa o status 'canceled'
+                # sem apagá-la). Confere e apaga, sem mexer no status local,
+                # e esquece o vínculo (como em SUBSCRIPTION_DELETED): nada
+                # depois -- nem uma contestação ganha -- pode tratar como
+                # "cartão ativo" uma recorrência que ninguém está cobrando.
+                cobranca_cancelada = BillingService._apagar_recorrencia_viva(assinatura)
+                assinatura.gateway_subscription_id = None
+
+        atualizada = assinatura.cortesia_vigente(agora)
+        if not atualizada:
+            assinatura.cortesia_desde = agora
+        assinatura.cortesia_ate = fim
+        assinatura.cortesia_motivo = motivo
+        assinatura.cortesia_concedida_por_id = admin.id
+        assinatura.cortesia_aviso_fim_em = None
+        db.session.commit()
+        logger.info('Cortesia %s para usuario=%s por admin=%s até %s (cobrança de cartão cancelada: %s)',
+                    'atualizada' if atualizada else 'concedida', usuario.id, admin.id,
+                    fim.isoformat() if fim else 'sem prazo', cobranca_cancelada)
+
+        plano = BillingService._plano_da_cortesia(usuario)
+        nome_plano = plano.nome if plano else ('Plano Premium' if usuario.is_professor() else 'Plano Fit')
+        prazo = f"até {formatar_datahora_br(fim - timedelta(seconds=1), '%d/%m/%Y')}" if fim else 'sem prazo de término'
+        mensagem = f'Você recebeu uma cortesia do FitLog: o {nome_plano} está liberado {prazo}, sem nenhuma cobrança.'
+        if cobranca_cancelada:
+            mensagem += ' A cobrança no seu cartão foi cancelada.'
+        from services.notificacao_service import NotificacaoService
+        NotificacaoService._criar(
+            destinatario_id=usuario.id,
+            remetente_id=None,
+            tipo='cortesia',
+            titulo='Cortesia atualizada' if atualizada else 'Você ganhou uma cortesia',
+            mensagem=mensagem,
+            url='/billing/minha-assinatura',
+        )
+        return {'cobranca_cancelada': cobranca_cancelada, 'atualizada': atualizada}
+
+    @staticmethod
+    def _apagar_recorrencia_viva(assinatura: Assinatura) -> bool:
+        """Apaga no Asaas a assinatura de cartão desta conta se ela ainda
+        estiver viva. True se apagou; False se já não existia (404 ou
+        deleted). Erros do Asaas sobem (quem chama não grava nada)."""
+        sid = assinatura.gateway_subscription_id
+        resp = requests.get(f'{BillingService._base_url()}/subscriptions/{sid}',
+                            headers=BillingService._headers(), timeout=REQUEST_TIMEOUT_SECONDS)
+        if resp.status_code == 404:
+            return False
+        BillingService._checar_resposta(resp, 'consultar assinatura')
+        if (resp.json() or {}).get('deleted'):
+            return False
+        resp = requests.delete(f'{BillingService._base_url()}/subscriptions/{sid}',
+                               headers=BillingService._headers(), timeout=REQUEST_TIMEOUT_SECONDS)
+        if resp.status_code != 404:
+            BillingService._checar_resposta(resp, 'cancelar assinatura')
+        logger.info('Recorrência %s da assinatura %s apagada no Asaas (cortesia)', sid, assinatura.id)
+        return resp.status_code != 404
+
+    @staticmethod
+    def revogar_cortesia(usuario: User, admin: User, agora=None):
+        """Encerra a cortesia na hora: volta a valer a situação real de
+        pagamento da pessoa (que pode ser trial vencido, cancelada etc.)."""
+        agora = agora or datetime.now(timezone.utc)
+        assinatura = usuario.assinatura
+        if assinatura is None or not assinatura.cortesia_vigente(agora):
+            raise CortesiaInvalidaError('Esta conta não tem uma cortesia valendo.')
+        assinatura.cortesia_desde = None
+        assinatura.cortesia_ate = None
+        assinatura.cortesia_motivo = None
+        assinatura.cortesia_concedida_por_id = None
+        assinatura.cortesia_aviso_fim_em = None
+        db.session.commit()
+        logger.info('Cortesia do usuario=%s revogada por admin=%s', usuario.id, admin.id)
+        from services.notificacao_service import NotificacaoService
+        NotificacaoService._criar(
+            destinatario_id=usuario.id,
+            remetente_id=None,
+            tipo='cortesia',
+            titulo='Sua cortesia foi encerrada',
+            mensagem='Sua cortesia do FitLog foi encerrada. Para continuar com todos os recursos, '
+                     'veja os planos em Minha assinatura.',
+            url='/billing/minha-assinatura',
+        )
+
+    @staticmethod
+    def notificar_fim_cortesias(agora=None) -> int:
+        """Job diário: avisa uma vez quem tem cortesia terminando nos
+        próximos 7 dias. Não roda no modo grátis (lá ninguém perde nada)."""
+        if not BillingService._cobranca_ativa():
+            return 0
+        agora = agora or datetime.now(timezone.utc)
+        candidatas = Assinatura.query.filter(
+            Assinatura.cortesia_desde.isnot(None),
+            Assinatura.cortesia_ate.isnot(None),
+            Assinatura.cortesia_ate > agora,
+            Assinatura.cortesia_ate <= agora + timedelta(days=DIAS_AVISO_FIM_CORTESIA),
+            Assinatura.cortesia_aviso_fim_em.is_(None),
+        ).all()
+        from services.notificacao_service import NotificacaoService
+        total = 0
+        for assinatura in candidatas:
+            ultimo_dia = Assinatura._aware(assinatura.cortesia_ate) - timedelta(seconds=1)
+            NotificacaoService._criar(
+                destinatario_id=assinatura.usuario_id,
+                remetente_id=None,
+                tipo='cortesia',
+                titulo='Sua cortesia está terminando',
+                mensagem=f"Sua cortesia do FitLog vale até {formatar_datahora_br(ultimo_dia, '%d/%m/%Y')}. "
+                         'Para continuar com todos os recursos depois disso, veja os planos em Minha assinatura.',
+                url='/billing/minha-assinatura',
+            )
+            assinatura.cortesia_aviso_fim_em = agora
+            db.session.commit()
+            total += 1
+        return total
 
     @staticmethod
     def _periodo_pago_vigente(assinatura: Assinatura, agora: datetime):
@@ -2580,6 +2788,8 @@ class BillingService:
         ).all()
         total = 0
         for assinatura in candidatas:
+            if assinatura.cortesia_vigente(agora):
+                continue  # o acesso segue pela cortesia: "seu plano expirou" não se aplica
             vencido_em = assinatura.vencido_em
             if vencido_em.tzinfo is None:
                 vencido_em = vencido_em.replace(tzinfo=timezone.utc)
@@ -2635,6 +2845,8 @@ class BillingService:
         if not assinatura.vencido_em:
             assinatura.vencido_em = agora
             assinatura.ultima_notificacao_vencimento_dias = 0
+            if assinatura.cortesia_vigente(agora):
+                return  # o acesso segue pela cortesia: nada a avisar
             from services.notificacao_service import NotificacaoService
             NotificacaoService._criar(
                 destinatario_id=assinatura.usuario_id,
