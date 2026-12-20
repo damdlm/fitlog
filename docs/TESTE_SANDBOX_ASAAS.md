@@ -141,3 +141,12 @@ CERTIFICATE`), então a emissão de verdade não é testável sem o certificado 
 da empresa. Testado (e12): o Asaas recusa o agendamento ("Você precisa informar
 suas informações fiscais..."), o pagamento é aplicado normalmente e os admins
 recebem "Nota fiscal não foi agendada" com o motivo e o pagamento.
+
+## Terceira rodada (20/12/2026, commit 832cc98)
+
+42 ok, 0 falhas, com a etapa nova da cortesia (e13). Com o Asaas real: ao
+conceder, a recorrência do cartão é apagada e o `SUBSCRIPTION_DELETED` que
+chega depois não tira o acesso; checkout e Pix ficam bloqueados; o checkout
+aberto antes da cortesia e pago depois tem a recorrência nova cancelada logo
+após o pagamento ser gravado (o mês pago vale, 30 dias); ao encerrar a
+cortesia, vale de novo o mês pago.
