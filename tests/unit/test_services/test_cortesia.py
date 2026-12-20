@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from models import db, Assinatura, Notificacao, User
+from models import db, Assinatura, Notificacao, PagamentoRecebido, User
 from services.billing_service import BillingService, CortesiaInvalidaError
 from services.configuracao_service import ConfiguracaoService
 from utils.format_utils import FUSO_BRASIL
@@ -185,7 +185,6 @@ class TestAluno:
         r = BillingService.conceder_cortesia(u, admin)
         assert r['atualizada'] is False and u.assinatura.cortesia_vigente()
 
-
     def test_contestacao_deixa_a_recorrencia_viva_e_a_cortesia_cancela(self, asaas, seed_planos):
         admin, u = _admin(), cen.usuario()
         BillingService.criar_assinatura_checkout(u, seed_planos['aluno_fit'])
@@ -279,3 +278,96 @@ class TestAvisoDeFim:
 
 def expira(u, **deslocar):
     cen.expira(u, **deslocar)
+
+
+class TestRevisao:
+    """Achados da revisão das cortesias (18/12/2026) e cenários misturados."""
+
+    def test_checkout_aberto_antes_e_pago_depois_nao_vira_cobranca_mensal(self, asaas, seed_planos):
+        admin, u = _admin(), cen.usuario()
+        BillingService.criar_assinatura_checkout(u, seed_planos['aluno_fit'])   # link vale 60 min
+        BillingService.conceder_cortesia(u, admin)
+        p1 = asaas.checkout_pago(u.assinatura.gateway_customer_id, 5.99)       # pagou o link aberto
+        cen.webhook('PAYMENT_CONFIRMED', p1)
+        a = u.assinatura
+        assert a.gateway_subscription_id == p1['subscription'] and a.status == 'active'
+        assert asaas.assinaturas[p1['subscription']]['deleted'] is True, 'recorrência nova seguiria cobrando'
+        assert a.cancelado_em is not None and a.periodo_atual_fim is not None, 'o mês pago vale'
+        assert a.cortesia_vigente()
+        assert PagamentoRecebido.query.filter_by(gateway_payment_id=p1['id']).count() == 1
+        assert _avisos(u, 'assinatura_cancelada') == []
+
+    def test_asaas_recusa_cancelar_a_recorrencia_nova_avisa_os_admins(self, asaas, seed_planos, monkeypatch):
+        admin, u = _admin(), cen.usuario()
+        BillingService.criar_assinatura_checkout(u, seed_planos['aluno_fit'])
+        BillingService.conceder_cortesia(u, admin)
+        p1 = asaas.checkout_pago(u.assinatura.gateway_customer_id, 5.99)
+
+        def recusar(*a, **k):
+            raise requests.ConnectionError('Asaas instável')
+        monkeypatch.setattr(cen.billing.requests, 'delete', recusar)
+        assert cen.webhook('PAYMENT_CONFIRMED', p1) is True, 'o webhook não pode falhar por isso'
+        assert PagamentoRecebido.query.filter_by(gateway_payment_id=p1['id']).count() == 1
+        assert u.assinatura.status == 'active' and u.assinatura.cancelado_em is None
+        aviso = _avisos(admin, 'cortesia')
+        assert len(aviso) == 1 and p1['subscription'] in aviso[0].mensagem
+
+    def test_renovacao_normal_sem_cortesia_nao_e_cancelada(self, asaas, seed_planos):
+        u = cen.usuario()
+        BillingService.criar_assinatura_checkout(u, seed_planos['aluno_fit'])
+        p1 = asaas.checkout_pago(u.assinatura.gateway_customer_id, 5.99)
+        cen.webhook('PAYMENT_CONFIRMED', p1)
+        cen.webhook('PAYMENT_CONFIRMED', asaas.cobranca_cartao(p1['subscription']))
+        assert not asaas.assinaturas[p1['subscription']].get('deleted')
+        assert u.assinatura.cancelado_em is None
+
+    @pytest.mark.parametrize('evento, status', [('PAYMENT_REFUNDED', 'REFUNDED'),
+                                                ('PAYMENT_CHARGEBACK_REQUESTED', 'CHARGEBACK_REQUESTED')])
+    def test_estorno_ou_contestacao_durante_a_cortesia_nao_corta_o_acesso(self, asaas, seed_planos, evento, status):
+        admin, u = _admin(), cen.usuario()
+        cen.gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        BillingService.conceder_cortesia(u, admin)
+        pid = u.assinatura.gateway_ultimo_pagamento_confirmado_id
+        asaas.cobrancas[pid]['status'] = status
+        cen.webhook(evento, asaas.cobrancas[pid])
+        assert u.assinatura.status == 'canceled' and BillingService.usuario_tem_acesso_premium(u)
+        BillingService.revogar_cortesia(u, admin)
+        assert not BillingService.usuario_tem_acesso_premium(u), 'sem a cortesia, vale o estorno'
+
+    def test_professor_com_cortesia_e_estorno_continua_gerenciando(self, asaas, seed_planos):
+        admin, p = _admin(), cen.usuario('professor')
+        cen.alunos_para(p, 5)
+        cen.gerar_e_pagar_pix(asaas, p, seed_planos['professor_pro'])
+        BillingService.conceder_cortesia(p, admin)
+        pid = p.assinatura.gateway_ultimo_pagamento_confirmado_id
+        asaas.cobrancas[pid]['status'] = 'REFUNDED'
+        cen.webhook('PAYMENT_REFUNDED', asaas.cobrancas[pid])
+        assert BillingService.professor_acesso_alunos_liberado(p)
+        BillingService.revogar_cortesia(p, admin)
+        assert not BillingService.professor_acesso_alunos_liberado(p)
+
+    def test_aviso_exatamente_no_limite_de_7_dias(self, asaas, seed_planos):
+        admin, u = _admin(), cen.usuario()
+        BillingService.conceder_cortesia(u, admin, ate=_hoje_brt() + timedelta(days=7))
+        fim = Assinatura._aware(u.assinatura.cortesia_ate)
+        assert BillingService.notificar_fim_cortesias(agora=fim - timedelta(days=7, seconds=1)) == 0
+        assert BillingService.notificar_fim_cortesias(agora=fim - timedelta(days=7)) == 1
+
+    def test_exclusao_da_conta_com_cortesia(self, asaas, seed_planos):
+        from services.privacidade_service import PrivacidadeService
+        admin, u = _admin(), cen.usuario()
+        BillingService.conceder_cortesia(u, admin, motivo='parceria')
+        dados = PrivacidadeService.exportar_dados(u)
+        texto = str(dados)
+        assert 'cortesia_desde' in texto and 'parceria' in texto
+        assert PrivacidadeService.anonimizar_conta(u) is not False
+        a = db.session.get(User, u.id).assinatura
+        assert a.cortesia_desde is None and a.cortesia_motivo is None and not a.cortesia_vigente()
+
+    def test_reconciliacao_ignora_a_cortesia(self, asaas, seed_planos):
+        from services.reconciliacao_asaas_service import ReconciliacaoAsaasService
+        admin, u = _admin(), cen.usuario()
+        cen.gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
+        BillingService.conceder_cortesia(u, admin)
+        rel = ReconciliacaoAsaasService.reconciliar(_hoje_brt() - timedelta(days=2), executar=True)
+        assert rel.confirmados == [] and rel.erros == [] and u.assinatura.cortesia_vigente()

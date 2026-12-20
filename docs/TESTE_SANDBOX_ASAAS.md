@@ -27,6 +27,7 @@ Asaas anunciar mudança na API ou nos webhooks.
 | e10 | Professor Pró → Premium no cartão: valor muda no Asaas; cobrança antiga não rebaixa o plano |
 | e11 | Fila de webhooks não interrompida; tipos e tamanho dos ids de evento recebidos |
 | e12 | Nota fiscal: sem informações fiscais no sandbox, o Asaas recusa, o pagamento vale e os admins recebem o aviso no sino; com elas, a nota é agendada sem aviso e os eventos `INVOICE_*` ficam registrados |
+| e13 | Cortesia: cartão em dia recebe cortesia, a recorrência some no Asaas e o `SUBSCRIPTION_DELETED` não tira o acesso; checkout e Pix ficam bloqueados; checkout aberto antes da cortesia e pago depois tem a recorrência nova cancelada (o mês pago vale); ao encerrar, vale de novo o mês pago |
 
 O webhook de teste assina também os eventos de nota fiscal (`INVOICE_*`).
 Leva uns 9 minutos. Não testável no sandbox: a liquidação do cartão ~30 dias

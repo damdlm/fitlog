@@ -480,6 +480,60 @@ def e12_nota_fiscal():
                   avisos[0].mensagem[:150] if avisos else 'nenhum aviso')
 
 
+def e13_cortesia():
+    """Cortesia com o Asaas de verdade: cancela o cartão, aguenta o
+    SUBSCRIPTION_DELETED, bloqueia checkout/Pix e trata o checkout aberto
+    antes da cortesia e pago depois."""
+    from services.billing_service import CortesiaInvalidaError
+    admin = novo_usuario('admin_cortesia', trial=False, admin=True)
+
+    # 1) cartão em dia recebe cortesia
+    u = novo_usuario('cortesia_cartao')
+    BillingService.criar_assinatura_checkout(u, plano('aluno_fit'))
+    st, corpo = cartao_via_api(u, CARTAO_OK, plano('aluno_fit'))
+    sid = corpo.get('id')
+    if not (st == 200 and esperar(lambda: assinatura(u).status == 'active')):
+        resultado(False, 'cortesia_preparo_cartao', f'{st} status={assinatura(u).status}')
+        return
+    r = BillingService.conceder_cortesia(u, admin, motivo='teste sandbox')
+    resultado(r['cobranca_cancelada'], 'cortesia_cancela_cobranca', str(r))
+    st, corpo = api('GET', f'/subscriptions/{sid}')
+    resultado(corpo.get('deleted') is True or st == 404, 'cortesia_apaga_recorrencia_no_asaas',
+              f'{st} deleted={corpo.get("deleted")}')
+    time.sleep(30)   # SUBSCRIPTION_DELETED chega
+    a = assinatura(u)
+    resultado(a.cortesia_vigente() and BillingService.usuario_tem_acesso_premium(u),
+              'cortesia_sobrevive_ao_subscription_deleted', f'status={a.status} cancelado={a.cancelado_em}')
+    for nome, func in (('checkout', BillingService.criar_assinatura_checkout),
+                       ('pix', BillingService.criar_pagamento_pix_ativacao)):
+        try:
+            func(u, plano('aluno_fit'))
+            resultado(False, f'cortesia_bloqueia_{nome}', 'gerou cobrança')
+        except CortesiaInvalidaError:
+            resultado(True, f'cortesia_bloqueia_{nome}', '')
+    db.session.rollback()
+
+    # 2) checkout aberto antes da cortesia e pago depois
+    u2 = novo_usuario('cortesia_checkout')
+    BillingService.criar_assinatura_checkout(u2, plano('aluno_fit'))
+    BillingService.conceder_cortesia(u2, admin)
+    st, corpo = cartao_via_api(u2, CARTAO_OK, plano('aluno_fit'))
+    sid2 = corpo.get('id')
+    ok = esperar(lambda: assinatura(u2).gateway_subscription_id == sid2 and assinatura(u2).cancelado_em is not None)
+    a2 = assinatura(u2)
+    _, corpo = api('GET', f'/subscriptions/{sid2}')
+    resultado(ok and corpo.get('deleted') is True, 'cortesia_cancela_checkout_pago_depois',
+              f'sub={a2.gateway_subscription_id} x {sid2} deleted={corpo.get("deleted")} status={a2.status}')
+    dias = dias_ate(a2.periodo_atual_fim)
+    resultado(dias is not None and 27 <= dias <= 31, 'cortesia_checkout_mes_pago_vale', f'dias={dias}')
+
+    # 3) encerrar: vale de novo o que foi pago
+    BillingService.revogar_cortesia(u, admin)
+    a = assinatura(u)
+    resultado(not a.cortesia_vigente() and BillingService.usuario_tem_acesso_premium(u),
+              'cortesia_encerrada_mes_pago_continua', f'status={a.status} fim={a.periodo_atual_fim}')
+
+
 def e11_saude_do_webhook():
     _, corpo = api('GET', '/webhooks')
     url = os.environ['APP_BASE_URL'].rstrip('/') + '/billing/webhook/asaas'
@@ -527,7 +581,8 @@ def main():
                                    ('e08', 'e08_dinheiro_desfeito', e08_dinheiro_desfeito),
                                    ('e09', 'e09_reconciliacao', e09_reconciliacao),
                                    ('e10', 'e10_troca_de_plano_professor', e10_troca_de_plano_professor),
-                                   ('e12', 'e12_nota_fiscal', e12_nota_fiscal)):
+                                   ('e12', 'e12_nota_fiscal', e12_nota_fiscal),
+                                   ('e13', 'e13_cortesia', e13_cortesia)):
             if quer(codigo):
                 rodar(nome, func)
         rodar('e11_saude_do_webhook', e11_saude_do_webhook)

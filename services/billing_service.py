@@ -1402,6 +1402,33 @@ class BillingService:
         return {'cobranca_cancelada': cobranca_cancelada, 'atualizada': atualizada}
 
     @staticmethod
+    def _cancelar_recorrencia_nova_na_cortesia(assinatura: Assinatura):
+        """Cancela (como quem cancela: o mês pago continua valendo) uma
+        recorrência de cartão que nasceu durante a cortesia. Roda depois do
+        commit do webhook: se o Asaas falhar, o pagamento já está gravado e
+        os admins são avisados para cancelar à mão."""
+        usuario = assinatura.usuario
+        sid = assinatura.gateway_subscription_id
+        try:
+            BillingService.cancelar_assinatura(usuario, notificar=False)
+            logger.info('Recorrência %s nasceu durante a cortesia do usuario=%s: cancelada', sid, usuario.id)
+        except Exception:
+            db.session.rollback()
+            logger.exception('Recorrência %s nasceu durante a cortesia do usuario=%s e não foi cancelada', sid, usuario.id)
+            from services.notificacao_service import NotificacaoService
+            for admin in User.query.filter_by(is_admin=True).all():
+                NotificacaoService._criar(
+                    destinatario_id=admin.id,
+                    remetente_id=None,
+                    tipo='cortesia',
+                    titulo='Cancele uma cobrança à mão',
+                    mensagem=f'{usuario.nome_completo or usuario.username} tem cortesia, mas pagou um checkout '
+                             f'aberto antes dela e o Asaas não aceitou cancelar a recorrência {sid}. '
+                             'Cancele em Asaas > Assinaturas.',
+                    url='/admin/contas',
+                )
+
+    @staticmethod
     def _apagar_recorrencia_viva(assinatura: Assinatura) -> bool:
         """Apaga no Asaas a assinatura de cartão desta conta se ela ainda
         estiver viva. True se apagou; False se já não existia (404 ou
@@ -1866,6 +1893,14 @@ class BillingService:
 
         # Já com tudo gravado: agora é seguro avisar os admins de nota recusada.
         BillingService._notificar_admins_agendamento_nota()
+
+        # Quem tem cortesia não é cobrado. O checkout do cartão vale 60 min:
+        # se a pessoa abriu antes da cortesia e pagou depois, nasce uma
+        # recorrência nova que conceder_cortesia não tinha como cancelar. O
+        # mês pago vale; as próximas cobranças não.
+        if (assinatura is not None and assinatura_nova and assinatura.gateway_subscription_id
+                and assinatura.cancelado_em is None and assinatura.cortesia_vigente(agora)):
+            BillingService._cancelar_recorrencia_nova_na_cortesia(assinatura)
 
         if deve_registrar_conversao:
             plano = assinatura.plano

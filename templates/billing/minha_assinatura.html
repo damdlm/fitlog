@@ -155,7 +155,7 @@
         </p>
     {% endif %}
 
-    {{ cartao_salvo(assinatura) }}
+    {% if not cortesia %}{{ cartao_salvo(assinatura) }}{% endif %}
 </div>
 
 {% if proxima_faixa and alunos_faltam_proxima_faixa > 0 and not cortesia %}
@@ -263,7 +263,7 @@
         </p>
     {% endif %}
 
-    {{ cartao_salvo(assinatura) }}
+    {% if not cortesia %}{{ cartao_salvo(assinatura) }}{% endif %}
 </div>
 
 {% if plano_oferecido %}
@@ -346,7 +346,8 @@ function revelarOuEnviar(prefixo) {
     // manualmente. Pra de checar depois de ~10 minutos (LIMITE_TENTATIVAS)
     // pra não ficar batendo na API pra sempre se a aba ficar aberta.
     const statusInicial = "{{ assinatura.status if assinatura else 'sem_assinatura' }}";
-    if (statusInicial === 'active') return;
+    // Com cortesia não há pagamento a esperar.
+    if (statusInicial === 'active' || {{ 'true' if cortesia else 'false' }}) return;
 
     const LIMITE_TENTATIVAS = 60;
     let tentativas = 0;

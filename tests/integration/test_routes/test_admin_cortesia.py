@@ -166,3 +166,28 @@ class TestMinhaAssinatura:
         self._com_cortesia(client, 'aluno_api')
         dados = client.get('/billing/api/minha-assinatura').get_json()
         assert dados['cortesia'] is True and dados['acesso_premium'] is True
+
+    @pytest.mark.parametrize('tipo', ['aluno', 'professor'])
+    def test_cartao_cancelado_pela_cortesia_nao_aparece_como_cancelamento(self, client, planos, tipo):
+        uid = _user(f'{tipo}_cartao', tipo=tipo)
+        a = _assinatura(uid)
+        a.status, a.cartao_ultimos_digitos, a.cartao_bandeira = 'active', '4242', 'VISA'
+        a.cancelado_em = datetime.now(FUSO_BRASIL)
+        a.periodo_atual_fim = datetime.now(FUSO_BRASIL) + timedelta(days=10)
+        db.session.commit()
+        admin = db.session.get(User, _user(f'adm_{tipo}_cartao', admin=True))
+        BillingService.conceder_cortesia(db.session.get(User, uid), admin)
+        _login(client, f'{tipo}_cartao')
+        html = client.get('/billing/minha-assinatura').get_data(as_text=True)
+        assert 'Cortesia' in html
+        assert 'Cancelamento agendado' not in html and '4242' not in html
+        assert "|| true) return;" in html, 'sem polling de pagamento durante a cortesia'
+
+    def test_sem_cortesia_o_cartao_continua_aparecendo(self, client, planos):
+        uid = _user('aluno_cartao_normal')
+        a = _assinatura(uid)
+        a.status, a.cartao_ultimos_digitos, a.cartao_bandeira = 'active', '4242', 'VISA'
+        db.session.commit()
+        _login(client, 'aluno_cartao_normal')
+        html = client.get('/billing/minha-assinatura').get_data(as_text=True)
+        assert '4242' in html and "|| false) return;" in html

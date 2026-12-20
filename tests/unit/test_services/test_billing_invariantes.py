@@ -258,6 +258,29 @@ class Historia:
         r = BillingService.conceder_cortesia(self.u, self.admin(), ate=ate)
         return f"admin deu cortesia até {ate or 'sem prazo'}{' (cancelou o cartão)' if r['cobranca_cancelada'] else ''}"
 
+    def checkout_pago_depois_da_cortesia(self):
+        """O link do cartão vale 60 min: abriu, o admin deu cortesia nesse meio
+        tempo e a pessoa pagou mesmo assim."""
+        if db.session.get(Assinatura, self.a.id).cortesia_vigente():
+            return self.cortesia()
+        plano = self.rng.choice(self.planos_elegiveis())
+        try:
+            BillingService.criar_assinatura_checkout(self.u, plano)
+        except (billing.AssinaturaJaAtivaError, billing.AssinaturaAtualizadaError,
+                billing.AssinaturaGatewaySumiuError) as e:
+            return f'checkout: {type(e).__name__}'
+        self.cortesia()
+        if not db.session.get(Assinatura, self.a.id).cortesia_vigente():
+            return 'abriu checkout; cortesia de 0 dia já acabou'
+        cid = db.session.get(Assinatura, self.a.id).gateway_customer_id
+        pg = self.asaas.checkout_pago(cid, plano.preco_centavos / 100)
+        self.entregar('PAYMENT_CONFIRMED', pg)
+        self.confirmados_validos.add(pg['id'])
+        a = db.session.get(Assinatura, self.a.id)
+        assert a.gateway_ultimo_pagamento_confirmado_id == pg['id'], 'pagamento do checkout antigo não registrado'
+        assert self.asaas.assinaturas[pg['subscription']].get('deleted'), 'recorrência nova seguiu cobrando na cortesia'
+        return f'pagou checkout aberto antes da cortesia ({pg["subscription"]})'
+
     def passar_tempo(self):
         dias = self.rng.choice([1, 3, 10, 20, 35])
         a = db.session.get(Assinatura, self.a.id)
@@ -351,6 +374,7 @@ class Historia:
         ('atrasar_cartao', 2), ('estornar', 1), ('contestar', 1), ('apagar_pendente', 2),
         ('cancelar', 2), ('apagar_assinatura_no_asaas', 1), ('reenviar', 3), ('passar_tempo', 4),
         ('mexer_em_alunos', 2), ('liquidar_cartao', 3), ('cortesia', 2),
+        ('checkout_pago_depois_da_cortesia', 1),
     ]
 
     def passo(self):

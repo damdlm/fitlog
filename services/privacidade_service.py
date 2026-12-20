@@ -395,6 +395,12 @@ class PrivacidadeService:
                 assinatura.gateway_subscription_id = None
                 assinatura.carencia_termina_em = None
                 assinatura.vencido_em = None
+                # Cortesia acaba com a conta; o motivo é texto livre do admin.
+                assinatura.cortesia_desde = None
+                assinatura.cortesia_ate = None
+                assinatura.cortesia_motivo = None
+                assinatura.cortesia_concedida_por_id = None
+                assinatura.cortesia_aviso_fim_em = None
 
             marcador = f"usuario-removido-{user.id}"
 
