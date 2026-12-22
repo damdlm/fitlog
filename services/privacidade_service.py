@@ -33,6 +33,7 @@ from models import (
     RegistroTreino,
     PagamentoRecebido,
     PesoCorporal,
+    AvaliacaoFisica,
 )
 from services.base_service import CacheService
 from services.cardio import serie_para_dict
@@ -44,6 +45,7 @@ logger = logging.getLogger(__name__)
 # Art. 7º, I). `versao` fica None nesses.
 # ------------------------------------------------------------------
 TIPO_FITBOT = 'fitbot_ia'
+TIPO_AVALIACAO_FISICA = 'avaliacao_fisica'  # dado de saúde; revogar apaga as avaliações
 TIPO_COMPARTILHAMENTO_PROFESSOR = 'compartilhamento_professor'
 
 # ------------------------------------------------------------------
@@ -268,6 +270,15 @@ class PrivacidadeService:
                 .order_by(PesoCorporal.data).all()
         ]
 
+        from services.avaliacao_fisica_service import COLUNAS
+        avaliacoes_fisicas = [
+            {'data': a.data.isoformat(),
+             **{coluna: float(getattr(a, coluna)) for coluna in COLUNAS.values()
+                if getattr(a, coluna) is not None}}
+            for a in AvaliacaoFisica.query.filter_by(usuario_id=user.id)
+                .order_by(AvaliacaoFisica.data).all()
+        ]
+
         return {
             'dados_pessoais': {
                 'username': user.username,
@@ -298,6 +309,7 @@ class PrivacidadeService:
             'registros_de_treino': registros,
             'exercicios_criados': exercicios_criados,
             'pesagens': pesagens,
+            'avaliacoes_fisicas': avaliacoes_fisicas,
             'consentimentos_lgpd': consentimentos,
             'gerado_em': datetime.now(timezone.utc).isoformat(),
         }
@@ -474,6 +486,7 @@ class PrivacidadeService:
             VersaoGlobal.query.filter_by(user_id=user.id).delete(synchronize_session=False)
             ExercicioUsuario.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
             PesoCorporal.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
+            AvaliacaoFisica.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
 
             # CORREÇÃO (Parte 3 do prompt de hardening/LGPD): antes daqui
             # havia um db.session.commit() seguido de uma chamada a

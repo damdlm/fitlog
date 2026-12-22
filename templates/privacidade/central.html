@@ -51,6 +51,29 @@
             </div>
         </div>
 
+        {% if avaliacao_consentida %}
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-white">
+                <h5 class="mb-0" style="color: #F28C33;">
+                    <i class="bi bi-person-standing"></i> Avaliação física
+                </h5>
+            </div>
+            <div class="card-body">
+                <p class="mb-2">Você autorizou o FitLog a guardar as medidas do seu corpo. Ao retirar a autorização, todas as suas avaliações são apagadas e não dá para recuperar. As pesagens continuam.</p>
+                <form action="{{ url_for('privacidade.apagar_avaliacoes_fisicas') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <div class="form-check mb-2">
+                        <input type="checkbox" class="form-check-input" id="apagarAvaliacoesCiente" required>
+                        <label class="form-check-label" for="apagarAvaliacoesCiente">Quero apagar minhas avaliações físicas</label>
+                    </div>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-trash"></i> Retirar autorização e apagar
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
         <div class="card shadow-sm mb-3">
             <div class="card-header bg-white">
                 <h5 class="mb-0" style="color: #F28C33;">

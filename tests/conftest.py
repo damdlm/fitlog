@@ -114,6 +114,7 @@ def _seed_telas_controladas():
         TelaControlada(chave='calendario', nome_exibicao='Calendário', bloqueia_sem_plano=False),
         TelaControlada(chave='ranking', nome_exibicao='Ranking', bloqueia_sem_plano=False),
         TelaControlada(chave='dashboard', nome_exibicao='Dashboard', bloqueia_sem_plano=False),
+        TelaControlada(chave='avaliacao_fisica', nome_exibicao='Avaliação Física', bloqueia_sem_plano=False),
     ])
     _db.session.commit()
 

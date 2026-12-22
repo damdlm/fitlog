@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{# Avaliação Física do aluno: medidas e corpo 3D. A tela é montada por
+   static/js/avaliacao-fisica.min.js (fonte em frontend/avaliacao3d/). #}
+
+{% block title %}Avaliação Física — FitLog{% endblock %}
+{% block page_icon %}<i class="bi bi-person-standing" style="color: #F28C33;"></i>{% endblock %}
+{% block page_title %}Avaliação Física{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ static_v('css/avaliacao-fisica.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="avf{% if not dados.avaliacoes %} sem-avaliacao{% endif %}" id="avf"
+     data-api="{{ url_for('aluno.api_avaliacao_fisica_salvar') }}"
+     data-malha="{{ static_v('data/avaliacao3d/corpo-' ~ dados.usuario.sexo ~ '.json') }}">
+    <div class="corpo-e-painel">
+        <section class="corpo" aria-label="Corpo em 3D">
+            <div class="barraT">
+                <div class="ang" role="group" aria-label="Ângulo">
+                    <button type="button" data-ang="0">Frente</button>
+                    <button type="button" data-ang="-1.5708">Lado</button>
+                    <button type="button" data-ang="3.1416">Costas</button>
+                </div>
+                <div class="lat">
+                    <button type="button" class="ic" data-z="1.3" aria-label="Aproximar"><i class="bi bi-plus-lg"></i></button>
+                    <button type="button" class="ic" data-z="0.77" aria-label="Afastar"><i class="bi bi-dash-lg"></i></button>
+                    <button type="button" class="bt2" id="btAp" aria-expanded="false" aria-controls="aparencia">Aparência</button>
+                    <button type="button" class="ic" id="btFoto" aria-label="Salvar imagem do corpo" title="Salvar imagem"><i class="bi bi-download"></i></button>
+                </div>
+            </div>
+            <div class="palco">
+                <div id="rot"></div>
+                <div id="carrega">Preparando o corpo 3D…</div>
+                <div id="vazio" hidden>Informe peso e altura para ver o corpo.</div>
+            </div>
+            <div class="poses" id="poses"></div>
+            <div class="aparencia" id="aparencia" hidden></div>
+            <div class="pe">
+                <button type="button" class="ic" id="tocar" aria-label="Animar a evolução" title="Animar a evolução"><i class="bi bi-play-fill"></i></button>
+                <div id="linha"></div>
+                <div id="compSel" hidden></div>
+                <button type="button" class="bt2" id="btComp">Comparar</button>
+            </div>
+        </section>
+        <div id="painel"></div>
+    </div>
+    <div id="toast" role="status"></div>
+</div>
+<script type="application/json" id="avfDados">{{ dados|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_v('js/avaliacao-fisica.min.js') }}" defer></script>
+{% endblock %}

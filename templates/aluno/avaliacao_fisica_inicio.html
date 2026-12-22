@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{# Primeira visita à Avaliação Física: autorização (medidas do corpo são
+   dado de saúde) e o que faltar no cadastro. #}
+
+{% block title %}Avaliação Física — FitLog{% endblock %}
+{% block page_icon %}<i class="bi bi-person-standing" style="color: #F28C33;"></i>{% endblock %}
+{% block page_title %}Avaliação Física{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ static_v('css/avaliacao-fisica.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="avf comeco">
+    <form class="quadro" method="post" action="{{ url_for('aluno.avaliacao_fisica_comecar') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h2>Veja seu corpo mudar</h2>
+        <ul class="comeco-lista">
+            <li>Lance peso, altura e as medidas que quiser.</li>
+            <li>Um corpo 3D é montado com os seus números.</li>
+            <li>Compare duas datas lado a lado.</li>
+        </ul>
+        {% if current_user.genero not in ('M', 'F') %}
+        <div class="cp">
+            <label for="avfGenero">Corpo</label>
+            <select id="avfGenero" name="genero" required>
+                <option value="">Escolha</option>
+                <option value="F">Feminino</option>
+                <option value="M">Masculino</option>
+            </select>
+        </div>
+        {% endif %}
+        {% if not current_user.data_nascimento %}
+        <div class="cp">
+            <label for="avfNascimento">Data de nascimento</label>
+            <div class="in"><input type="date" id="avfNascimento" name="nascimento" max="{{ hoje }}" required></div>
+        </div>
+        {% endif %}
+        {% if current_user.genero not in ('M', 'F') or not current_user.data_nascimento %}
+        <p class="dica">Os cálculos de composição corporal usam estes dados. Eles ficam salvos no seu perfil.</p>
+        {% endif %}
+        <label class="comeco-aceite">
+            <input type="checkbox" name="autorizo" value="1" required>
+            <span>Autorizo o FitLog a guardar as medidas do meu corpo, que são dados de saúde, para mostrar minha evolução. Só eu vejo. Posso retirar a autorização e apagar tudo em <a href="{{ url_for('privacidade.central') }}">Privacidade</a>.</span>
+        </label>
+        <button type="submit" class="bt larg">Começar</button>
+    </form>
+</div>
+{% endblock %}

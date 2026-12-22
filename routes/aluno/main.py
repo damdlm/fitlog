@@ -193,6 +193,7 @@ def dashboard():
     from services.tela_controlada_service import TelaControladaService
     from services.billing_service import BillingService
     peso_resumo = PesoService.resumo_para_registro(current_user.id)
+    from services.avaliacao_fisica_service import AvaliacaoFisicaService
     estatisticas_liberadas = (current_user.is_admin
                               or not TelaControladaService.esta_bloqueada('estatisticas')
                               or BillingService.usuario_tem_acesso_premium(current_user))
@@ -215,6 +216,7 @@ def dashboard():
                          meta_semana=meta_semana,
                          sugestoes_ficha=FichaLoteService.sugestoes_pendentes_do_aluno(current_user.id),
                          peso_resumo=peso_resumo,
+                         ultima_avaliacao=AvaliacaoFisicaService.data_da_ultima(current_user.id),
                          estatisticas_liberadas=estatisticas_liberadas,
                          saudacao=saudacao)
 

@@ -456,6 +456,10 @@ class ConsentimentoLGPD(db.Model):
                                             vínculo (contexto=
                                             "professor_id=<id>") -- evidência
                                             adicional, não a única base legal.
+           'avaliacao_fisica'           -- guardar medidas do corpo (dado de
+                                            saúde), dado na primeira visita à
+                                            tela Avaliação Física; revogar
+                                            apaga as avaliações.
            'exclusao_conta'             -- registro de auditoria de que a
                                             própria conta pediu para ser
                                             anonimizada (ver
@@ -1479,6 +1483,54 @@ class PesoCorporal(db.Model):
 
     def __repr__(self):
         return f'<PesoCorporal usuario={self.usuario_id} {self.data} {self.peso_kg} kg>'
+
+
+class AvaliacaoFisica(db.Model):
+    """Avaliação física do usuário: peso, altura, circunferências (cm) e
+    dobras cutâneas (mm). No máximo uma por dia; salvar de novo a mesma
+    data substitui. Só peso e altura são obrigatórios.
+
+    É dado de saúde (LGPD, art. 11): só existe com o consentimento
+    'avaliacao_fisica' ativo, e revogar apaga tudo (ver
+    services/avaliacao_fisica_service.py). O peso também entra no
+    histórico de pesagens (PesoCorporal).
+
+    `data` é a data local (America/Sao_Paulo), sem hora."""
+    __tablename__ = 'avaliacoes_fisicas'
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    data = db.Column(db.Date, nullable=False)
+    peso_kg = db.Column(db.Numeric(6, 3), nullable=False)
+    altura_cm = db.Column(db.Numeric(4, 1), nullable=False)
+    # Circunferências (cm)
+    torax_cm = db.Column(db.Numeric(4, 1))
+    cintura_cm = db.Column(db.Numeric(4, 1))
+    abdomen_cm = db.Column(db.Numeric(4, 1))
+    quadril_cm = db.Column(db.Numeric(4, 1))
+    coxa_cm = db.Column(db.Numeric(4, 1))
+    panturrilha_cm = db.Column(db.Numeric(4, 1))
+    braco_cm = db.Column(db.Numeric(4, 1))
+    antebraco_cm = db.Column(db.Numeric(4, 1))
+    # Dobras cutâneas (mm)
+    dobra_peitoral_mm = db.Column(db.Numeric(4, 1))
+    dobra_abdominal_mm = db.Column(db.Numeric(4, 1))
+    dobra_coxa_mm = db.Column(db.Numeric(4, 1))
+    dobra_triceps_mm = db.Column(db.Numeric(4, 1))
+    dobra_suprailiaca_mm = db.Column(db.Numeric(4, 1))
+    # Quem lançou: hoje sempre o próprio usuário.
+    registrado_por_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    criado_em = db.Column(db.DateTime(timezone=True), nullable=False,
+                          default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        db.UniqueConstraint('usuario_id', 'data', name='uq_avaliacao_fisica_usuario_data'),
+        db.CheckConstraint('peso_kg >= 30 AND peso_kg <= 300', name='ck_avaliacao_fisica_peso'),
+        db.CheckConstraint('altura_cm >= 120 AND altura_cm <= 230', name='ck_avaliacao_fisica_altura'),
+    )
+
+    def __repr__(self):
+        return f'<AvaliacaoFisica usuario={self.usuario_id} {self.data}>'
 
 
 class AlertaVistoProfessor(db.Model):

@@ -1,0 +1,14 @@
+{
+  "name": "fitlog-avaliacao3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild tela.js --bundle --minify --format=iife --target=es2020 --charset=utf8 --legal-comments=inline --outfile=../../static/js/avaliacao-fisica.min.js"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

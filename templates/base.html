@@ -337,6 +337,11 @@
                                 <i class="bi bi-table"></i> Tabela de Progresso
                             </a>
                         </li>
+                        <li class="d-lg-none">
+                            <a class="dropdown-item" href="{{ url_for('aluno.avaliacao_fisica') }}">
+                                <i class="bi bi-person-standing"></i> Avaliação Física
+                            </a>
+                        </li>
                         {% endif %}
                         <li>
                             <a class="dropdown-item" href="{{ url_for('contato.index') }}">
@@ -530,6 +535,12 @@
                     <a class="nav-link mega-trigger {{ 'active' if request.blueprint == 'stats' else '' }}" href="{{ url_for('stats.visualizar_tabela') }}" title="Tabela de Progresso" aria-label="Tabela de Progresso">
                         {{ ph('M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM40,112H80v32H40Zm56,0H216v32H96ZM216,64V96H40V64ZM40,160H80v32H40Zm176,32H96V160H216v32Z', 'M88,104v96H32V104Z') }}
                         <span class="mega-label">Tabela de Progresso</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link mega-trigger {{ 'active' if request.endpoint == 'aluno.avaliacao_fisica' else '' }}" href="{{ url_for('aluno.avaliacao_fisica') }}" title="Avaliação Física" aria-label="Avaliação Física">
+                        {{ ph('M128,72a40,40,0,1,0-40-40A40,40,0,0,0,128,72Zm0-64a24,24,0,1,1-24,24A24,24,0,0,1,128,8Zm88,88a8,8,0,0,1-8,8H160v40l15.8,95a8,8,0,0,1-15.8,2.6L145.2,160H110.8L96,241.6A8,8,0,0,1,80.2,239L96,144V104H48a8,8,0,0,1,0-16H208A8,8,0,0,1,216,96Zm-72,8H112v40h32Z', 'M152,96v56H104V96Zm8-64a32,32,0,1,1-32-32A32,32,0,0,1,160,32Z') }}
+                        <span class="mega-label">Avaliação Física</span>
                     </a>
                 </li>
                 {% endif %}

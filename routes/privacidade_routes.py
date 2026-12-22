@@ -6,6 +6,7 @@
 - GET  /privacidade/exportar-dados  -> download JSON dos próprios dados
 - POST /privacidade/excluir-conta   -> anonimiza a conta (exige senha)
 - POST /privacidade/fitbot-consentimento -> concede/revoga uso de IA pelo FitBot
+- POST /privacidade/avaliacao-fisica/apagar -> revoga e apaga as avaliações físicas
 - GET/POST /privacidade/aceite      -> reaceite de Termos/Política p/ usuários
                                         existentes, quando a versão vigente muda
                                         (ver app.py:_exigir_aceite_lgpd_atual)
@@ -25,6 +26,7 @@ from services.privacidade_service import (
     TIPO_TERMOS_USO,
     TIPO_POLITICA_PRIVACIDADE,
 )
+from services.avaliacao_fisica_service import AvaliacaoFisicaService
 from routes.auth_routes import _safe_next_url
 from utils.validators import corpo_json_objeto
 
@@ -51,7 +53,11 @@ def central():
     """Central de Privacidade: estado atual do consentimento do FitBot
     e atalhos para exportar/excluir os próprios dados."""
     fitbot_consentido = PrivacidadeService.tem_consentimento_fitbot(current_user.id)
-    return render_template("privacidade/central.html", fitbot_consentido=fitbot_consentido)
+    return render_template(
+        "privacidade/central.html",
+        fitbot_consentido=fitbot_consentido,
+        avaliacao_consentida=AvaliacaoFisicaService.consentiu(current_user.id),
+    )
 
 
 @privacidade_bp.route("/aceite", methods=["GET", "POST"])
@@ -125,6 +131,17 @@ def excluir_conta():
     logger.info("Conta excluída/anonimizada pelo próprio titular -- usuario ID %s", usuario_id)
     flash("Sua conta foi excluída. Seus dados pessoais foram removidos.", "info")
     return redirect(url_for("auth.login"))
+
+
+@privacidade_bp.route("/avaliacao-fisica/apagar", methods=["POST"])
+@login_required
+def apagar_avaliacoes_fisicas():
+    """Revoga o consentimento da Avaliação Física e apaga as avaliações
+    (dado de saúde, art. 18, VI e IX da LGPD). As pesagens ficam: são de
+    outro recurso e têm histórico próprio."""
+    AvaliacaoFisicaService.revogar_e_apagar(current_user.id)
+    flash("Autorização retirada e avaliações físicas apagadas.", "success")
+    return redirect(url_for("privacidade.central"))
 
 
 @privacidade_bp.route("/fitbot-consentimento", methods=["POST"])

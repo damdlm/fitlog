@@ -83,6 +83,11 @@
         white-space: nowrap; border: 1px solid #F28C33; background: transparent; color: var(--fl-c-txt-laranja, #c25e0c); }
     .ini-peso-btn.is-principal { background: #F28C33; color: #fff; }
     .ini-peso-form { margin-top: 12px; }
+
+    /* Atalho da Avaliação Física */
+    .ini-atalho { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-decoration: none; }
+    .ini-atalho:hover, .ini-atalho:focus-visible { border-color: #F28C33; } /* tema: fixo */
+    .ini-atalho-seta { flex: 0 0 auto; color: var(--fl-c-txt2, #5f6368); }
 </style>
 
 <div class="ini">
@@ -184,6 +189,16 @@
                 </div>
             </form>
         </section>
+
+        <!-- Atalho da Avaliação Física (templates/aluno/avaliacao_fisica.html) -->
+        <a class="ini-card ini-atalho" id="iniAvaliacao" href="{{ url_for('aluno.avaliacao_fisica') }}">
+            <span class="ini-peso-icone" aria-hidden="true"><i class="bi bi-person-standing"></i></span>
+            <span class="ini-peso-texto">
+                <span class="ini-peso-titulo">Avaliação física</span>
+                <span class="ini-peso-detalhe">{% if ultima_avaliacao %}Última em {{ ultima_avaliacao.strftime('%d/%m/%Y') }}{% else %}Suas medidas em um corpo 3D{% endif %}</span>
+            </span>
+            <i class="bi bi-chevron-right ini-atalho-seta" aria-hidden="true"></i>
+        </a>
     </div>
 
     <div class="ini-col">

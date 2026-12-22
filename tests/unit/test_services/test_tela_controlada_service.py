@@ -6,14 +6,14 @@ from services.base_service import CacheService
 
 
 def test_seed_do_conftest_espelha_a_migration(app):
-    """As 6 telas seedadas em tests/conftest.py precisam bater com o
-    que a migration a1b2c3d4e5f6 semeia em produção -- senão os
+    """As 7 telas seedadas em tests/conftest.py precisam bater com o
+    que as migrations 22250725ed4f e f5b9d3a7c2e4 semeiam em produção -- senão os
     testes rodam contra um estado que não existe de verdade."""
     with app.app_context():
         chaves_bloqueadas = {t.chave for t in TelaControlada.query.filter_by(bloqueia_sem_plano=True).all()}
         chaves_livres = {t.chave for t in TelaControlada.query.filter_by(bloqueia_sem_plano=False).all()}
         assert chaves_bloqueadas == {'estatisticas', 'tabela_progresso', 'fitbot'}
-        assert chaves_livres == {'calendario', 'ranking', 'dashboard'}
+        assert chaves_livres == {'calendario', 'ranking', 'dashboard', 'avaliacao_fisica'}
 
 
 def test_esta_bloqueada_reflete_o_banco(app):
