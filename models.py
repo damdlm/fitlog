@@ -91,6 +91,10 @@ class User(UserMixin, db.Model):
     # ela voltar, sem precisar de migração nova.
     estatisticas_avancadas = db.Column(db.Boolean, nullable=False, default=False,
                                        server_default=db.false())
+    # Aparência do corpo 3D da Avaliação Física: {'pele','cab','tec','modo',
+    # 'estilo'} -> índice da opção em frontend/avaliacao3d/tela.js. None =
+    # padrão. Só desenho; não descreve a pessoa.
+    avatar_aparencia = db.Column(db.JSON, nullable=True)
     telefone = db.Column(db.String(20))
     data_nascimento = db.Column(db.Date)
     # Só dígitos (11 = CPF, 14 = CNPJ), sem pontuação -- exigido pelo

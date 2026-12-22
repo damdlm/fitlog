@@ -222,6 +222,50 @@ class TestPesagem:
         assert '"peso_hoje": 61.5' in client.get(URL).get_data(as_text=True)
 
 
+class TestAparencia:
+    PUT = '/aluno/api/avaliacao-fisica/aparencia'
+
+    def test_fica_na_conta_e_vale_em_outro_aparelho(self, app):
+        _usuario('av_ap')
+        celular, computador = app.test_client(), app.test_client()
+        _login(celular, 'av_ap')
+        _login(computador, 'av_ap')
+        assert '"aparencia": null' in celular.get(URL).get_data(as_text=True)
+        assert celular.put(self.PUT, json={'pele': 3, 'cab': 1}).status_code == 200
+        assert celular.put(self.PUT, json={'modo': 0}).get_json()['aparencia'] == {'pele': 3, 'cab': 1, 'modo': 0}
+        assert '"pele": 3' in computador.get(URL).get_data(as_text=True)
+
+    @pytest.mark.parametrize('dados', [{}, {'x': 1}, {'pele': 'azul'}, {'pele': -1}, {'pele': 99}, {'pele': True},
+                                       {'pele': None}, {'pele': 1.5}, [1]])
+    def test_recusa_o_que_nao_e_opcao(self, client, app, dados):
+        u = _usuario('av_ap2')
+        _login(client, 'av_ap2')
+        assert client.put(self.PUT, json=dados).status_code == 400
+        assert u.avatar_aparencia is None
+
+    def test_sai_junto_com_os_dados(self, app):
+        u = _usuario('av_ap3')
+        AvaliacaoFisicaService.salvar_aparencia(u, {'pele': 2})
+        assert PrivacidadeService.exportar_dados(u)['dados_pessoais']['avatar_aparencia'] == {'pele': 2}
+        AvaliacaoFisicaService.revogar_e_apagar(u.id)
+        assert u.avatar_aparencia is None
+
+
+class TestBloqueioPeloAdmin:
+    def test_aparece_na_lista_e_o_admin_liga_e_desliga(self, client, app):
+        adm = _usuario('av_adm', pronto=False)
+        adm.is_admin = True
+        db.session.commit()
+        _login(client, 'av_adm')
+        html = client.get('/admin/telas-controladas').get_data(as_text=True)
+        assert 'value="avaliacao_fisica"' in html and 'Avaliação Física' in html
+        marcadas = [t.chave for t in TelaControlada.query.filter_by(bloqueia_sem_plano=True)]
+        client.post('/admin/telas-controladas', data={'acao': 'telas', 'bloqueia': marcadas + ['avaliacao_fisica']})
+        assert TelaControlada.query.filter_by(chave='avaliacao_fisica').one().bloqueia_sem_plano is True
+        client.post('/admin/telas-controladas', data={'acao': 'telas', 'bloqueia': marcadas})
+        assert TelaControlada.query.filter_by(chave='avaliacao_fisica').one().bloqueia_sem_plano is False
+
+
 class TestLimites:
     def test_peso_e_altura_que_nao_combinam(self, client, app):
         _usuario('av_imc')

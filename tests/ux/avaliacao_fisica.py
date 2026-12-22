@@ -319,6 +319,28 @@ def preferencia_estranha():
             t.sem_erros()
 
 
+def aparencia():
+    """A aparência escolhida fica na conta: vale em outro aparelho, e volta se o envio falhar."""
+    escolhida = "document.querySelector('[data-ap=pele][aria-pressed=true]').dataset.i"
+    with Sessao('cel', preparar=preparar()) as s:
+        a, b = Tela(s), Tela(s, abrir=False)
+        a.clicar('[data-ap=pele][data-i="4"]')
+        a.pg.wait_for_timeout(1300)
+        b.abrir()
+        assert b.js(escolhida) == '4'
+        b.pg.route('**/aparencia', lambda r: r.abort())
+        b.clicar('[data-ap=pele][data-i="2"]')
+        b.pg.wait_for_timeout(1300)
+        b.pg.unroute('**/aparencia')
+        b.abrir()                                # reenvia o que ficou pendente
+        assert b.js(escolhida) == '2'
+        b.pg.wait_for_timeout(1300)
+        a.abrir()
+        assert a.js(escolhida) == '2'
+        a.sem_erros()
+        b.sem_erros(['ERR_FAILED', 'Failed to load resource'])
+
+
 def larguras():
     """Nenhuma rolagem lateral, do celular pequeno ao monitor."""
     with Sessao('desk', preparar=preparar(3)) as s:
@@ -356,7 +378,7 @@ def macaco(cliques=500, semente=5):
 
 
 SITUACOES = [digitacao, mesma_data, dois_aparelhos, rede, sessao_expirada, recarregar, sem3d, perde_contexto, muitas,
-             metodos_de_gordura, menor_de_idade, preferencia_estranha, larguras, macaco]
+             metodos_de_gordura, menor_de_idade, preferencia_estranha, aparencia, larguras, macaco]
 
 
 def main():

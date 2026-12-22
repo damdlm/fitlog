@@ -62,6 +62,10 @@ class AvaliacaoExistente(Exception):
         self.avaliacao = avaliacao
 
 
+# Opções de aparência do corpo 3D. A tela ignora índice que não existe; aqui
+# só se garante que é um número pequeno.
+APARENCIA = ('pele', 'cab', 'tec', 'modo', 'estilo')
+
 # Fora disso, peso ou altura foi digitado errado (a tela avisa bem antes).
 IMC_MIN, IMC_MAX = 9, 110
 
@@ -124,10 +128,22 @@ class AvaliacaoFisicaService:
         db.session.commit()
 
     @staticmethod
+    def salvar_aparencia(user, dados):
+        """Guarda a aparência do corpo 3D na conta. AvaliacaoInvalida se
+        vier algo que não seja índice de opção."""
+        escolha = {k: dados[k] for k in APARENCIA if k in dados}
+        if not escolha or any(type(v) is not int or not 0 <= v <= 30 for v in escolha.values()):
+            raise AvaliacaoInvalida('Aparência inválida.')
+        user.avatar_aparencia = {**(user.avatar_aparencia or {}), **escolha}
+        db.session.commit()
+        return user.avatar_aparencia
+
+    @staticmethod
     def revogar_e_apagar(usuario_id):
         """Retira o consentimento e apaga as avaliações, juntos."""
         from services.privacidade_service import PrivacidadeService, TIPO_AVALIACAO_FISICA
         AvaliacaoFisica.query.filter_by(usuario_id=usuario_id).delete(synchronize_session=False)
+        db.session.get(User, usuario_id).avatar_aparencia = None
         PrivacidadeService.registrar_consentimento(
             usuario_id, TIPO_AVALIACAO_FISICA, concedido=False,
             contexto='revogado na Central de Privacidade', commit=False)

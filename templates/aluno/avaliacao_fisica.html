@@ -12,6 +12,7 @@
 
 {% block content %}
 <div class="avf{% if not dados.avaliacoes %} sem-avaliacao{% endif %}" id="avf"
+     data-aparencia="{{ url_for('aluno.api_avaliacao_fisica_aparencia') }}"
      data-api="{{ url_for('aluno.api_avaliacao_fisica_salvar') }}"
      data-malha="{{ static_v('data/avaliacao3d/corpo-' ~ dados.usuario.sexo ~ '.json') }}">
     <div class="corpo-e-painel">

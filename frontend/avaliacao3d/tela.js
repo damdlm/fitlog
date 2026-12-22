@@ -1,16 +1,20 @@
 // Tela Avaliação Física: medidas, composição, evolução e o corpo 3D.
 // Gera static/js/avaliacao-fisica.min.js (ver README.md desta pasta).
-import {Malha,MEDIDAS} from './corpo.js';import {Avatar,Palco,POSES,ORDEM,ESTILOS} from './cena.js';import * as C from './calc.js';import {ler,conferir,conferirConjunto} from './valida.js';import {Vector3} from 'three';
+import {Malha,MEDIDAS} from './corpo.js';import {Avatar,Palco,POSES,ORDEM,ESTILOS} from './cena.js';import * as C from './calc.js';import {ler,conferir,conferirConjunto} from './valida.js';import {gorduraVisual} from './relevo.js';import {Vector3} from 'three';
 const raiz=document.getElementById('avf'),D=JSON.parse(document.getElementById('avfDados').textContent),U=D.usuario;
 const $=(s,e=raiz)=>e.querySelector(s),$$=(s,e=raiz)=>[...e.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const nf=(v,d=1)=>v==null||isNaN(v)?'–':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:d});
 const dt=(d,o={day:'2-digit',month:'short',year:'numeric'})=>new Date(d+'T12:00').toLocaleDateString('pt-BR',o).replace(/\./g,'').replace(/ de /g,' ');
 const INFO={tx:['Tórax','Na altura dos mamilos, braços soltos ao lado do corpo.'],ci:['Cintura','Na parte mais estreita do tronco, no fim da expiração.'],ba:['Abdômen','Na altura do umbigo, sem prender a barriga.'],qd:['Quadril','Na maior volta dos glúteos, pés juntos.'],cx:['Coxa','No meio da coxa esquerda, peso nas duas pernas.'],pt:['Panturrilha','Na maior volta da panturrilha esquerda.'],br:['Braço','No meio do braço esquerdo, relaxado.'],an:['Antebraço','Na maior volta do antebraço esquerdo.']};
 const ROT_DOB={dPe:'Peitoral',dAb:'Abdominal',dCx:'Coxa',dTr:'Tríceps',dSi:'Supra-ilíaca'};
-// Avaliações vêm do servidor; aparência e gráfico escolhido ficam só neste aparelho.
+// Avaliações e aparência vêm do servidor (valem em qualquer aparelho); o gráfico escolhido fica só neste.
+// A aparência também fica aqui, de reserva para quando o envio falhar.
 const LS='fitlog:avaliacao3d:'+U.id,RASC=LS+':rascunho';let pref={};try{pref=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
+if(U.aparencia&&!pref.pendente)pref.ap=U.aparencia;
 const S={avs:D.avaliacoes,av:null,aba:'medidas',medida:'ci',comp:false,form:null,metrica:pref.metrica||'peso'};
-const salvarPref=()=>{try{localStorage.setItem(LS,JSON.stringify({ap:pref.ap,metrica:S.metrica}))}catch(e){}};
+const salvarPref=()=>{try{localStorage.setItem(LS,JSON.stringify({ap:pref.ap,pendente:pref.pendente,metrica:S.metrica}))}catch(e){}};
+// Espera a pessoa parar de experimentar e manda a escolha; o que falhar vai na próxima visita.
+let tAp;function enviarAparencia(){clearTimeout(tAp);tAp=setTimeout(async()=>{const ap_=pref.ap,{ok}=await enviar('PUT',raiz.dataset.aparencia,ap_);if(ok&&pref.ap===ap_){pref.pendente=false;salvarPref()}},700)}
 const lista=()=>S.avs.slice().sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
 const atual=()=>{const l=lista();return l.find(a=>a.id===S.av)||l[l.length-1]};
 const escuro=()=>document.documentElement.getAttribute('data-bs-theme')==='dark';
@@ -45,16 +49,18 @@ function telaAp(){const u=U,x=ap(u),g=(n,k,l)=>`<fieldset><legend>${n}</legend>$
 function preencher(ev){const e={...ev},de={};for(const a of lista().filter(a=>a.data<=ev.data&&a.id!==ev.id).reverse())for(const k of MEDIDAS)if(!(e[k]>0)&&a[k]>0){e[k]=a[k];de[k]=a.data}return{e,de}}
 async function malha(s){return malhas[s]||(malhas[s]=await fetch(raiz.dataset.malha).then(r=>{if(!r.ok)throw new Error('arquivo do corpo');return r.json()}).then(m=>Malha.carregar(m,s)))}
 function ajuste(ev){const {e}=preencher(ev),k=JSON.stringify([U.sexo,e.peso,e.alt,...MEDIDAS.map(m=>e[m]||0)]);if(!cache.has(k)){if(cache.size>200)cache.clear();cache.set(k,malhas[U.sexo].ajustar(e))}return cache.get(k)}
+// % de gordura do desenho (relevo.js). Menor de 18: corpo neutro, sem marcar músculo nem gordura.
+const relevoDe=ev=>{if(menor())return U.sexo==='f'?27:20;const {e}=preencher(ev);return gorduraVisual(e,U.sexo,C.gordura(ev,U))};
 let anim=null;
 function fitas(av,ev){const c=cor();av.fitas(MEDIDAS.filter(k=>ev[k]>0||(S.form&&k===S.medida)).map(k=>({k,cor:k===S.medida?c.fita:c.fina,r:k===S.medida?.8:.2})))}
 async function mostrar(imediato){const u=U,ev=S.form?S.form.prev:atual();const seq=mostrar.n=(mostrar.n||0)+1;$('#vazio').hidden=!!ev;$('.palco').classList.toggle('sem',!ev);if(!ev||!palco){palco&&palco.avatares([]);rotulos();return}
   if(!malhas[u.sexo])await malha(u.sexo);if(seq!==mostrar.n)return;
   const novo=!A||A.m!==malhas[u.sexo];if(!A)A=new Avatar(malhas[u.sexo],cor());else if(novo)A.trocar(malhas[u.sexo],cor());A.cores(cor());if(menor()&&poseAtual!=='natural')ir('natural');A.pose=novo?{a:poseAtual,b:poseAtual,t:1}:A.pose;
   if(S.comp){const l=lista(),a=l.find(x=>x.id===S.ca)||l[0],b=l.find(x=>x.id===S.cb)||l[l.length-1];if(!B)B=new Avatar(malhas[u.sexo],cor());else if(B.m!==malhas[u.sexo])B.trocar(malhas[u.sexo],cor());
-    B.cores(cor());B.pose={...A.pose};anim=null;const ra=ajuste(a),rb=ajuste(b);A.definir(ra.p,a.alt);B.definir(rb.p,b.alt);A.ev=a;B.ev=b;fitas(A,a);fitas(B,b);palco.avatares([A,B]);foco();return}
+    B.cores(cor());B.pose={...A.pose};anim=null;const ra=ajuste(a),rb=ajuste(b);A.definir(ra.p,a.alt,false,relevoDe(a));B.definir(rb.p,b.alt,false,relevoDe(b));A.ev=a;B.ev=b;fitas(A,a);fitas(B,b);palco.avatares([A,B]);foco();return}
   if(palco.av.length!==1||palco.av[0]!==A)palco.avatares([A]);const r=ajuste(ev);S.ultimoAjuste=r;A.ev=ev;
-  if(imediato||calmo||novo||!A.p){anim=null;A.definir(r.p,ev.alt);fitas(A,ev);foco()}else anim={de:A.p.slice(),da:A.alt,p:r.p,alt:ev.alt,ev,t:performance.now(),d:S.form?260:650};palco.sujo=true}
-function passo(){vez();if(!anim)return;const t=Math.min(1,(performance.now()-anim.t)/anim.d),e=t*t*(3-2*t);A.definir(anim.de.map((x,i)=>x+(anim.p[i]-x)*e),anim.da+(anim.alt-anim.da)*e,t<1);fitas(A,anim.ev);palco.sujo=true;if(t>=1){anim=null;foco()}}
+  if(imediato||calmo||novo||!A.p){anim=null;A.definir(r.p,ev.alt,false,relevoDe(ev));fitas(A,ev);foco()}else anim={de:A.p.slice(),da:A.alt,dg:A.gord,g:relevoDe(ev),p:r.p,alt:ev.alt,ev,t:performance.now(),d:S.form?260:650};palco.sujo=true}
+function passo(){vez();if(!anim)return;const t=Math.min(1,(performance.now()-anim.t)/anim.d),e=t*t*(3-2*t);A.definir(anim.de.map((x,i)=>x+(anim.p[i]-x)*e),anim.da+(anim.alt-anim.da)*e,t<1,anim.dg+(anim.g-anim.dg)*e);fitas(A,anim.ev);palco.sujo=true;if(t>=1){anim=null;foco()}}
 function foco(){const c=A&&A.centros[S.medida];palco.focoY=c?c.y:null;palco.sujo=true}
 function rotulos(){const o=$('#rot');if(!palco||!palco.av.length){o.innerHTML='';o.k='';return}const duo=palco.av.length>1,mob=duo,k=S.medida;
   const chave=palco.av.map(a=>a.ev.id+a.ev.data+a.ev[k]).join('|')+k+duo+mob;if(o.k!==chave){o.k=chave;o.innerHTML=palco.av.map(a=>`<span class="rdata" ${duo?'':'hidden'}>${dt(a.ev.data)}${mob&&a.ev[k]>0?`<br>${INFO[k][0]} ${nf(a.ev[k])} cm`:''}</span><span class="rval" ${mob||!(a.ev[k]>0)?'hidden':''}>${INFO[k][0]} <b>${nf(a.ev[k])} cm</b></span>`).join('')}
@@ -165,7 +171,7 @@ raiz.addEventListener('click',e=>{const t=e.target.closest('button,[data-av]');i
   else if('nova'in d)abrirForm();else if(d.editar)abrirForm(+d.editar);else if('cancelar'in d){S.av=S.form.volta;S.form=null;limparRasc();tudo()}else if(d.excluir)excluir(+d.excluir);
   else if(t.id==='btComp'){const l=lista();S.comp=!S.comp;S.ca=l[0].id;S.cb=l[l.length-1].id;if(palco)palco.zoom=1;tudo(true)}else if(t.id==='tocar')tocar();
   else if(!palco&&(d.ang||d.pose||d.z||t.id==='btPausa'||t.id==='btFoto'))return;
-  else if(d.ang){segurar();palco.girar(+d.ang)}else if(d.pose){auto=d.pose==='auto';espera=0;ultTroca=performance.now();palco.mover=true;ir(auto?(poseAtual==='natural'?ORDEM[1]:poseAtual):d.pose);telaPoses();const q=$(`[data-pose=${d.pose}]`);q&&q.scrollIntoView({inline:'center',block:'nearest'})}else if(t.id==='btPausa'){palco.mover=!palco.mover;telaPoses()}else if(d.ap){const u=U;pref.ap={...ap(u),[d.ap]:+d.i};[A,B].forEach(x=>x&&x.mesh&&x.cores(cor()));if(palco)palco.sujo=true;salvarPref();telaAp()}else if(t.id==='btAp'){const x=$('#aparencia');x.hidden=!x.hidden;t.setAttribute('aria-expanded',!x.hidden)}else if(d.z){palco.darZoom(+d.z)}else if(t.id==='btFoto'){const a=document.createElement('a');palco.sujo=true;palco.passo();a.href=palco.r.domElement.toDataURL('image/png');a.download='avaliacao-corpo.png';a.click()}});
+  else if(d.ang){segurar();palco.girar(+d.ang)}else if(d.pose){auto=d.pose==='auto';espera=0;ultTroca=performance.now();palco.mover=true;ir(auto?(poseAtual==='natural'?ORDEM[1]:poseAtual):d.pose);telaPoses();const q=$(`[data-pose=${d.pose}]`);q&&q.scrollIntoView({inline:'center',block:'nearest'})}else if(t.id==='btPausa'){palco.mover=!palco.mover;telaPoses()}else if(d.ap){const u=U;pref.ap={...ap(u),[d.ap]:+d.i};[A,B].forEach(x=>x&&x.mesh&&x.cores(cor()));if(palco)palco.sujo=true;pref.pendente=true;salvarPref();enviarAparencia();telaAp()}else if(t.id==='btAp'){const x=$('#aparencia');x.hidden=!x.hidden;t.setAttribute('aria-expanded',!x.hidden)}else if(d.z){palco.darZoom(+d.z)}else if(t.id==='btFoto'){const a=document.createElement('a');palco.sujo=true;palco.passo();a.href=palco.r.domElement.toDataURL('image/png');a.download='avaliacao-corpo.png';a.click()}});
 raiz.addEventListener('change',e=>{const t=e.target;if(t.id==='ca'||t.id==='cb'){S[t.id]=+t.value;{const p=k=>S.avs.find(a=>a.id===S[k]);if(p('ca')&&p('cb')&&p('ca').data>p('cb').data)[S.ca,S.cb]=[S.cb,S.ca]}tudo(true)}else if(t.name==='data'&&S.form)aoDigitar(t)});
 raiz.addEventListener('input',e=>{if(S.form&&e.target.form&&e.target.form.id==='fAv'&&e.target.name!=='data')aoDigitar(e.target)});
 raiz.addEventListener('focusin',e=>{const k=e.target.name;if(!S.form||!k)return;const g=$('#guia');if(INFO[k]){g.innerHTML=`<b>${INFO[k][0]}:</b> ${INFO[k][1]}`;S.medida=k;if(A&&A.p&&!anim){fitas(A,A.ev);foco()}}else if(ROT_DOB[k])g.innerHTML=`<b>Dobra ${ROT_DOB[k].toLowerCase()}:</b> três medidas do lado direito; anote a do meio.`;else g.textContent='O corpo muda enquanto você digita.'});
@@ -175,5 +181,5 @@ async function abrir3d(){try{await mostrar(true);const c=$('#carrega');if(c)c.re
 function iniciar(){raiz.classList.toggle('sem-avaliacao',!atual());topo();painel();try{palco=new Palco($('.palco'))}catch(e){$('#carrega').innerHTML='Este navegador não abriu o 3D. Ative a aceleração de hardware ou tente outro navegador.';return}
   palco.aoPasso=passo;palco.mover=!calmo;ultTroca=performance.now();palco.aoDesenhar=rotulos;palco.aoTocar=(x,y)=>{let m=null,md=34;for(const a of palco.av)for(const k in a.centros){const c=a.centros[k],[cx,cy]=palco.projetar(a,a.centro(k)),rr=c.raio*palco.h/(2*Math.tan(.192)*palco.c.position.z),d=Math.hypot(Math.max(0,Math.abs(x-cx)-rr),(y-cy)*1.6);if(d<md){md=d;m=k}}if(m)escolher(m)};
   abrir3d()}
-const ra=lerRasc();iniciar();
+const ra=lerRasc();iniciar();if(pref.pendente&&pref.ap)enviarAparencia();
 if(ra){abrirForm(ra.id,ra.v);avisar('Recuperamos o que você tinha digitado')}

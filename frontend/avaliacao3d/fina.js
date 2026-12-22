@@ -1,5 +1,5 @@
 // Malha fina (contorno liso) e roupas 3D recortadas do próprio corpo.
-import {BufferGeometry,BufferAttribute,Vector3} from 'three';
+import {BufferGeometry,BufferAttribute,Vector3} from 'three';import {esculpir,alisar} from './relevo.js';
 const ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/((b-a)||1e-9)));return t*t*(3-2*t)},mix=(a,b,t)=>a+(b-a)*t;
 const top4=l=>{const e=l.sort((a,b)=>b[1]-a[1]).slice(0,4);while(e.length<4)e.push([0,0]);const s=e.reduce((t,x)=>t+x[1],0)||1;return e.map(x=>[x[0],x[1]/s])};
 export class Fina{
@@ -15,7 +15,12 @@ export class Fina{
     this.X=X;this.W=W;this.n=X.length;this.faces=Uint32Array.from(F);this.meio=Uint32Array.from(this.meio);
     this.rep=new Float32Array(this.n*4);this.si=new Uint8Array(this.n*4);this.sw=new Float32Array(this.n*4);this.bl=new Float32Array(this.n*3);
     for(let i=0;i<this.n;i++){this.rep.set(X[i],i*4);top4(W[i].slice()).forEach(([b,w],j)=>{this.si[i*4+j]=b;this.sw[i*4+j]=w});this.bl.set(B[i],i*3)}
-    this.nor=new Float32Array(this.n*3);let vir=1;for(let i=0;i<m.nb;i++)if(Math.abs(X[i][0])<.03&&X[i][1]>.42&&X[i][1]<vir)vir=X[i][1];m.virilha=vir;const Pn=this.Pn=new Float32Array(this.n*3);for(let i=0;i<nv;i++){Pn[i*3]=v[i];Pn[i*3+1]=v[n+i]-m.y0;Pn[i*3+2]=v[2*n+i]}this.completar(Pn);this.Nn=this.nor.slice()}
+    this.nor=new Float32Array(this.n*3);let vir=1;for(let i=0;i<m.nb;i++)if(Math.abs(X[i][0])<.03&&X[i][1]>.42&&X[i][1]<vir)vir=X[i][1];m.virilha=vir;const Pn=this.Pn=new Float32Array(this.n*3);for(let i=0;i<nv;i++){Pn[i*3]=v[i];Pn[i*3+1]=v[n+i]-m.y0;Pn[i*3+2]=v[2*n+i]}this.completar(Pn);this.Nn=this.nor.slice();this._relevo()}
+  // relevo de músculo e gordura por vértice (relevo.js), calculado uma vez no corpo neutro
+  _relevo(){const n=this.n,F=this.faces,g=new Uint32Array(n+1);for(let f=0;f<F.length;f++)g[F[f]+1]+=2;for(let i=0;i<n;i++)g[i+1]+=g[i];const viz=new Uint32Array(g[n]),c=g.slice(0,n);for(let f=0;f<F.length;f+=3)for(let k=0;k<3;k++){const a=F[f+k];viz[c[a]++]=F[f+(k+1)%3];viz[c[a]++]=F[f+(k+2)%3]}
+    const v=[g,viz],r=esculpir(this.m,this.X,this.Nn),L=(h,q)=>alisar(h,v,q,q>20?.95:.6),alta=(h,fino,largo,pt)=>{const a=L(h,fino),b=L(h,largo);for(let i=0;i<n;i++)a[i]-=b[i]*pt;return a};
+    {const a=this.mus=alta(r.mus,3,38,.9),b=L(a,14);for(let i=0;i<n;i++){const y=this.X[i][1],t=y<.28?1:y<.32?(.32-y)/.04:0;a[i]+=(b[i]*1.25-a[i])*t}}this.gor=alta(r.gor,8,38,.95);this.fix=L(r.fixo,1)}
+  relevar(P,k,mus,gor){const N=this.nor,A=this.mus,B=this.gor,C=this.fix;for(let i=0;i<this.n;i++){const h=(A[i]*mus+B[i]*gor+C[i])*k;if(h){P[i*3]+=N[i*3]*h;P[i*3+1]+=N[i*3+1]*h;P[i*3+2]+=N[i*3+2]*h}}}
   // P: já traz os vértices da malha base; completa os intermediários curvando pela normal
   completar(P){const m=this.m,N=this.nor,F=m.faces,nv=m.nv;N.fill(0,0,nv*3);for(let f=0;f<F.length;f+=3){const a=F[f]*3,b=F[f+1]*3,c=F[f+2]*3,x=P[b]-P[a],y=P[b+1]-P[a+1],z=P[b+2]-P[a+2],u=P[c]-P[a],v=P[c+1]-P[a+1],w=P[c+2]-P[a+2],i=y*w-z*v,j=z*u-x*w,k=x*v-y*u;for(const q of[a,b,c]){N[q]+=i;N[q+1]+=j;N[q+2]+=k}}
     const un=q=>{const l=Math.hypot(N[q],N[q+1],N[q+2])||1;N[q]/=l;N[q+1]/=l;N[q+2]/=l};for(let i=0;i<nv;i++)un(i*3);

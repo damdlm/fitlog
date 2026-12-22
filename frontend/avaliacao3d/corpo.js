@@ -18,8 +18,12 @@ export class Malha{
     const h=m.cab[sexo],hb=await abrir(h.d),nh=h.na*h.nr;o.cab={na:h.na,nr:h.nr,n:nh,tri:new Uint16Array(hb.buffer.slice(0,nh*6)),off:new Int16Array(hb.buffer.slice(nh*6,nh*12)),bar:hb.slice(nh*12,nh*15)};
     const a=new Int16Array(d.buffer.slice(0,d.byteLength&~1)),q=o.n*3;
     o.alvos=[];for(let i=0;i*q<a.length;i++){const f=new Float32Array(q),b=a.subarray(i*q,i*q+q);for(let k=0;k<q;k++)f[k]=b[k]/1000;o.alvos.push(f)}
-    o._neutro();return o;
+    o._barriga(25);o._neutro();return o;
   }
+  // Barriga: a forma original vem com uma quina em volta do umbigo. Esta é um volume redondo, mais cheio embaixo,
+  // que emenda no tronco. O ajuste às medidas usa esta forma.
+  _barriga(k){const n=this.n,nb=this.nb,b=this.alvos[0],t=this.alvos[k];let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)};
+    for(let i=0;i<nb;i++){const x=b[i],y=(b[n+i]-y0)/H,z=b[2*n+i],Y=(y-.612)*H,r=(x/1.8)**2+(Y/(Y>0?2.35:1.8))**2,f=r<1?(1-r**1.4)**1.8*s(-.55,.75,z)*(1-s(8,110,Math.max(this.aL[i],this.aR[i])))*(1-.65*s(1.0,1.6,Math.abs(x))*s(.69,.74,y)):0;t[i]=x*.20*f;t[n+i]=-.05*f;t[2*n+i]=1.05*f}}
   _neutro(){ // posições neutras e triângulos candidatos de cada medida
     const {n,nb,faces:F}=this;this.neutro=this.misturar(new Float64Array(NP));const v=this.neutro;
     let y0=1e9,y1=-1e9,i0=0,i1=0;for(let i=0;i<nb;i++){const y=v[n+i];if(y<y0){y0=y;i0=i}if(y>y1){y1=y;i1=i}}

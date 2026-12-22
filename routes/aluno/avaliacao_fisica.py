@@ -4,6 +4,7 @@
 - POST   /aluno/avaliacao-fisica/comecar        -> autoriza e completa o cadastro
 - POST   /aluno/api/avaliacoes-fisicas          -> grava a avaliação de uma data
 - DELETE /aluno/api/avaliacoes-fisicas/<id>     -> apaga uma avaliação
+- PUT    /aluno/api/avaliacao-fisica/aparencia  -> guarda a aparência do corpo
 
 Regras: services/avaliacao_fisica_service.py. Tela: frontend/avaliacao3d/
 (fonte) e static/js/avaliacao-fisica.min.js (gerado).
@@ -35,6 +36,7 @@ def avaliacao_fisica():
             'id': current_user.id,
             'sexo': current_user.genero.lower(),
             'nasc': current_user.data_nascimento.isoformat(),
+            'aparencia': current_user.avatar_aparencia,
         },
         'avaliacoes': AvaliacaoFisicaService.listar(current_user.id),
         'peso': float(current_user.peso_kg) if current_user.peso_kg is not None else None,
@@ -105,3 +107,18 @@ def api_avaliacao_fisica_remover(avaliacao_id):
     if not AvaliacaoFisicaService.remover(current_user.id, avaliacao_id):
         return jsonify({'erro': 'Avaliação não encontrada.'}), 404
     return jsonify({'ok': True})
+
+
+@aluno_bp.route('/api/avaliacao-fisica/aparencia', methods=['PUT'])
+@login_required
+@acesso_premium_required('avaliacao_fisica')
+@limiter.limit('120 per hour')
+def api_avaliacao_fisica_aparencia():
+    negado = _negado()
+    if negado:
+        return negado
+    try:
+        aparencia = AvaliacaoFisicaService.salvar_aparencia(current_user, corpo_json_objeto())
+    except AvaliacaoInvalida as e:
+        return jsonify({'erro': str(e)}), 400
+    return jsonify({'aparencia': aparencia})

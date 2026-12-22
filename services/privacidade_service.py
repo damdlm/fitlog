@@ -287,6 +287,7 @@ class PrivacidadeService:
                 'telefone': user.telefone,
                 'data_nascimento': user.data_nascimento.isoformat() if user.data_nascimento else None,
                 'genero': user.genero,
+                'avatar_aparencia': user.avatar_aparencia,
                 'peso_kg': float(user.peso_kg) if user.peso_kg is not None else None,
                 'tipo_usuario': user.tipo_usuario,
                 'criado_em': user.created_at.isoformat() if user.created_at else None,
@@ -427,6 +428,7 @@ class PrivacidadeService:
             # Peso e gênero também são dados pessoais (antes ficavam).
             user.peso_kg = None
             user.genero = None
+            user.avatar_aparencia = None
             user.ativo = False
             # Senha aleatória e descartada na hora -- ninguém a conhece,
             # e vira um hash de verdade (não uma string fixa) via
