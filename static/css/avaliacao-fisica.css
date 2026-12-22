@@ -206,3 +206,8 @@
 .avf .comeco-aceite input { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; accent-color: #f28c33; } /* tema: fixo */
 .avf .cp + .cp { margin-top: 12px; }
 .avf .grade .cp + .cp { margin-top: 0; }
+/* conferência antes de salvar */
+.avf .conf { background: var(--amaF); color: var(--ama); border-radius: 12px; padding: 12px 14px; margin-top: 16px; font-size: 14px; }
+.avf .conf ul { margin: 6px 0 0; padding-left: 18px; }
+.avf .conf li + li { margin-top: 4px; }
+.avf .sug { display: inline-block; background: var(--tint); color: var(--larT); font-weight: 700; border-radius: 999px; padding: 6px 12px; min-height: 32px; margin-top: 4px; }

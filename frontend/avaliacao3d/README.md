@@ -16,14 +16,25 @@ pasta (e não na raiz) para a Railway continuar vendo só um projeto Python.
 |---|---|
 | `tela.js` | Tela: medidas, composição, evolução, formulário e chamadas à API |
 | `calc.js` | IMC, % de gordura (Jackson e Pollock 3 dobras; Deurenberg sem dobras) e faixas |
+| `valida.js` | Erros de digitação: o que recusar, o que sugerir e o que pedir para conferir |
 | `corpo.js` | Lê a malha e ajusta o corpo às circunferências digitadas |
 | `pose.js` | Esqueleto, poses e respiração |
 | `fina.js` | Malha fina e roupas (as posições das peças ficam em `PECAS`) |
 | `cabelo.js` | Penteados |
 | `cena.js` | Cena three.js: luz, câmera, tecido, fitas de medida |
 
-As faixas aceitas em cada medida existem aqui (`INFO`/`LIM` em `tela.js`) e em
-`services/avaliacao_fisica_service.py` (`FAIXAS`). Mudou uma, mude a outra.
+As faixas aceitas em cada medida existem em `valida.js` (`FAIXAS`) e em
+`services/avaliacao_fisica_service.py` (`FAIXAS`). Mudou uma, mude a outra (há teste).
+
+## Testes
+
+```bash
+node --test frontend/avaliacao3d/testes/*.mjs     # regras, fórmulas e centenas de corpos
+python -m tests.ux.avaliacao_fisica               # a tela no navegador, em 14 situações
+pytest tests/integration/test_routes/test_avaliacao_fisica.py
+```
+
+O CI roda os três e confere se o `.min.js` do commit está em dia com a fonte.
 
 ## Dados e licenças
 

@@ -251,6 +251,59 @@ jobs:
         # passava e no Postgres falhava (ver PrivacidadeService.anonimizar_conta).
         run: pytest tests/integration tests/test_privacidade.py --no-cov -q
 
+  avaliacao-fisica:
+    # Avaliação Física (corpo 3D): regras de digitação, fórmulas e centenas de
+    # corpos em Node; o .min.js do commit bate com a fonte; e as situações da
+    # tela no navegador (sem internet, sessão expirada, sem 3D, dois
+    # aparelhos, cliques aleatórios...) -- ver tests/ux/avaliacao_fisica.py.
+    # Em duas partes para não alongar o CI.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: ["0/2", "1/2"]
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Regras, fórmulas e corpos
+        if: matrix.parte == '0/2'
+        run: node --test frontend/avaliacao3d/testes/*.mjs
+
+      - name: JavaScript gerado está em dia com a fonte
+        if: matrix.parte == '0/2'
+        run: |
+          cd frontend/avaliacao3d
+          npm ci --no-audit --no-fund
+          npm run build
+          git diff --exit-code ../../static/js/avaliacao-fisica.min.js \
+            || { echo "Rode 'npm run build' em frontend/avaliacao3d e faça o commit do .min.js"; exit 1; }
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+          cache: pip
+
+      - name: Instalar dependências do sistema (libpq para psycopg2)
+        run: |
+          sudo grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y libpq-dev
+
+      - name: Instalar dependências Python e o navegador
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt playwright==1.63.0
+          python -m playwright install --with-deps chromium
+
+      - name: Situações da tela (parte ${{ matrix.parte }})
+        run: python -m tests.ux.avaliacao_fisica --parte ${{ matrix.parte }}
+
   varredura:
     # Varredura das telas no navegador (tests/ux/varredura.py): entra como
     # aluno, professor e admin na base de exemplo (tests/ux/seed.py), abre

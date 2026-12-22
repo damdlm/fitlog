@@ -279,5 +279,8 @@ def corpo_json_objeto():
     de outro tipo (ex.: uma lista). Evita 500 (AttributeError em .get) com
     requisições malformadas; a rota responde 400 pela validação normal."""
     from flask import request
-    dados = request.get_json(silent=True)
+    try:
+        dados = request.get_json(silent=True)
+    except RecursionError:  # JSON com milhares de níveis: "[[[[..."
+        return {}
     return dados if isinstance(dados, dict) else {}

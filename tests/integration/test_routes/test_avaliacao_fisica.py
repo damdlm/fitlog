@@ -79,7 +79,7 @@ class TestApi:
         dados = {'data': HOJE.isoformat(), 'peso': 60, 'alt': 164, 'ci': 66}
         client.post(API, json=dados)
         r = client.post(API, json={**dados, 'peso': 58})
-        assert r.status_code == 409 and r.get_json()['existe'] is True
+        assert r.status_code == 409 and r.get_json()['existente']['peso'] == 60.0
         r = client.post(API, json={'data': HOJE.isoformat(), 'peso': 58, 'alt': 164, 'substituir': True})
         assert r.status_code == 200
         a = AvaliacaoFisica.query.filter_by(usuario_id=u.id).one()
@@ -188,10 +188,89 @@ class TestPrivacidade:
         assert AvaliacaoFisica.query.count() == 0
 
 
-def test_faixas_iguais_na_tela_e_no_servidor():
-    with open('frontend/avaliacao3d/tela.js', encoding='utf-8') as f:
-        js = f.read()
-    info = {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w\w):\['[^']+','[^']+',(\d+),(\d+),", js)}
-    assert info == {k: v[1:3] for k, v in FAIXAS.items() if len(k) == 2}
-    assert 'LIM={peso:[30,300],alt:[120,230]}' in js and ':[2,80]' in js
+def test_colunas_cobrem_as_faixas():
+    # as faixas iguais às da tela são conferidas em frontend/avaliacao3d/testes/
     assert set(FAIXAS) | {'peso'} == set(COLUNAS)
+
+
+class TestPesagem:
+    """O peso da avaliação e a pesagem do dia (Início, Estatísticas, pós-treino)."""
+
+    def test_editar_sem_mexer_no_peso_mantem_a_pesagem_corrigida(self, client, app):
+        u = _usuario('av_corrige')
+        uid = u.id
+        _login(client, 'av_corrige')
+        dados = {'data': HOJE.isoformat(), 'peso': 60, 'alt': 164, 'ci': 70}
+        client.post(API, json=dados)
+        client.post('/api/pesagens', json={'peso_kg': 61.5})
+        assert client.post(API, json={**dados, 'ci': 69, 'substituir': True}).status_code == 200
+        assert PesoCorporal.query.filter_by(usuario_id=uid, data=HOJE).one().peso_kg == Decimal('61.5')
+        client.post(API, json={**dados, 'peso': 59, 'substituir': True})
+        assert PesoCorporal.query.filter_by(usuario_id=uid, data=HOJE).one().peso_kg == Decimal('59')
+
+    def test_avaliacao_antiga_nao_muda_o_peso_atual(self, app):
+        u = _usuario('av_antiga')
+        AvaliacaoFisicaService.registrar(u.id, {'peso': 60, 'alt': 164})
+        AvaliacaoFisicaService.registrar(u.id, {'peso': 80, 'alt': 164, 'data': '2025-01-10'})
+        assert u.peso_kg == Decimal('60')
+
+    def test_tela_recebe_a_pesagem_de_hoje(self, client, app):
+        _usuario('av_phoje')
+        _login(client, 'av_phoje')
+        assert '"peso_hoje": null' in client.get(URL).get_data(as_text=True)
+        client.post('/api/pesagens', json={'peso_kg': 61.5})
+        assert '"peso_hoje": 61.5' in client.get(URL).get_data(as_text=True)
+
+
+class TestLimites:
+    def test_peso_e_altura_que_nao_combinam(self, client, app):
+        _usuario('av_imc')
+        _login(client, 'av_imc')
+        r = client.post(API, json={'peso': 300, 'alt': 130})
+        assert r.status_code == 400 and 'não combinam' in r.get_json()['erro']
+
+    @pytest.mark.parametrize('corpo', ['{', 'null', '"x"', '', '[' * 50000])
+    def test_json_quebrado(self, client, app, corpo):
+        _usuario('av_json')
+        _login(client, 'av_json')
+        assert client.post(API, data=corpo, content_type='application/json').status_code == 400
+
+    @pytest.mark.parametrize('metodo,url', [
+        ('delete', API + '/99999999999'), ('get', '/professor/aluno/99999999999'),
+        ('get', '/aluno/exercicio/99999999999'), ('post', '/aluno/enviar-solicitacao/' + '9' * 30)])
+    def test_id_que_nao_cabe_no_banco_e_404(self, client, app, metodo, url):
+        _usuario('av_id')
+        _login(client, 'av_id')
+        assert getattr(client, metodo)(url).status_code == 404
+
+    def test_numero_fora_da_faixa_do_postgres(self, app):
+        """O SQLite não reclama; simula o erro que o Postgres dá."""
+        from sqlalchemy.exc import DataError
+        erro = type('NumericValueOutOfRange', (Exception,), {})('integer out of range')
+        trata = app.error_handler_spec[None][None][DataError]
+        with app.test_request_context('/api/pesagens?aluno_id=99999999999'):
+            assert trata(DataError('SELECT', {}, erro))[1] == 400
+        with app.test_request_context('/professor/lista?aluno_id=99999999999'):
+            assert trata(DataError('SELECT', {}, erro))[1] == 404
+
+    def test_pagina_nao_fica_guardada_no_aparelho(self, client, app):
+        _usuario('av_cache')
+        _login(client, 'av_cache')
+        assert client.get(URL).headers['Cache-Control'] == 'no-store'
+
+    def test_centenas_de_avaliacoes_sem_consulta_por_linha(self, client, app):
+        from sqlalchemy import event
+        u = _usuario('av_muitas')
+        db.session.add_all([AvaliacaoFisica(usuario_id=u.id, data=HOJE - timedelta(days=i), peso_kg=60, altura_cm=164)
+                            for i in range(400)])
+        db.session.commit()
+        _login(client, 'av_muitas')
+        client.get(URL)
+        consultas = []
+        ouvinte = lambda *a: consultas.append(a[2])  # noqa: E731
+        event.listen(db.engine, 'before_cursor_execute', ouvinte)
+        try:
+            assert client.get(URL).status_code == 200
+        finally:
+            event.remove(db.engine, 'before_cursor_execute', ouvinte)
+        assert len(consultas) <= 12, consultas

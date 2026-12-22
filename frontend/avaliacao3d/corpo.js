@@ -4,7 +4,7 @@ export const MEDIDAS=['tx','ci','ba','qd','cx','pt','br','an'];
 const FR={tx:.725,ci:.635,ba:.595,qd:.515};
 const MEMBRO={cx:[3,4,.42],pt:[4,5,.3],br:[0,1,.55],an:[1,2,.22]}; // juntas (índice) e posição
 const LO=[-1,-1.2,-1.6,-1.6,-1.6,-1.6,-1.6,-1.6,-1.6,-1], HI=[1,1.7,2,2,2,2,2,2,2,2.2];
-const LB=+(globalThis.LB||90);const NP=10, REG=[.45,.45,.7,.7,.7,.7,.7,.7,.7,.9];
+const LB=90;const NP=10, REG=[.45,.45,.7,.7,.7,.7,.7,.7,.7,.9];
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function abrir(s){return new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 
@@ -57,18 +57,21 @@ export class Malha{
     const h=meia(pts).concat(meia(pts.slice().reverse()));if(pontos)return h;
     let s=0;for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];s+=Math.hypot(a[0]-b[0],a[1]-b[1])}return s*esc.k}
   medir(p,alt){const v=this.misturar(p,this.tmp,this.sub),e=this.escala(v,alt);return MEDIDAS.map(k=>this.fita(v,k,e))}
-  // Levenberg-Marquardt com limites. alvo: {tx,ci,...} em cm; as que faltam são estimadas pelo IMC.
-  ajustar(ev,ini){const t0=performance.now(),{alvo,peso}=completar(ev,this.sexo),imc=ev.peso/(ev.alt/100)**2;
-    const w0=Math.max(-1.1,Math.min(1.5,(imc-21)/9));const partidas=ini?[ini]:[[0,w0,0,0,0,0,0,0,0,0],[.5,w0*.6,0,0,0,0,0,0,0,0]];let melhor=null;
-    const res=(p,q)=>{const y=this.medir(p,ev.alt),r=new Float64Array(8+NP);for(let i=0;i<8;i++)r[i]=peso[i]*(y[i]-alvo[i]);for(let i=0;i<NP;i++)r[8+i]=REG[i]*(p[i]-q[i]);return r},sq=r=>r.reduce((s,x)=>s+x*x,0);
-    for(const s of partidas){const ref=ini?[0,w0,0,0,0,0,0,0,0,0]:s;let p=s.slice(),r=res(p,ref),c=sq(r),lam=.05;
-      for(let it=0;it<30;it++){const M=8+NP,J=[];
-        for(let j=0;j<NP;j++){const h=p[j]+.03>HI[j]?-.03:.03,q=p.slice();q[j]+=h;const rr=res(q,ref);J.push(rr.map((x,i)=>(x-r[i])/h))}
-        const A=[],g=[];for(let a=0;a<NP;a++){A.push([]);let s=0;for(let i=0;i<M;i++)s+=J[a][i]*r[i];g.push(-s);for(let b=0;b<NP;b++){let t=0;for(let i=0;i<M;i++)t+=J[a][i]*J[b][i];A[a].push(t)}}
-        let ganhou=false,dc=0;for(let k=0;k<6;k++){const B=A.map((l,i)=>l.map((x,j)=>i===j?x*(1+lam)+1e-6:x)),d=resolver(B,g.slice()),q=p.map((x,i)=>Math.max(LO[i],Math.min(HI[i],x+d[i]))),rr=res(q,ref),cc=sq(rr);if(cc<c){dc=c-cc;p=q;r=rr;c=cc;lam=Math.max(1e-4,lam*.3);ganhou=true;break}lam*=4}
-        if(!ganhou||dc<1e-3)break}
-      if(!melhor||c<melhor.c)melhor={p,c}}
-    return{p:melhor.p,medido:this.medir(melhor.p,ev.alt),alvo,ms:performance.now()-t0}}
+  // Levenberg-Marquardt com limites. ev: {peso,alt,tx,ci,...} em cm; as medidas que faltam são estimadas pelo IMC.
+  // A derivada é medida uma vez e depois corrigida a cada passo (Broyden): medir o corpo é o que custa.
+  // Parte sempre do mesmo lugar: as mesmas medidas desenham sempre o mesmo corpo.
+  ajustar(ev){const t0=performance.now(),{alvo,peso}=completar(ev,this.sexo),imc=ev.peso/(ev.alt/100)**2;
+    const w0=Math.max(-1.1,Math.min(1.5,(imc-21)/9)),ref=[0,w0,0,0,0,0,0,0,0,0],M=8+NP;
+    const res=p=>{const y=this.medir(p,ev.alt),r=new Float64Array(M);for(let i=0;i<8;i++)r[i]=peso[i]*(y[i]-alvo[i]);for(let i=0;i<NP;i++)r[8+i]=REG[i]*(p[i]-ref[i]);return r},sq=r=>r.reduce((s,x)=>s+x*x,0);
+    const derivar=(p,r)=>{const J=[];for(let j=0;j<NP;j++){const h=p[j]+.03>HI[j]?-.03:.03,q=p.slice();q[j]+=h;J.push(res(q).map((x,i)=>(x-r[i])/h))}return J};
+    let p=ref.slice(),r=res(p),c=sq(r),lam=.05,J=derivar(p,r),fresca=true;
+    for(let it=0;it<40;it++){
+      const A=[],g=[];for(let a=0;a<NP;a++){A.push([]);let s=0;for(let i=0;i<M;i++)s+=J[a][i]*r[i];g.push(-s);for(let b=0;b<NP;b++){let t=0;for(let i=0;i<M;i++)t+=J[a][i]*J[b][i];A[a].push(t)}}
+      let ganhou=false,dc=0;for(let k=0;k<(fresca?6:2);k++){const B=A.map((l,i)=>l.map((x,j)=>i===j?x*(1+lam)+1e-6:x)),d=resolver(B,g.slice()),q=p.map((x,i)=>Math.max(LO[i],Math.min(HI[i],x+d[i]))),rr=res(q),cc=sq(rr);
+        const dx=q.map((x,i)=>x-p[i]),n2=dx.reduce((s,x)=>s+x*x,0);if(n2>1e-12)for(let i=0;i<M;i++){let e=rr[i]-r[i];for(let a=0;a<NP;a++)e-=J[a][i]*dx[a];e/=n2;for(let a=0;a<NP;a++)J[a][i]+=e*dx[a]}
+        if(cc<c){dc=c-cc;p=q;r=rr;c=cc;lam=Math.max(1e-4,lam*.3);ganhou=true;break}lam*=4}
+      const parou=!ganhou||dc<.002+c*.002;if(parou){if(fresca)break;J=derivar(p,r);fresca=true;lam=Math.min(lam,.05)}else fresca=false}
+    return{p,c,medido:this.medir(p,ev.alt),alvo,ms:performance.now()-t0}}
 }
 function resolver(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
   for(let i=n-1;i>=0;i--){for(let c=i+1;c<n;c++)b[i]-=A[i][c]*b[c];b[i]/=A[i][i]}return b}

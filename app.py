@@ -9,7 +9,8 @@ import click
 import sentry_sdk
 from sentry_sdk.integrations.flask import FlaskIntegration
 
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, render_template, request
+from sqlalchemy.exc import DataError
 
 from config import get_config
 from models import db, User
@@ -233,6 +234,10 @@ def create_app(config_class=None):
 
     app = Flask(__name__)
     app.config.from_object(config_class)
+
+    # Id grande demais na URL é 404, não erro 500 (ver utils/conversores.py)
+    from utils.conversores import IdConverter
+    app.url_map.converters['int'] = IdConverter
 
     # IP real do cliente atrás do proxy do Railway. Sem isso request.remote_addr
     # é o IP interno do proxy (100.64.0.x) e todo rate limit "por IP" (login,
@@ -1198,6 +1203,19 @@ def create_app(config_class=None):
 
     @app.errorhandler(404)
     def erro_404(e):
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(DataError)
+    def numero_fora_da_faixa(e):
+        """Número que não cabe na coluna (ex.: ?aluno_id=99999999999, ou um
+        id gigante no corpo JSON): é pedido inválido, não falha do app. Os
+        outros DataError seguem para o 500, com registro."""
+        if type(e.orig).__name__ != 'NumericValueOutOfRange':
+            return erro_500(e)
+        db.session.rollback()
+        app.logger.warning("Número fora da faixa em %s %s", request.method, request.path)
+        if '/api/' in request.path or request.is_json:
+            return jsonify({'erro': 'Valor fora da faixa.'}), 400
         return render_template("errors/404.html"), 404
 
     @app.errorhandler(500)

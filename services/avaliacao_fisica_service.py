@@ -5,8 +5,11 @@ Regras:
   data que já existe só substitui com `substituir=True`; sem isso,
   AvaliacaoExistente (a tela avisa antes de trocar).
 - Peso (30 a 300 kg) e altura (120 a 230 cm) são obrigatórios; o resto é
-  opcional. As faixas são as mesmas da tela (frontend/avaliacao3d/tela.js).
+  opcional. As faixas são as mesmas da tela (frontend/avaliacao3d/valida.js),
+  que ainda pede para conferir valores possíveis mas improváveis.
 - O peso também vira a pesagem do dia (PesoService), na mesma transação.
+  Editar sem mexer no peso não toca na pesagem (ela pode ter sido corrigida
+  depois, no Início ou nas Estatísticas).
 - É dado de saúde: só grava com o consentimento 'avaliacao_fisica' ativo.
   Revogar apaga as avaliações.
 
@@ -51,7 +54,16 @@ class AvaliacaoInvalida(ValueError):
 
 
 class AvaliacaoExistente(Exception):
-    """Já há avaliação nessa data e não foi pedido para substituir."""
+    """Já há avaliação nessa data e não foi pedido para substituir.
+    `avaliacao` é a que está gravada."""
+
+    def __init__(self, avaliacao=None):
+        super().__init__('Já existe uma avaliação nessa data.')
+        self.avaliacao = avaliacao
+
+
+# Fora disso, peso ou altura foi digitado errado (a tela avisa bem antes).
+IMC_MIN, IMC_MAX = 9, 110
 
 
 def _medida(chave, valor):
@@ -151,9 +163,14 @@ class AvaliacaoFisicaService:
             bruto = dados.get(chave)
             valores[COLUNAS[chave]] = None if _vazio(bruto) else _medida(chave, bruto)
 
+        imc = float(valores['peso_kg']) / (float(valores['altura_cm']) / 100) ** 2
+        if not IMC_MIN <= imc <= IMC_MAX:
+            raise AvaliacaoInvalida('O peso e a altura não combinam. Confira os dois.', 'peso')
+
         a = AvaliacaoFisica.query.filter_by(usuario_id=usuario_id, data=dia).first()
         if a is not None and not substituir:
-            raise AvaliacaoExistente()
+            raise AvaliacaoExistente(a)
+        peso_mudou = a is None or a.peso_kg != valores['peso_kg']
         if a is None:
             # Savepoint: toque duplo ou dois aparelhos no mesmo dia.
             try:
@@ -161,15 +178,16 @@ class AvaliacaoFisicaService:
                     a = AvaliacaoFisica(usuario_id=usuario_id, data=dia, **valores)
                     db.session.add(a)
             except IntegrityError:
-                if not substituir:
-                    raise AvaliacaoExistente()
                 a = AvaliacaoFisica.query.filter_by(usuario_id=usuario_id, data=dia).one()
+                if not substituir:
+                    raise AvaliacaoExistente(a)
         for coluna, valor in valores.items():
             setattr(a, coluna, valor)
         a.registrado_por_id = registrado_por_id
         a.criado_em = datetime.now(timezone.utc)
-        PesoService.registrar(usuario_id, valores['peso_kg'], data=dia, origem='manual',
-                              registrado_por_id=registrado_por_id, commit=False)
+        if peso_mudou:
+            PesoService.registrar(usuario_id, valores['peso_kg'], data=dia, origem='manual',
+                                  registrado_por_id=registrado_por_id, commit=False)
         db.session.commit()
         return a
 

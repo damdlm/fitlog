@@ -8,11 +8,12 @@
 Regras: services/avaliacao_fisica_service.py. Tela: frontend/avaliacao3d/
 (fonte) e static/js/avaliacao-fisica.min.js (gerado).
 """
-from flask import flash, jsonify, redirect, render_template, request, url_for
+from flask import flash, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from . import aluno_bp
 from extensions import limiter
+from models import PesoCorporal
 from services.avaliacao_fisica_service import AvaliacaoExistente, AvaliacaoFisicaService, AvaliacaoInvalida
 from services.peso_service import hoje_brasil
 from utils.decorators import acesso_premium_required
@@ -28,16 +29,20 @@ def avaliacao_fisica():
         return redirect(url_for('main.index'))
     if not AvaliacaoFisicaService.pronto(current_user):
         return render_template('aluno/avaliacao_fisica_inicio.html', hoje=hoje_brasil().isoformat())
-    return render_template('aluno/avaliacao_fisica.html', dados={
+    peso_hoje = PesoCorporal.query.filter_by(usuario_id=current_user.id, data=hoje_brasil()).first()
+    resposta = make_response(render_template('aluno/avaliacao_fisica.html', dados={
         'usuario': {
             'id': current_user.id,
             'sexo': current_user.genero.lower(),
             'nasc': current_user.data_nascimento.isoformat(),
         },
-        'hoje': hoje_brasil().isoformat(),
         'avaliacoes': AvaliacaoFisicaService.listar(current_user.id),
         'peso': float(current_user.peso_kg) if current_user.peso_kg is not None else None,
-    })
+        'peso_hoje': float(peso_hoje.peso_kg) if peso_hoje else None,
+    }))
+    # Medidas do corpo não ficam guardadas no aparelho (botão voltar depois de sair da conta).
+    resposta.headers['Cache-Control'] = 'no-store'
+    return resposta
 
 
 @aluno_bp.route('/avaliacao-fisica/comecar', methods=['POST'])
@@ -81,8 +86,10 @@ def api_avaliacao_fisica_salvar():
     try:
         a = AvaliacaoFisicaService.registrar(current_user.id, dados, substituir=dados.get('substituir') is True,
                                              registrado_por_id=current_user.id)
-    except AvaliacaoExistente:
-        return jsonify({'erro': 'Já existe uma avaliação nessa data.', 'campo': 'data', 'existe': True}), 409
+    except AvaliacaoExistente as e:
+        # a gravada vai junto: a tela mostra e pergunta antes de trocar
+        return jsonify({'erro': str(e), 'campo': 'data',
+                        'existente': AvaliacaoFisicaService.para_tela(e.avaliacao)}), 409
     except AvaliacaoInvalida as e:
         return jsonify({'erro': str(e), 'campo': e.campo}), 400
     return jsonify({'avaliacao': AvaliacaoFisicaService.para_tela(a)})

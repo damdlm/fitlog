@@ -1,27 +1,37 @@
 // Tela Avaliação Física: medidas, composição, evolução e o corpo 3D.
 // Gera static/js/avaliacao-fisica.min.js (ver README.md desta pasta).
-import {Malha,MEDIDAS} from './corpo.js';import {Avatar,Palco,POSES,ORDEM,ESTILOS} from './cena.js';import * as C from './calc.js';import {Vector3} from 'three';
+import {Malha,MEDIDAS} from './corpo.js';import {Avatar,Palco,POSES,ORDEM,ESTILOS} from './cena.js';import * as C from './calc.js';import {ler,conferir,conferirConjunto} from './valida.js';import {Vector3} from 'three';
 const raiz=document.getElementById('avf'),D=JSON.parse(document.getElementById('avfDados').textContent),U=D.usuario;
 const $=(s,e=raiz)=>e.querySelector(s),$$=(s,e=raiz)=>[...e.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const nf=(v,d=1)=>v==null||isNaN(v)?'–':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:d});
 const dt=(d,o={day:'2-digit',month:'short',year:'numeric'})=>new Date(d+'T12:00').toLocaleDateString('pt-BR',o).replace(/\./g,'').replace(/ de /g,' ');
-const INFO={tx:['Tórax','Na altura dos mamilos, braços soltos ao lado do corpo.',50,180,0],ci:['Cintura','Na parte mais estreita do tronco, no fim da expiração.',40,180,0],ba:['Abdômen','Na altura do umbigo, sem prender a barriga.',45,190,0],qd:['Quadril','Na maior volta dos glúteos, pés juntos.',55,190,-.9],cx:['Coxa','No meio da coxa esquerda, peso nas duas pernas.',25,110,-.5],pt:['Panturrilha','Na maior volta da panturrilha esquerda.',18,70,-.9],br:['Braço','No meio do braço esquerdo, relaxado.',14,70,-.6],an:['Antebraço','Na maior volta do antebraço esquerdo.',12,50,-.6]};
+const INFO={tx:['Tórax','Na altura dos mamilos, braços soltos ao lado do corpo.'],ci:['Cintura','Na parte mais estreita do tronco, no fim da expiração.'],ba:['Abdômen','Na altura do umbigo, sem prender a barriga.'],qd:['Quadril','Na maior volta dos glúteos, pés juntos.'],cx:['Coxa','No meio da coxa esquerda, peso nas duas pernas.'],pt:['Panturrilha','Na maior volta da panturrilha esquerda.'],br:['Braço','No meio do braço esquerdo, relaxado.'],an:['Antebraço','Na maior volta do antebraço esquerdo.']};
 const ROT_DOB={dPe:'Peitoral',dAb:'Abdominal',dCx:'Coxa',dTr:'Tríceps',dSi:'Supra-ilíaca'};
 // Avaliações vêm do servidor; aparência e gráfico escolhido ficam só neste aparelho.
-const LS='fitlog:avaliacao3d:'+U.id;let pref={};try{pref=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
+const LS='fitlog:avaliacao3d:'+U.id,RASC=LS+':rascunho';let pref={};try{pref=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
 const S={avs:D.avaliacoes,av:null,aba:'medidas',medida:'ci',comp:false,form:null,metrica:pref.metrica||'peso'};
 const salvarPref=()=>{try{localStorage.setItem(LS,JSON.stringify({ap:pref.ap,metrica:S.metrica}))}catch(e){}};
 const lista=()=>S.avs.slice().sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
 const atual=()=>{const l=lista();return l.find(a=>a.id===S.av)||l[l.length-1]};
 const escuro=()=>document.documentElement.getAttribute('data-bs-theme')==='dark';
-async function enviar(metodo,url,corpo){let resp;try{resp=await fetch(url,{method:metodo,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':document.querySelector('meta[name="csrf-token"]').content},body:corpo?JSON.stringify(corpo):undefined})}catch(e){return{ok:false,j:{erro:'Sem conexão. Tente de novo.'}}}
-  let j={};try{j=await resp.json()}catch(e){}if(!resp.ok&&!j.erro)j.erro=resp.status===429?'Muitas tentativas. Aguarde alguns minutos.':'Não foi possível salvar. Atualize a página e tente de novo.';if(j.erro==='assinatura_necessaria')j.erro='Assine o Plano Fit para continuar.';return{ok:resp.ok,status:resp.status,j}}
+const EXPIROU='Sua sessão expirou. Entre de novo: o que você digitou fica guardado nesta aba.';
+async function enviar(metodo,url,corpo){
+  let resp,j=null;
+  try{resp=await fetch(url,{method:metodo,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':document.querySelector('meta[name="csrf-token"]').content},body:corpo?JSON.stringify(corpo):undefined})}
+  catch(e){return{ok:false,j:{erro:'Sem conexão. Tente de novo.'}}}
+  try{j=await resp.json()}catch(e){}
+  // Sem sessão, o servidor manda para o login: o fetch segue e recebe uma página com status 200.
+  if(!j)return{ok:false,expirou:resp.redirected||resp.status===400,j:{erro:resp.status===429?'Muitas tentativas. Aguarde alguns minutos.':resp.redirected||resp.status===400?EXPIROU:'Não foi possível salvar. Tente de novo.'}};
+  if(!resp.ok&&!j.erro)j.erro='Não foi possível salvar. Tente de novo.';
+  if(j.erro==='assinatura_necessaria')j.erro='Assine o Plano Fit para continuar.';
+  return{ok:resp.ok,status:resp.status,j}}
 const calmo=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // ---------- 3D
 let palco,malhas={},A,B,cache=new Map();
 const PELES=[['#f0cfb4','Clara'],['#e3b796','Média clara'],['#cf9d74','Média'],['#a9744d','Morena'],['#7b4e33','Escura'],['#523324','Muito escura']],CABELOS=[['#231a16','Preto'],['#4c2f1e','Castanho'],['#8a5a32','Castanho claro'],['#c49a5b','Loiro'],['#8d8a86','Grisalho']],TECIDOS=[[null,'Cores originais do modelo'],['#1f7a8c','Azul-petróleo'],['#26304f','Azul-marinho'],['#2c2e33','Preto'],['#5a3a2c','Bege e marrom','#d9bd98'],['#b3243a','Vermelho'],['#8c2f55','Vinho'],['#4d6b3c','Verde']],ROUPAS={f:['Biquíni','Conjunto azul','Conjunto bege e marrom'],m:['Sunga','Bermuda']};
 const menor=()=>C.idade(U.nasc,hoje())<18;
-const ap=u=>({pele:u.sexo==='f'?1:2,cab:0,tec:0,modo:u.sexo==='f'?2:1,estilo:u.sexo==='f'?2:0,...(pref.ap||{})});
+// Preferência guardada pode ser de outro corpo (gênero trocado no perfil) ou estar corrompida: só vale índice que existe.
+const ap=u=>{const x={pele:u.sexo==='f'?1:2,cab:0,tec:0,modo:u.sexo==='f'?2:1,estilo:u.sexo==='f'?2:0},n={pele:PELES,cab:CABELOS,tec:TECIDOS,modo:ROUPAS[u.sexo],estilo:ESTILOS[u.sexo]};for(const k in x){const v=pref.ap&&pref.ap[k];if(Number.isInteger(v)&&v>=0&&v<n[k].length)x[k]=v}return x};
 const ORIG={f:[['#c4122f'],['#27304f'],['#5b4136','#d8bd9b']],m:[['#1c222c'],['#26345a']]};
 const tecido=(u,x)=>{const t=TECIDOS[x.tec],o=ORIG[u.sexo][menor()?1:x.modo]||ORIG[u.sexo][0];return t[0]?{roupa:t[0],top:t[2]}:{roupa:o[0],top:o[1]}};
 const cor=()=>{const u=U,x=ap(u),e=escuro();return{pele:PELES[x.pele][0],cabelo:CABELOS[x.cab][0],...tecido(u,x),estilo:x.estilo,modo:menor()?1:x.modo,fita:'#f28c33',fina:e?'#ffe0c2':'#fff3e6'}};
@@ -34,7 +44,7 @@ function telaPoses(){const el=$('#poses'),rl=($('.rolo')||{}).scrollLeft||0;el.h
 function telaAp(){const u=U,x=ap(u),g=(n,k,l)=>`<fieldset><legend>${n}</legend>${l.map(([c,t,c2],i)=>`<button class="cor" style="--c:${!c?'conic-gradient(#c4122f 33%,#27304f 0 66%,#d8bd9b 0)':c2?`linear-gradient(135deg,${c2} 50%,${c} 50%)`:c}" data-ap="${k}" data-i="${i}" aria-pressed="${x[k]===i}" aria-label="${t}" title="${t}"></button>`).join('')}</fieldset>`;$('#aparencia').innerHTML=g('Pele','pele',PELES)+`<fieldset><legend>Penteado</legend><div class="seg">${ESTILOS[u.sexo].map((t,i)=>`<button data-ap="estilo" data-i="${i}" aria-pressed="${x.estilo===i}">${t}</button>`).join('')}</div></fieldset>`+g('Cor do cabelo','cab',CABELOS)+g('Cor da roupa','tec',TECIDOS)+(menor()?'':`<fieldset><legend>Roupa</legend><div class="seg">${ROUPAS[u.sexo].map((t,i)=>`<button data-ap="modo" data-i="${i}" aria-pressed="${x.modo===i}">${t}</button>`).join('')}</div></fieldset>`)}
 function preencher(ev){const e={...ev},de={};for(const a of lista().filter(a=>a.data<=ev.data&&a.id!==ev.id).reverse())for(const k of MEDIDAS)if(!(e[k]>0)&&a[k]>0){e[k]=a[k];de[k]=a.data}return{e,de}}
 async function malha(s){return malhas[s]||(malhas[s]=await fetch(raiz.dataset.malha).then(r=>{if(!r.ok)throw new Error('arquivo do corpo');return r.json()}).then(m=>Malha.carregar(m,s)))}
-function ajuste(ev,ini){const {e}=preencher(ev),k=JSON.stringify([U.sexo,e.peso,e.alt,...MEDIDAS.map(m=>e[m]||0)]);if(!cache.has(k))cache.set(k,malhas[U.sexo].ajustar(e,ini));return cache.get(k)}
+function ajuste(ev){const {e}=preencher(ev),k=JSON.stringify([U.sexo,e.peso,e.alt,...MEDIDAS.map(m=>e[m]||0)]);if(!cache.has(k)){if(cache.size>200)cache.clear();cache.set(k,malhas[U.sexo].ajustar(e))}return cache.get(k)}
 let anim=null;
 function fitas(av,ev){const c=cor();av.fitas(MEDIDAS.filter(k=>ev[k]>0||(S.form&&k===S.medida)).map(k=>({k,cor:k===S.medida?c.fita:c.fina,r:k===S.medida?.8:.2})))}
 async function mostrar(imediato){const u=U,ev=S.form?S.form.prev:atual();const seq=mostrar.n=(mostrar.n||0)+1;$('#vazio').hidden=!!ev;$('.palco').classList.toggle('sem',!ev);if(!ev||!palco){palco&&palco.avatares([]);rotulos();return}
@@ -42,7 +52,7 @@ async function mostrar(imediato){const u=U,ev=S.form?S.form.prev:atual();const s
   const novo=!A||A.m!==malhas[u.sexo];if(!A)A=new Avatar(malhas[u.sexo],cor());else if(novo)A.trocar(malhas[u.sexo],cor());A.cores(cor());if(menor()&&poseAtual!=='natural')ir('natural');A.pose=novo?{a:poseAtual,b:poseAtual,t:1}:A.pose;
   if(S.comp){const l=lista(),a=l.find(x=>x.id===S.ca)||l[0],b=l.find(x=>x.id===S.cb)||l[l.length-1];if(!B)B=new Avatar(malhas[u.sexo],cor());else if(B.m!==malhas[u.sexo])B.trocar(malhas[u.sexo],cor());
     B.cores(cor());B.pose={...A.pose};anim=null;const ra=ajuste(a),rb=ajuste(b);A.definir(ra.p,a.alt);B.definir(rb.p,b.alt);A.ev=a;B.ev=b;fitas(A,a);fitas(B,b);palco.avatares([A,B]);foco();return}
-  if(palco.av.length!==1||palco.av[0]!==A)palco.avatares([A]);const r=ajuste(ev,S.form&&A.p&&!novo?A.p:null);S.ultimoAjuste=r;A.ev=ev;
+  if(palco.av.length!==1||palco.av[0]!==A)palco.avatares([A]);const r=ajuste(ev);S.ultimoAjuste=r;A.ev=ev;
   if(imediato||calmo||novo||!A.p){anim=null;A.definir(r.p,ev.alt);fitas(A,ev);foco()}else anim={de:A.p.slice(),da:A.alt,p:r.p,alt:ev.alt,ev,t:performance.now(),d:S.form?260:650};palco.sujo=true}
 function passo(){vez();if(!anim)return;const t=Math.min(1,(performance.now()-anim.t)/anim.d),e=t*t*(3-2*t);A.definir(anim.de.map((x,i)=>x+(anim.p[i]-x)*e),anim.da+(anim.alt-anim.da)*e,t<1);fitas(A,anim.ev);palco.sujo=true;if(t>=1){anim=null;foco()}}
 function foco(){const c=A&&A.centros[S.medida];palco.focoY=c?c.y:null;palco.sujo=true}
@@ -50,12 +60,14 @@ function rotulos(){const o=$('#rot');if(!palco||!palco.av.length){o.innerHTML=''
   const chave=palco.av.map(a=>a.ev.id+a.ev.data+a.ev[k]).join('|')+k+duo+mob;if(o.k!==chave){o.k=chave;o.innerHTML=palco.av.map(a=>`<span class="rdata" ${duo?'':'hidden'}>${dt(a.ev.data)}${mob&&a.ev[k]>0?`<br>${INFO[k][0]} ${nf(a.ev[k])} cm`:''}</span><span class="rval" ${mob||!(a.ev[k]>0)?'hidden':''}>${INFO[k][0]} <b>${nf(a.ev[k])} cm</b></span>`).join('')}
   palco.av.forEach((a,i)=>{const d=o.children[i*2],r=o.children[i*2+1];if(duo){const [x]=palco.projetar(a,new c0(0,0,0));d.style.left=x+'px'}if(r.hidden)return;const c=a.centro(k);if(!c){r.style.visibility='hidden';return}r.style.visibility='';const [x,y]=palco.projetar(a,c),rr=a.centros[k].raio*palco.h/(2*Math.tan(.192)*palco.c.position.z),dir=x+rr+130<palco.w||x<palco.w*.5;r.classList.toggle('esq',!dir);r.style.left=(dir?x+rr+14:x-rr-14)+'px';r.style.top=y+'px'})}
 const c0=Vector3;
+const curta=d=>dt(d,d.slice(0,4)===hoje().slice(0,4)?{day:'2-digit',month:'short'}:{day:'2-digit',month:'short',year:'2-digit'});
 function escolher(k,girar=true){S.medida=k;segurar();if(A&&A.p&&!anim){fitas(A,A.ev);if(S.comp&&B)fitas(B,B.ev);foco()}$$('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===k))}
 // ---------- telas
 const chip=([t,c])=>`<span class="chip ${c}">${t}</span>`;
 const seta=(d,un)=>d==null?'':Math.abs(d)<.05?'<span class="dif">igual</span>':`<span class="dif">${d>0?'+':'−'}${nf(Math.abs(d))}${un}</span>`;
 function topo(){const u=U;const l=lista(),ev=atual();
-  $('#linha').innerHTML=S.form||S.comp?'':l.map(a=>`<button class="pt ${ev&&a.id===ev.id?'on':''}" data-av="${a.id}"><i></i>${dt(a.data,{day:'2-digit',month:'short'})}</button>`).join('');
+  $('#linha').innerHTML=S.form||S.comp?'':l.map(a=>`<button class="pt ${ev&&a.id===ev.id?'on':''}" data-av="${a.id}"><i></i>${curta(a.data)}</button>`).join('');
+  const on=$('#linha .on');if(on)$('#linha').scrollLeft=on.offsetLeft-$('#linha').clientWidth/2+on.offsetWidth/2;
   $('#tocar').hidden=S.form||S.comp||l.length<2;$('#btComp').hidden=!!S.form||l.length<2;$('#btComp').setAttribute('aria-pressed',S.comp);$('#btComp').textContent=S.comp?'Fechar':'Comparar';
   telaPoses();telaAp();$('#compSel').hidden=!S.comp;$('#linha').hidden=S.comp;if(S.comp){const op=s=>l.map(a=>`<option value="${a.id}" ${a.id===s?'selected':''}>${dt(a.data,{day:'2-digit',month:'2-digit',year:'2-digit'})}</option>`).join('');$('#compSel').innerHTML=`<select id="ca" aria-label="Avaliação da esquerda">${op(S.ca)}</select><span>com</span><select id="cb" aria-label="Avaliação da direita">${op(S.cb)}</select>`}}
 function painel(){const p=$('#painel');if(S.form)return telaForm(p);const ev=atual(),u=U;
@@ -72,62 +84,96 @@ function telaMedidas(ev,u){const l=lista();let base,x=ev;if(S.comp){base=l.find(
   ${r?`<details class="quadro det"><summary>Conferir o corpo desenhado</summary><p>Voltas medidas no próprio corpo 3D, comparadas com as digitadas. Ajuste feito em ${Math.round(r.ms)} ms neste aparelho.</p><table><tr><th>Medida</th><th>Digitada</th><th>No corpo</th></tr>${MEDIDAS.map((k,i)=>`<tr><td>${INFO[k][0]}</td><td>${x[k]>0?nf(x[k]):de[k]?`${nf(r.alvo[i])} (de ${dt(de[k],{day:'2-digit',month:'short'})})`:'estimada'}</td><td>${nf(r.medido[i])}</td></tr>`).join('')}</table></details>`:''}`}
 function dobras(x,u){const d=C.DOBRAS[u.sexo].filter(([k])=>x[k]>0);return d.length?`<section class="quadro"><h2>Dobras cutâneas</h2><div class="dois tres">${d.map(([k,n])=>`<div><small>${n}</small><b>${nf(x[k])} <small>mm</small></b></div>`).join('')}</div></section>`:''}
 function escala(v,min,max,cortes,cores){const p=x=>Math.max(0,Math.min(100,(x-min)/(max-min)*100)),b=[min,...cortes,max];return`<div class="esc" aria-hidden="true">${cores.map((c,i)=>`<i class="${c}" style="width:${p(b[i+1])-p(b[i])}%"></i>`).join('')}<em style="left:${p(v)}%"></em></div>`}
-function telaComp(ev,u){if(S.comp){const l=lista();ev=l.find(a=>a.id===S.cb)||ev}const i=C.idade(u.nasc,ev.data),g=C.gordura(ev,u),im=C.imc(ev),ad=i>=18,rce=ev.ci>0?ev.ci/ev.alt:null,rcq=ev.ci>0&&ev.qd>0?ev.ci/ev.qd:null,mg=g&&ev.peso*g.v/100;
+function telaComp(ev,u){if(S.comp){const l=lista();ev=l.find(a=>a.id===S.cb)||ev}const i=C.idade(u.nasc,ev.data),g=C.gordura(ev,u),im=C.arred(C.imc(ev),1),ad=i>=18,rce=ev.ci>0?C.arred(ev.ci/ev.alt,2):null,rcq=ev.ci>0&&ev.qd>0?C.arred(ev.ci/ev.qd,2):null,mg=g&&ev.peso*g.v/100;
   const it=(n,v,f,e,h)=>`<div class="ind"><div><b>${n}</b><small>${h}</small></div><strong>${v}</strong>${ad&&f?chip(f):''}${ad?e:''}</div>`;
   return`<section class="quadro"><header><h2>Peso por dentro</h2><small>${dt(ev.data)}</small></header>${g?`<div class="barra"><i class="magra" style="width:${100-g.v}%"></i><i class="gorda" style="width:${g.v}%"></i></div><div class="dois"><div><small><i class="q magra"></i>Massa magra</small><b>${nf(ev.peso-mg)} <small>kg</small></b></div><div><small><i class="q gorda"></i>Gordura</small><b>${nf(mg)} <small>kg</small></b><span class="dif">${nf(g.v)}% do peso</span></div></div>
-  <p class="dica">${chip(C.faixaGord(g.v,u.sexo))} ${g.dobras?'Calculado pelas 3 dobras (Jackson e Pollock).':'Estimativa pelo IMC e idade (Deurenberg). Com as 3 dobras o resultado fica mais preciso.'}</p>`:'<p class="dica">O percentual de gordura não é calculado para menores de 18 anos: as fórmulas são de adultos.</p>'}</section>
+  <p class="dica">${chip(C.faixaGord(C.arred(g.v,1),u.sexo))} ${g.dobras?'Calculado pelas 3 dobras (Jackson e Pollock).':'Estimativa pelo IMC e idade (Deurenberg). Com as 3 dobras o resultado fica mais preciso.'}</p>`:'<p class="dica">O percentual de gordura não é calculado para menores de 18 anos: as fórmulas são de adultos.</p>'}</section>
   <section class="quadro"><h2>Indicadores</h2>${it('IMC',nf(im),C.faixaImc(im),escala(im,15,40,[18.5,25,30],['azul','verde','amarelo','vermelho']),'peso ÷ altura²')}${rce?it('Cintura ÷ altura',nf(rce,2),C.faixaRce(rce),escala(rce,.3,.75,[.4,.5,.6],['azul','verde','amarelo','vermelho']),'ideal: menos da metade da altura'):''}${rcq?it('Cintura ÷ quadril',nf(rcq,2),C.faixaRcq(rcq,u.sexo),escala(rcq,.6,1.15,[u.sexo==='m'?.9:.85],['verde','amarelo']),`referência: até ${u.sexo==='m'?'0,90':'0,85'}`):''}
   ${ad?'':'<p class="dica">As faixas de referência são de adultos e não aparecem para menores de 18 anos.</p>'}<p class="dica">São triagens, não diagnóstico. Quem tem muita massa muscular pode ter IMC alto sem excesso de gordura.</p></section>`}
 const METR=[['peso','Peso','kg'],['gord','Gordura','%'],['magra','Massa magra','kg'],...MEDIDAS.map(k=>[k,INFO[k][0],'cm'])];
 const valor=(e,k,u)=>{if(k==='gord'||k==='magra'){const g=C.gordura(e,u);return g?(k==='gord'?g.v:e.peso*(1-g.v/100)):null}return e[k]>0?+e[k]:null};
-function telaEvo(ev,u){const m=METR.find(x=>x[0]===S.metrica)||METR[0],l=lista().map(e=>({e,v:valor(e,m[0],u)})).filter(x=>x.v!=null);
-  const ch=`<div class="mets">${METR.map(([k,n])=>`<button data-met="${k}" class="${k===m[0]?'on':''}">${n}</button>`).join('')}</div>`;if(l.length<2)return`<section class="quadro"><h2>Evolução</h2>${ch}<p class="dica">São precisas pelo menos duas avaliações com esta medida.</p></section>`;
+function telaEvo(ev,u){const m=METR.find(x=>x[0]===S.metrica)||METR[0],gm=m[0]==='gord'||m[0]==='magra',todas=lista().map(e=>({e,v:valor(e,m[0],u),d:gm&&(C.gordura(e,u)||{}).dobras})).filter(x=>x.v!=null),
+  // Dobras e IMC dão percentuais diferentes para a mesma pessoa: a linha só junta avaliações do mesmo método (o da mais nova).
+  l=gm&&todas.length?todas.filter(x=>x.d===todas[todas.length-1].d):todas,fora=todas.length-l.length;
+  const notaMetodo=fora?`<p class="dica">${fora===1?'1 avaliação ficou':fora+' avaliações ficaram'} de fora: o cálculo ${l[0].d?'delas é pelo IMC, e este é pelas dobras':'delas é pelas dobras, e este é pelo IMC'}. Os dois métodos não se comparam.</p>`:'';
+  const ch=`<div class="mets">${METR.map(([k,n])=>`<button data-met="${k}" class="${k===m[0]?'on':''}">${n}</button>`).join('')}</div>`;if(l.length<2)return`<section class="quadro"><h2>Evolução</h2>${ch}<p class="dica">São precisas pelo menos duas avaliações com esta medida.</p>${notaMetodo}</section>`;
   const W=560,H=230,x0=44,x1=W-26,y0=26,y1=H-34,v=l.map(x=>x.v);let a=Math.min(...v),b=Math.max(...v);const f=Math.max((b-a)*.25,.8);a-=f;b+=f;const t0=+new Date(l[0].e.data),t1=+new Date(l[l.length-1].e.data)||1,X=e=>t1===t0?x0+30:x0+16+(+new Date(e.data)-t0)/(t1-t0)*(x1-x0-32),Y=z=>y1-(z-a)/(b-a)*(y1-y0),P=l.map(x=>[X(x.e),Y(x.v)]);
-  const gr=[0,.5,1].map(t=>a+f*.4+(b-a-f*.8)*t),d=l[l.length-1].v-l[0].v;
-  return`<section class="quadro"><header><h2>${m[1]}</h2><small>${d>0?'+':d<0?'−':''}${nf(Math.abs(d))} ${m[2]} desde ${dt(l[0].e.data)}</small></header>${ch}<svg viewBox="0 0 ${W} ${H}" class="graf" role="img" aria-label="${m[1]}: ${l.map(x=>dt(x.e.data)+' '+nf(x.v)).join('; ')}">${gr.map(g=>`<line x1="${x0}" x2="${x1}" y1="${Y(g)}" y2="${Y(g)}" class="gr"/><text x="${x0-8}" y="${Y(g)+4}" text-anchor="end">${nf(g)}</text>`).join('')}<path d="M${P.map(p=>p.join(',')).join('L')}" class="ln"/>${l.map((x,i)=>`<g data-av="${x.e.id}" class="pg ${ev.id===x.e.id?'on':''}"><circle cx="${P[i][0]}" cy="${P[i][1]}" r="16" fill="transparent"/><circle cx="${P[i][0]}" cy="${P[i][1]}" r="6" class="bo"/><text x="${P[i][0]}" y="${P[i][1]-13}" text-anchor="middle" class="vl">${nf(x.v)}</text><text x="${P[i][0]}" y="${H-10}" text-anchor="middle">${dt(x.e.data,{day:'2-digit',month:'short'})}</text></g>`).join('')}</svg><p class="dica">Toque num ponto para ver o corpo naquela data.</p></section>`}
+  const gr=[0,.5,1].map(t=>a+f*.4+(b-a-f*.8)*t),d=l[l.length-1].v-l[0].v,rot=C.rotulos(P.map(p=>p[0]),52),raio=l.length>24?3.5:6;
+  return`<section class="quadro"><header><h2>${m[1]}</h2><small>${d>0?'+':d<0?'−':''}${nf(Math.abs(d))} ${m[2]} desde ${dt(l[0].e.data)}</small></header>${ch}<svg viewBox="0 0 ${W} ${H}" class="graf" role="img" aria-label="${m[1]}: ${l.map(x=>dt(x.e.data)+' '+nf(x.v)).join('; ')}">${gr.map(g=>`<line x1="${x0}" x2="${x1}" y1="${Y(g)}" y2="${Y(g)}" class="gr"/><text x="${x0-8}" y="${Y(g)+4}" text-anchor="end">${nf(g)}</text>`).join('')}<path d="M${P.map(p=>p.join(',')).join('L')}" class="ln"/>${l.map((x,i)=>`<g data-av="${x.e.id}" class="pg ${ev.id===x.e.id?'on':''}"><circle cx="${P[i][0]}" cy="${P[i][1]}" r="16" fill="transparent"/><circle cx="${P[i][0]}" cy="${P[i][1]}" r="${raio}" class="bo"/>${rot.has(i)?`<text x="${P[i][0]}" y="${P[i][1]-13}" text-anchor="middle" class="vl">${nf(x.v)}</text><text x="${P[i][0]}" y="${H-10}" text-anchor="middle">${curta(x.e.data)}</text>`:''}</g>`).join('')}</svg><p class="dica">Toque num ponto para ver o corpo naquela data.</p>${notaMetodo}</section>`}
 // ---------- formulário
-const num=s=>{const v=parseFloat(String(s).trim().replace(',','.'));return isFinite(v)?v:null};
 const hoje=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const txt=v=>v>0?String(v).replace('.',','):'';
-function abrirForm(id){const l=lista(),i=id?l.findIndex(a=>a.id===id):l.length,e=id&&l[i],u=l[i-1];if(poseAtual!=='natural')ir('natural');S.comp=false;S.av=null;
-  const v={data:hoje(),alt:u?txt(u.alt):'',peso:u?'':txt(D.peso)};if(e){v.data=e.data;for(const k of CHAVES)v[k]=txt(e[k])}
-  S.form={id:id||null,ult:u,v,prev:e?{...e}:u?{...u}:null};S.medida='ci';if(!S.form.prev){const m=montar();if(m.peso&&m.alt)S.form.prev=m}tudo();window.scrollTo({top:0});$('#f_peso').focus({preventScroll:true})}
-function campo(k,n,un){const f=S.form,u=f.ult&&f.ult[k];return`<div class="cp"><label for="f_${k}">${n}</label><div class="in"><input id="f_${k}" name="${k}" inputmode="decimal" autocomplete="off" value="${esc(f.v[k]||'')}" placeholder="${u?'última: '+nf(u,3):''}" aria-describedby="e_${k}"><span>${un}</span></div><small id="e_${k}" class="av"></small></div>`}
+function abrirForm(id,rasc){const l=lista(),i=id?l.findIndex(a=>a.id===id):l.length,e=id&&l[i],u=l[i-1];if(poseAtual!=='natural')ir('natural');const volta=S.av;S.comp=false;S.av=null;
+  const v={data:hoje(),alt:u?txt(u.alt):'',peso:D.peso_hoje?txt(D.peso_hoje):u?'':txt(D.peso)};if(e){v.data=e.data;for(const k of CHAVES)v[k]=txt(e[k])}if(rasc)Object.assign(v,rasc);
+  S.form={id:id||null,ult:u,v,volta,prev:e?{...e}:u?{...u}:null};S.medida='ci';const m=montar();if((rasc||!S.form.prev)&&m.peso&&m.alt)S.form.prev=m;tudo();window.scrollTo({top:0});$('#f_peso').focus({preventScroll:true})}
+// O que está sendo digitado fica nesta aba até salvar ou cancelar: recarregar, voltar ou a sessão expirar não perde nada.
+const guardarRasc=()=>{try{sessionStorage.setItem(RASC,JSON.stringify({id:S.form.id,v:S.form.v,t:Date.now()}))}catch(e){}},limparRasc=()=>{try{sessionStorage.removeItem(RASC)}catch(e){}};
+function lerRasc(){try{const r=JSON.parse(sessionStorage.getItem(RASC));if(!r||!r.v||Date.now()-r.t>432e5||(r.id&&!S.avs.some(a=>a.id===r.id))){limparRasc();return null}return r}catch(e){return null}}
+function campo(k,n,un){const f=S.form,u=f.ult&&f.ult[k];return`<div class="cp"><label for="f_${k}">${n}</label><div class="in"><input id="f_${k}" name="${k}" inputmode="decimal" autocomplete="off" value="${esc(f.v[k]||'')}" maxlength="12" enterkeyhint="next" placeholder="${u?'última: '+nf(u,3):''}" aria-describedby="e_${k}"><span>${un}</span></div><small id="e_${k}" class="av"></small></div>`}
 function telaForm(p){const u=U,ed=S.form.id;p.innerHTML=`<form class="quadro" id="fAv" novalidate><header><h2>${ed?'Editar avaliação':'Nova avaliação'}</h2><button type="button" class="lk" data-cancelar>Cancelar</button></header>
   <p class="guia" id="guia">O corpo muda enquanto você digita.</p>
   <div class="grade"><div class="cp"><label for="f_data">Data</label><div class="in"><input type="date" id="f_data" name="data" max="${hoje()}" value="${S.form.v.data}" ${ed?'disabled':''}></div><small id="e_data" class="av"></small></div><i></i>${campo('peso','Peso','kg')}${campo('alt','Altura','cm')}</div>
   <h3>Circunferências <small>meça as que quiser</small></h3><div class="grade">${['tx','ci','ba','qd','cx','pt','br','an'].map(k=>campo(k,INFO[k][0],'cm')).join('')}</div>
-  <h3>Dobras cutâneas <small>opcional, com adipômetro</small></h3><div class="grade tresc">${C.DOBRAS[u.sexo].map(([k,n])=>campo(k,n,'mm')).join('')}</div><p class="av erro" id="erroGeral" role="alert"></p>
+  <h3>Dobras cutâneas <small>opcional, com adipômetro</small></h3><div class="grade tresc">${C.DOBRAS[u.sexo].map(([k,n])=>campo(k,n,'mm')).join('')}</div><div id="conferencia" role="alert"></div><p class="av erro" id="erroGeral" role="alert"></p>
   <button class="bt larg" id="btSalvar">Salvar avaliação</button></form>`}
-const CHAVES=['peso','alt',...MEDIDAS,...Object.keys(ROT_DOB)];const LIM={peso:[30,300],alt:[120,230]};
-function checar(k,v){const s=(S.form.v[k]||'').trim();if(!s)return k==='peso'||k==='alt'?['Preencha para desenhar o corpo.',1]:null;const x=num(s);const [a,b]=LIM[k]||(INFO[k]?[INFO[k][2],INFO[k][3]]:[2,80]);if(x==null||!/^\d+([.,]\d+)?$/.test(s))return['Digite só o número.',1];if(x<a||x>b)return[`Deve ficar entre ${a} e ${b}.`,1];const u=S.form.ult&&S.form.ult[k];if(u&&!k.startsWith('d')&&Math.abs(x/u-1)>.15)return[`Bem diferente da última (${nf(u)}). Confira.`,0];return null}
-function aviso(k,forca){const e=$('#e_'+k);if(!e)return;const r=checar(k),i=$('#f_'+k);const m=r&&(forca||S.form.v[k])?r:null;e.textContent=m?m[0]:'';e.className='av'+(m&&m[1]?' erro':'');i.setAttribute('aria-invalid',!!(m&&m[1]))}
-function montar(){const f=S.form,e={id:-1,data:f.v.data||hoje()};for(const k of['peso','alt',...MEDIDAS,...Object.keys(ROT_DOB)]){const r=checar(k);if(f.v[k]&&!(r&&r[1]))e[k]=num(f.v[k])}return e}
-let tmr;function aoDigitar(t){S.form.v[t.name]=t.value;clearTimeout(tmr);tmr=setTimeout(()=>{if(!S.form)return;if(t.name==='data'){S.form.troca=null;$('#e_data').textContent='';$('#btSalvar').textContent='Salvar avaliação'}else aviso(t.name);const e=montar();if(e.peso&&e.alt||S.form.ult){S.form.prev={...e,peso:e.peso||S.form.ult.peso,alt:e.alt||S.form.ult.alt};mostrar()}},280)}
-function gravar(){const ks=['peso','alt',...MEDIDAS,...C.DOBRAS[U.sexo].map(d=>d[0])];const er=ks.filter(k=>{if(!$('#f_'+k))return false;aviso(k,true);const r=checar(k);return r&&r[1]});if(!S.form.v.data||S.form.v.data>hoje()){er.unshift('data');$('#e_data').textContent='Escolha uma data até hoje.';$('#e_data').className='av erro'}if(er.length){$('#f_'+er[0]).focus();return}
-  const e=montar(),f=S.form,ja=!f.id&&S.avs.some(a=>a.data===e.data);
-  if(ja&&f.troca!==e.data){f.troca=e.data;$('#e_data').textContent='Já existe uma avaliação nessa data. Salvar de novo substitui a anterior.';$('#e_data').className='av';$('#btSalvar').textContent='Substituir avaliação';$('#f_data').scrollIntoView({block:'center'});return}
-  const b=$('#btSalvar');b.disabled=true;const {id,...dados}=e;enviar('POST',raiz.dataset.api,{...dados,substituir:!!(f.id||ja)}).then(({ok,j})=>{if(S.form!==f)return;b.disabled=false;
-    if(!ok){const alvo=j.campo&&$('#e_'+j.campo);$('#erroGeral').textContent=alvo?'':j.erro;if(alvo){alvo.textContent=j.erro;alvo.className='av erro';$('#f_'+j.campo).focus()}if(j.existe){f.troca=e.data;S.avs.push({id:0,data:e.data,peso:e.peso,alt:e.alt});b.textContent='Substituir avaliação';alvo.textContent+=' Salvar de novo substitui a anterior.'}return}
-    guardar(j.avaliacao);S.form=null;S.aba='medidas';tudo();window.scrollTo({top:0});avisar('Avaliação salva')})}
+const CHAVES=['peso','alt',...MEDIDAS,...Object.keys(ROT_DOB)],ROT={peso:'Peso',alt:'Altura',...Object.fromEntries(MEDIDAS.map(k=>[k,INFO[k][0]])),...Object.fromEntries(Object.entries(ROT_DOB).map(([k,n])=>[k,'Dobra '+n.toLowerCase()]))};
+// contexto das regras (valida.js): a avaliação anterior à data escolhida, peso, altura e idade
+function ctx(){const f=S.form,data=f.v.data||hoje(),l=lista().filter(a=>a.data<data&&a.id!==f.id),anterior={};for(const a of l)for(const k of CHAVES)if(a[k]>0)anterior[k]=a[k];if(l.length)anterior.data=l[l.length-1].data;else if(D.peso>0&&!f.id){anterior.peso=D.peso;anterior.data=hoje()}
+  return{anterior,sexo:U.sexo,peso:ler(f.v.peso),alt:ler(f.v.alt),data,idade:C.idade(U.nasc,data)}}
+const camposForm=()=>['peso','alt',...MEDIDAS,...C.DOBRAS[U.sexo].map(d=>d[0])];
+function aviso(k,forca,c=ctx()){const e=$('#e_'+k),i=$('#f_'+k);if(!e)return null;const r=conferir(k,S.form.v[k],c),m=r&&(forca||S.form.v[k])?r:null;
+  e.textContent=m?m.msg:'';e.className='av'+(m&&m.erro?' erro':'');i.setAttribute('aria-invalid',!!(m&&m.erro));
+  if(m&&m.sugestao!=null){const b=document.createElement('button');b.type='button';b.className='sug';b.dataset.usar=k;b.dataset.v=txt(m.sugestao);b.textContent='Usar '+nf(m.sugestao,3);e.append(' ',b)}return r}
+function montar(){const f=S.form,c=ctx(),e={id:-1,data:f.v.data||hoje()};for(const k of CHAVES){const r=conferir(k,f.v[k],c);if(f.v[k]&&!(r&&r.erro))e[k]=ler(f.v[k])}return e}
+function soltarConfirmacao(){const f=S.form;f.ciente=null;$('#conferencia').innerHTML='';$('#btSalvar').textContent='Salvar avaliação'}
+let tmr;function aoDigitar(t){S.form.v[t.name]=t.value;guardarRasc();clearTimeout(tmr);tmr=setTimeout(()=>{if(!S.form)return;soltarConfirmacao();$('#erroGeral').textContent='';
+  if(t.name==='data')$('#e_data').textContent='';
+  // peso, altura e data mudam o que é esperado nas outras medidas
+  const c=ctx();(t.name==='peso'||t.name==='alt'||t.name==='data'?camposForm():[t.name]).forEach(k=>aviso(k,false,c));
+  const e=montar();if(e.peso&&e.alt||S.form.ult){S.form.prev={...e,peso:e.peso||S.form.ult.peso,alt:e.alt||S.form.ult.alt};mostrar()}},280)}
+function erroData(m){const e=$('#e_data');e.textContent=m;e.className='av erro'}
+function gravar(){clearTimeout(tmr);const f=S.form,c=ctx(),er=[],duvidas=[];
+  if(!f.v.data||f.v.data>hoje()){erroData('Escolha uma data até hoje.');er.push('data')}else if(f.v.data<U.nasc){erroData('A data é anterior ao nascimento.');er.push('data')}
+  for(const k of camposForm()){const r=aviso(k,true,c);if(!r)continue;if(r.erro)er.push(k);else duvidas.push(`${ROT[k]} ${f.v[k]}: ${r.msg[0].toLowerCase()+r.msg.slice(1)}`)}
+  if(er.length){$('#f_'+er[0]).focus();return}
+  const e=montar(),{id,...dados}=e;for(const x of conferirConjunto(e)){if(x.erro){$('#e_'+x.campo).textContent=x.msg;$('#e_'+x.campo).className='av erro';$('#f_'+x.campo).focus();return}duvidas.push(x.msg)}
+  const ja=!f.id&&S.avs.find(a=>a.data===e.data);
+  if(ja){for(const k of CHAVES)if(dados[k]==null&&ja[k]>0)dados[k]=ja[k];duvidas.unshift('Já existe uma avaliação nessa data. Os valores digitados substituem os dela, e os campos em branco continuam como estavam.')}
+  else if(!f.id&&(new Date(hoje())-new Date(e.data))/864e5>365)duvidas.push(`A data é de ${e.data.slice(0,4)}. O ano está certo?`);
+  // Dúvida não impede de salvar: mostra o que conferir e pede mais um toque.
+  const marca=JSON.stringify(dados);if(duvidas.length&&f.ciente!==marca){f.ciente=marca;$('#conferencia').innerHTML=`<div class="conf"><b>Confira antes de salvar</b><ul>${duvidas.map(d=>`<li>${esc(d)}</li>`).join('')}</ul></div>`;$('#btSalvar').textContent=ja?'Atualizar avaliação':'Está certo, salvar';$('#conferencia').scrollIntoView({block:'center'});return}
+  const b=$('#btSalvar');b.disabled=true;$('#erroGeral').textContent='';
+  enviar('POST',raiz.dataset.api,{...dados,substituir:!!(f.id||ja)}).then(({ok,expirou,j})=>{
+    if(ok&&j.avaliacao){guardar(j.avaliacao);limparRasc();if(j.avaliacao.data===hoje())D.peso_hoje=j.avaliacao.peso;if(S.form===f){S.form=null;S.aba='medidas';window.scrollTo({top:0})}tudo();avisar('Avaliação salva');return}
+    if(S.form!==f)return avisar(j.erro);b.disabled=false;
+    // outra aba ou aparelho gravou essa data: agora a tela sabe dela e pergunta
+    if(j.existente){guardar(j.existente);S.av=null;return gravar()}
+    const alvo=j.campo&&$('#e_'+j.campo);if(alvo){alvo.textContent=j.erro;alvo.className='av erro';$('#f_'+j.campo).focus();return}
+    $('#erroGeral').textContent=j.erro;if(expirou){const a=document.createElement('a');a.href='/auth/login?next='+encodeURIComponent(location.pathname);a.textContent=' Entrar';$('#erroGeral').append(a)}})}
 function guardar(a){S.avs=S.avs.filter(x=>x.data!==a.data);S.avs.push(a);S.av=a.id}
-async function excluir(id){const x=S.avs.find(a=>a.id===id);if(!x)return;const {ok,j}=await enviar('DELETE',raiz.dataset.api+'/'+id);if(!ok)return avisar(j.erro);S.avs=S.avs.filter(a=>a.id!==id);S.av=null;S.comp=false;tudo();
-  avisar('Avaliação excluída',async()=>{const {id:_,...dados}=x,q=await enviar('POST',raiz.dataset.api,dados);if(!q.ok)return avisar(q.j.erro);guardar(q.j.avaliacao);tudo()})}
-function avisar(t,desf){const e=$('#toast');e.innerHTML=esc(t)+(desf?' <button>Desfazer</button>':'');e.classList.add('on');if(desf)$('button',e).onclick=()=>{desf();e.classList.remove('on')};clearTimeout(avisar.t);avisar.t=setTimeout(()=>e.classList.remove('on'),desf?8000:2600)}
-function tudo(im){raiz.classList.toggle('edit',!!S.form);raiz.classList.toggle('sem-avaliacao',!S.form&&!atual());topo();const p=mostrar(im);painel();if(p&&p.then)p.then(()=>{if(!S.form&&S.aba==='medidas'){const d=$('.det'),ab=d&&d.open;painel();if(ab)$('.det').open=true}})}
+const apagando=new Set();
+async function excluir(id){const x=S.avs.find(a=>a.id===id);if(!x||apagando.has(id))return;apagando.add(id);const {ok,status,j}=await enviar('DELETE',raiz.dataset.api+'/'+id);apagando.delete(id);if(!ok&&status!==404)return avisar(j.erro);
+  S.avs=S.avs.filter(a=>a.id!==id);S.av=null;S.comp=false;tudo();
+  const {id:_,...dados}=x,desfazer=async()=>{const q=await enviar('POST',raiz.dataset.api,dados);if(!q.ok)return avisar(q.j.erro,desfazer);guardar(q.j.avaliacao);tudo()};avisar('Avaliação excluída',desfazer)}
+function avisar(t,desf){const e=$('#toast');e.innerHTML=esc(t)+(desf?' <button>Desfazer</button>':'');e.classList.add('on');if(desf)$('button',e).onclick=()=>{e.classList.remove('on');desf()};clearTimeout(avisar.t);avisar.t=setTimeout(()=>e.classList.remove('on'),desf?8000:2600)}
+function tudo(im){raiz.classList.toggle('edit',!!S.form);raiz.classList.toggle('sem-avaliacao',!S.form&&!atual());topo();const p=mostrar(im);painel();if(p&&p.then)p.then(()=>{if(!S.form&&S.aba==='medidas'){const d=$('.det'),ab=d&&d.open;painel();if(ab)$('.det').open=true}}).catch(falha3d)}
+function falha3d(e){console.warn('Corpo 3D:',e);const c=$('#carrega');if(c){c.innerHTML='Não foi possível abrir o corpo 3D. <button type="button" class="lk" id="bt3d">Tentar de novo</button>'}}
 const l0=()=>lista().length;let seqT=0;async function tocar(){segurar(l0()*1300+3000);const l=lista(),n=++seqT;S.comp=false;for(const a of l){if(n!==seqT)return;S.av=a.id;tudo();await new Promise(r=>setTimeout(r,1150))}}
 raiz.addEventListener('click',e=>{const t=e.target.closest('button,[data-av]');if(!t)return;const d=t.dataset;if(t.id!=='tocar')seqT++;
-  if(d.aba){S.aba=d.aba;painel()}else if(d.m){escolher(d.m)}else if(d.met){S.metrica=d.met;if(INFO[d.met])escolher(d.met);salvarPref();painel()}else if(d.av){S.av=+d.av;if(S.comp)S.comp=false;tudo()}
-  else if('nova'in d)abrirForm();else if(d.editar)abrirForm(+d.editar);else if('cancelar'in d){S.form=null;tudo()}else if(d.excluir)excluir(+d.excluir);
+  if(t.id==='bt3d'){$('#carrega').textContent='Preparando o corpo 3D…';abrir3d()}else if(d.usar){const i=$('#f_'+d.usar);i.value=d.v;aoDigitar(i);i.focus()}
+  else if(d.aba){S.aba=d.aba;painel()}else if(d.m){escolher(d.m)}else if(d.met){S.metrica=d.met;if(INFO[d.met])escolher(d.met);salvarPref();painel()}else if(d.av){S.av=+d.av;if(S.comp)S.comp=false;tudo()}
+  else if('nova'in d)abrirForm();else if(d.editar)abrirForm(+d.editar);else if('cancelar'in d){S.av=S.form.volta;S.form=null;limparRasc();tudo()}else if(d.excluir)excluir(+d.excluir);
   else if(t.id==='btComp'){const l=lista();S.comp=!S.comp;S.ca=l[0].id;S.cb=l[l.length-1].id;if(palco)palco.zoom=1;tudo(true)}else if(t.id==='tocar')tocar();
   else if(!palco&&(d.ang||d.pose||d.z||t.id==='btPausa'||t.id==='btFoto'))return;
   else if(d.ang){segurar();palco.girar(+d.ang)}else if(d.pose){auto=d.pose==='auto';espera=0;ultTroca=performance.now();palco.mover=true;ir(auto?(poseAtual==='natural'?ORDEM[1]:poseAtual):d.pose);telaPoses();const q=$(`[data-pose=${d.pose}]`);q&&q.scrollIntoView({inline:'center',block:'nearest'})}else if(t.id==='btPausa'){palco.mover=!palco.mover;telaPoses()}else if(d.ap){const u=U;pref.ap={...ap(u),[d.ap]:+d.i};[A,B].forEach(x=>x&&x.mesh&&x.cores(cor()));if(palco)palco.sujo=true;salvarPref();telaAp()}else if(t.id==='btAp'){const x=$('#aparencia');x.hidden=!x.hidden;t.setAttribute('aria-expanded',!x.hidden)}else if(d.z){palco.darZoom(+d.z)}else if(t.id==='btFoto'){const a=document.createElement('a');palco.sujo=true;palco.passo();a.href=palco.r.domElement.toDataURL('image/png');a.download='avaliacao-corpo.png';a.click()}});
-raiz.addEventListener('change',e=>{const t=e.target;if(t.id==='ca'||t.id==='cb'){S[t.id]=+t.value;tudo(true)}else if(t.name==='data'&&S.form)aoDigitar(t)});
+raiz.addEventListener('change',e=>{const t=e.target;if(t.id==='ca'||t.id==='cb'){S[t.id]=+t.value;{const p=k=>S.avs.find(a=>a.id===S[k]);if(p('ca')&&p('cb')&&p('ca').data>p('cb').data)[S.ca,S.cb]=[S.cb,S.ca]}tudo(true)}else if(t.name==='data'&&S.form)aoDigitar(t)});
 raiz.addEventListener('input',e=>{if(S.form&&e.target.form&&e.target.form.id==='fAv'&&e.target.name!=='data')aoDigitar(e.target)});
 raiz.addEventListener('focusin',e=>{const k=e.target.name;if(!S.form||!k)return;const g=$('#guia');if(INFO[k]){g.innerHTML=`<b>${INFO[k][0]}:</b> ${INFO[k][1]}`;S.medida=k;if(A&&A.p&&!anim){fitas(A,A.ev);foco()}}else if(ROT_DOB[k])g.innerHTML=`<b>Dobra ${ROT_DOB[k].toLowerCase()}:</b> três medidas do lado direito; anote a do meio.`;else g.textContent='O corpo muda enquanto você digita.'});
 raiz.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='fAv')gravar()});
 document.addEventListener('fitlog:tema',()=>{const c=cor();[A,B].forEach(a=>{if(a&&a.p){a.cores(c);if(a.ev)fitas(a,a.ev)}});if(palco)palco.sujo=true});
-(async()=>{raiz.classList.toggle('sem-avaliacao',!atual());topo();painel();try{palco=new Palco($('.palco'))}catch(e){console.error(e);$('#carrega').innerHTML='Este navegador não abriu o 3D. Ative a aceleração de hardware ou tente outro navegador.';return}
+async function abrir3d(){try{await mostrar(true);const c=$('#carrega');if(c)c.remove();tudo(true)}catch(e){falha3d(e)}}
+function iniciar(){raiz.classList.toggle('sem-avaliacao',!atual());topo();painel();try{palco=new Palco($('.palco'))}catch(e){$('#carrega').innerHTML='Este navegador não abriu o 3D. Ative a aceleração de hardware ou tente outro navegador.';return}
   palco.aoPasso=passo;palco.mover=!calmo;ultTroca=performance.now();palco.aoDesenhar=rotulos;palco.aoTocar=(x,y)=>{let m=null,md=34;for(const a of palco.av)for(const k in a.centros){const c=a.centros[k],[cx,cy]=palco.projetar(a,a.centro(k)),rr=c.raio*palco.h/(2*Math.tan(.192)*palco.c.position.z),d=Math.hypot(Math.max(0,Math.abs(x-cx)-rr),(y-cy)*1.6);if(d<md){md=d;m=k}}if(m)escolher(m)};
-  try{await mostrar(true);$('#carrega').remove();tudo(true)}catch(e){console.error(e);$('#carrega').textContent='Não foi possível abrir o corpo 3D. Confira a conexão ou use uma versão atual do navegador.'}
-})();
+  abrir3d()}
+const ra=lerRasc();iniciar();
+if(ra){abrirForm(ra.id,ra.v);avisar('Recuperamos o que você tinha digitado')}
