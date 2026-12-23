@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 TEMAS = ('claro', 'tech', 'rock')
 TEMA_PADRAO = 'claro'
-TIPOS = ('calendario', 'estatisticas', 'evolucao', 'mapa', 'cardio', 'treino')
+TIPOS = ('calendario', 'estatisticas', 'evolucao', 'mapa', 'cardio', 'treino', 'avaliacao')
 LARGURA, ALTURA = 1080, 1920
 
 MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
@@ -569,7 +569,40 @@ def contexto_treino(dados, tema):
     return ctx
 
 
+_IMAGEM = re.compile(r'^data:image/(?:png|webp);base64,(?=iVBORw0KGgo|UklGR)[A-Za-z0-9+/]+={0,2}$')
+
+
+def _data_curta(valor):
+    m = re.fullmatch(r'(\d{4})-(\d{2})-(\d{2})', str(valor or ''))
+    return f'{m.group(3)}/{m.group(2)}/{m.group(1)}' if m else ''
+
+
+def contexto_avaliacao(dados, tema):
+    """Avaliação Física: o corpo 3D (foto que a tela tira, fundo transparente)
+    e as medidas. Com `anterior` (modo Comparar), antes e depois."""
+    data, anterior = _data_curta(dados.get('data')), _data_curta(dados.get('anterior'))
+    comparar = bool(anterior)
+    ctx = _base(tema, 'Avaliação física', 'Antes e depois' if comparar else 'Minhas medidas',
+                f'{anterior} e {data}' if comparar else data, '#EVOLUÇÃO' if comparar else '#MEDIDAS',
+                _txt(dados.get('nomeUsuario'), 40))
+    imagem = str(dados.get('imagem') or '')
+    linhas = []
+    for m in _lista(dados.get('medidas'), 10):
+        if not isinstance(m, dict) or not m.get('nome') or _num(m.get('valor')) <= 0:
+            continue
+        valor, antes = round(_num(m.get('valor')), 1), round(_num(m.get('antes')), 1)
+        linha = {'nome': _txt(m.get('nome'), 20), 'valor': _decimal(valor), 'unidade': _txt(m.get('unidade'), 4)}
+        if comparar and antes > 0:
+            dif = round(valor - antes, 1)
+            linha.update(antes=_decimal(antes), dif='igual' if not dif else ('+' if dif > 0 else '−') + _decimal(abs(dif)))
+        linhas.append(linha)
+    ctx['avaliacao'] = {'imagem': imagem if _IMAGEM.match(imagem) else '', 'linhas': linhas, 'comparar': comparar,
+                        'data': data, 'anterior': anterior}
+    return ctx
+
+
 CONTEXTOS = {
+    'avaliacao': contexto_avaliacao,
     'calendario': contexto_calendario,
     'estatisticas': contexto_estatisticas,
     'evolucao': contexto_evolucao,

@@ -64,7 +64,7 @@ class AvaliacaoExistente(Exception):
 
 # Opções de aparência do corpo 3D. A tela ignora índice que não existe; aqui
 # só se garante que é um número pequeno.
-APARENCIA = ('pele', 'cab', 'tec', 'modo', 'estilo')
+APARENCIA = ('pele', 'cab', 'tec', 'modo', 'estilo', 'seios')
 
 # Fora disso, peso ou altura foi digitado errado (a tela avisa bem antes).
 IMC_MIN, IMC_MAX = 9, 110

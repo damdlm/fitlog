@@ -37,6 +37,7 @@ def avaliacao_fisica():
     resposta = make_response(render_template('aluno/avaliacao_fisica.html', dados={
         'usuario': {
             'id': current_user.id,
+            'nome': current_user.nome_completo or current_user.username,
             'sexo': current_user.genero.lower(),
             'nasc': current_user.data_nascimento.isoformat(),
             'aparencia': current_user.avatar_aparencia,

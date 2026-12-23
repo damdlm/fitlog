@@ -234,7 +234,7 @@ def sem3d():
         t.pg.add_init_script("HTMLCanvasElement.prototype.getContext=(g=>function(t){return /webgl/.test(t)?null:g.apply(this,arguments)})(HTMLCanvasElement.prototype.getContext)")
         t.abrir()
         assert 'não abriu o 3D' in t.texto('#carrega')
-        for sel in ('[data-ang="0"]', '#btFoto', '#btAp', '[data-aba=comp]', '[data-aba=evo]', '#btComp', '#btComp', '#tocar', '[data-aba=medidas]'):
+        for sel in ('[data-ang="0"]', '#btShare', '#btAp', '[data-aba=comp]', '[data-aba=evo]', '#btComp', '#btComp', '#tocar', '[data-aba=medidas]'):
             t.clicar(sel)
         t.nova(peso='61')
         t.salvar()
@@ -364,7 +364,7 @@ def macaco(cliques=500, semente=5):
         t = Tela(s, movimento=True)
         t.corpo_pronto()
         for _ in range(cliques):
-            n = t.js("window._b=[...document.querySelectorAll('#avf button, #avf .pg, #avf select, #avf input')].filter(e=>e.id!=='btFoto'&&!e.disabled&&e.offsetParent!==null||e.classList.contains('pg'));_b.length")
+            n = t.js("window._b=[...document.querySelectorAll('#avf button, #avf .pg, #avf select, #avf input')].filter(e=>e.id!=='btShare'&&!e.disabled&&e.offsetParent!==null||e.classList.contains('pg'));_b.length")
             i, v = r.randrange(n), r.choice(['', '6', '61,5', '164', '615', 'x', '2026-01-10', '9999', '70'])
             t.pg.evaluate("""([i, v]) => { const e = _b[i];
                 if (e.tagName === 'INPUT') { e.focus(); e.value = v; e.dispatchEvent(new Event(e.type === 'date' ? 'change' : 'input', { bubbles: true })); }
@@ -377,8 +377,118 @@ def macaco(cliques=500, semente=5):
         assert t.pg.locator('#painel > *').count()
 
 
+def compartilhar():
+    """Compartilhar: a arte sai com o corpo e as medidas nos três temas, sozinha e no Comparar."""
+    with Sessao('cel', preparar=preparar()) as s:
+        t = Tela(s)
+        t.corpo_pronto()
+        for comparar in (False, True):
+            if comparar:
+                t.clicar('#btComp')
+                t.pg.wait_for_timeout(1500)
+            t.clicar('#btShare')
+            t.pg.wait_for_selector('#fitlogShareModal.show')
+            for tema in ('claro', 'tech', 'rock'):
+                quadro = f'document.querySelector(\'.fl-share-slide[data-tema="{tema}"]:not([data-copia]) iframe\').contentDocument'
+                t.esperar(f"{quadro} && {quadro}.querySelector('.av-corpo img') && {quadro}.querySelector('.av-corpo img').naturalWidth > 0", 40)
+                texto = t.js(f"{quadro}.querySelector('.arte').innerText")
+                assert 'Cintura' in texto and '67,5' in texto, texto
+                assert ('Antes e depois' in texto) == comparar and ('−0,5' in texto) == comparar, texto
+                corte = t.js(f"[...{quadro}.querySelectorAll('.av-linha,.av-linha b')].filter(e=>e.getBoundingClientRect().bottom>e.closest('.av-medidas').getBoundingClientRect().bottom+1||e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+3).map(e=>[e.className||e.tagName,e.innerText,e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight].join(' '))")
+                assert not corte, f'{tema}: texto cortado: {corte}'
+            t.esperar("!document.getElementById('fitlogShareBaixar').disabled", 60)
+            t.js("bootstrap.Modal.getInstance(document.getElementById('fitlogShareModal')).hide()")
+            t.pg.wait_for_timeout(600)
+        t.clicar('#btComp')
+        t.clicar('[data-nova]')
+        assert not t.pg.locator('#btShare').is_visible(), 'compartilhar no meio da digitação'
+        t.sem_erros()
+
+
+def seios():
+    """P, M e G: muda o corpo, vale na conta e aparece junto do Tórax só para mulher adulta."""
+    with Sessao('cel', preparar=preparar()) as s:
+        t = Tela(s)
+        t.corpo_pronto()
+        t.clicar('[data-nova]')
+        assert t.js("document.querySelector('.seios [aria-pressed=true]').textContent") == 'M'
+        with t.pg.expect_response('**/avaliacao-fisica/aparencia') as r:
+            t.clicar('.seios [data-i="2"]')
+        assert r.value.ok and r.value.json()['aparencia']['seios'] == 2
+        assert t.js("document.querySelector('.seios [aria-pressed=true]').textContent") == 'G'
+        assert t.js("document.querySelector('#fAv') !== null"), 'fechou o formulário'
+        t.abrir()
+        t.corpo_pronto()
+        t.clicar('#btAp')
+        assert t.js("document.querySelector('#aparencia [data-ap=seios][aria-pressed=true]').textContent") == 'G'
+        assert t.js("[...document.querySelectorAll('#aparencia [data-ap=modo]')].map(b=>b.textContent).join()") == 'Biquíni,Conjunto 1,Conjunto 2'
+        t.sem_erros()
+    with Sessao('cel', preparar=preparar(genero='M')) as s:
+        t = Tela(s)
+        assert not t.js("document.querySelectorAll('[data-ap=seios]').length")
+
+
+def nomes():
+    """Celular: tocar no nome da medida, dentro do quadro, mostra o valor no corpo; some no Comparar e no formulário."""
+    with Sessao('cel', preparar=preparar()) as s:
+        t = Tela(s)
+        t.corpo_pronto()
+        assert t.js("[...document.querySelectorAll('#nomes button')].map(b=>b.textContent).join()") == \
+            'Tórax,Cintura,Abdômen,Quadril,Coxa,Panturrilha,Braço,Antebraço'
+        for chave, valor in (('qd', '95 cm'), ('br', '26,5 cm'), ('ci', '67,5 cm')):
+            t.clicar(f'#nomes [data-m={chave}]')
+            t.pg.wait_for_timeout(300)
+            assert t.texto('.rval') == valor
+            assert t.js("""(()=>{const p=document.querySelector('.palco').getBoundingClientRect(),r=document.querySelector('.rval').getBoundingClientRect(),
+                n=Math.min(...[...document.querySelectorAll('#nomes button')].map(b=>b.getBoundingClientRect().left));
+                return r.left>=p.left&&r.right<n})()"""), f'{chave}: valor fora do quadro ou embaixo da lista'
+        t.clicar('#btComp')
+        assert not t.pg.locator('#nomes').is_visible()
+        t.clicar('#btComp')
+        assert t.pg.locator('#nomes').is_visible()
+        t.clicar('[data-nova]')
+        assert not t.pg.locator('#nomes').is_visible()
+        t.sem_erros()
+    with Sessao('desk', preparar=preparar()) as s:
+        assert not Tela(s).pg.locator('#nomes').is_visible()
+
+
+def macarena():
+    """Dança: começa só quando escolhida, mexe o corpo, para no Pausar, e os nomes das poses seguem o gênero."""
+    with Sessao('cel', preparar=preparar()) as s:
+        t = Tela(s, movimento=True)
+        t.corpo_pronto()
+        nomes_f = t.js("[...document.querySelectorAll('[data-pose]')].map(b=>b.textContent).join()")
+        assert nomes_f == 'Automática,Natural,Descontraída,Mãos na cintura,Perfil,Costas,Força,Macarena', nomes_f
+        t.clicar('[data-pose=macarena]')
+        assert t.js("document.querySelector('[data-pose=macarena]').getAttribute('aria-pressed')") == 'true'
+        quadro = "document.querySelector('.palco canvas').toDataURL('image/jpeg',.5)"
+        t.pg.wait_for_timeout(4000)
+        fotos = set()
+        for _ in range(4):
+            fotos.add(t.js(quadro))
+            t.pg.wait_for_timeout(900)
+        assert len(fotos) == 4, 'a dança não mexe'
+        t.clicar('#btShare')   # a arte sai com o corpo de frente, sem parar a dança
+        t.pg.wait_for_selector('#fitlogShareModal.show')
+        t.pg.keyboard.press('Escape')
+        t.pg.wait_for_selector('#fitlogShareModal', state='hidden')
+        t.clicar('#btPausa')
+        t.pg.wait_for_timeout(600)
+        parado = t.js(quadro)
+        t.pg.wait_for_timeout(900)
+        assert t.js(quadro) == parado, 'Pausar não parou a dança'
+        t.clicar('#btComp')
+        t.clicar('[data-pose=macarena]')
+        t.pg.wait_for_timeout(2500)
+        t.clicar('#btComp')
+        t.clicar('[data-pose=natural]')
+        t.sem_erros()
+
+
 SITUACOES = [digitacao, mesma_data, dois_aparelhos, rede, sessao_expirada, recarregar, sem3d, perde_contexto, muitas,
-             metodos_de_gordura, menor_de_idade, preferencia_estranha, aparencia, larguras, macaco]
+             metodos_de_gordura, menor_de_idade, preferencia_estranha, aparencia, larguras, macaco,
+             compartilhar, seios, nomes, macarena]
 
 
 def main():

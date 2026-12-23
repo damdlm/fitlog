@@ -15,7 +15,10 @@ SEMANAS = [[None, None, None, None, None, None, {'numero': 1, 'treinou': False}]
            [{'numero': d, 'treinou': False} for d in range(23, 30)],
            [{'numero': 30, 'treinou': True}] + [None] * 6]
 
+PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 DADOS = {
+    'avaliacao': {'nomeUsuario': 'Ana', 'data': '2026-12-22', 'anterior': '', 'imagem': PNG,
+                  'medidas': [{'nome': 'Peso', 'unidade': 'kg', 'valor': 61.6, 'antes': None}, {'nome': 'Cintura', 'unidade': 'cm', 'valor': 67.5}]},
     'calendario': {'nomeUsuario': 'Ana Souza', 'mesAno': 'Novembro de 2026', 'diasTreinados': '13', 'sequencia': '0 dias',
                    'volumeKg': '84 mil', 'semanas': SEMANAS,
                    'evolucao': {'labels': ['03/11–08/11', '09/11–15/11', '16/11–22/11'], 'volumes': [17000, 18000, 21000],
@@ -231,6 +234,32 @@ class TestSvgSeguro:
     ])
     def test_rejeita_o_que_nao_e_svg(self, entrada):
         assert A.svg_seguro(entrada) == ''
+
+
+class TestAvaliacao:
+    def test_sozinha(self):
+        ctx = A.contexto_avaliacao(DADOS['avaliacao'], 'tech')
+        assert ctx['titulo'] == 'Minhas medidas' and ctx['subtitulo'] == '22/12/2026'
+        assert ctx['avaliacao']['imagem'] == PNG and not ctx['avaliacao']['comparar']
+        assert ctx['avaliacao']['linhas'][1] == {'nome': 'Cintura', 'valor': '67,5', 'unidade': 'cm'}
+
+    def test_antes_e_depois(self):
+        medidas = [{'nome': 'Peso', 'unidade': 'kg', 'valor': 60, 'antes': 62.4}, {'nome': 'Braço', 'unidade': 'cm', 'valor': 27, 'antes': 26.5},
+                   {'nome': 'Coxa', 'unidade': 'cm', 'valor': 52, 'antes': 52}, {'nome': 'Quadril', 'unidade': 'cm', 'valor': 95, 'antes': None}]
+        ctx = A.contexto_avaliacao({'data': '2026-12-22', 'anterior': '2026-10-01', 'medidas': medidas}, 'rock')
+        assert ctx['titulo'] == 'Antes e depois' and ctx['subtitulo'] == '01/10/2026 e 22/12/2026'
+        assert [x.get('dif') for x in ctx['avaliacao']['linhas']] == ['−2,4', '+0,5', 'igual', None]
+
+    @pytest.mark.parametrize('imagem', [
+        '', None, 5, 'https://exemplo.com/x.png', 'javascript:alert(1)', PNG + '"><script>', 'data:image/svg+xml;base64,PHN2Zz4=',
+        'data:image/png;base64,PHN2Zz4=', 'data:text/html;base64,iVBORw0KGgo=',
+    ])
+    def test_so_aceita_foto_embutida(self, imagem):
+        assert A.contexto_avaliacao({'imagem': imagem}, 'claro')['avaliacao']['imagem'] == ''
+
+    def test_dados_estranhos(self):
+        ctx = A.contexto_avaliacao({'medidas': ['x', None, {'nome': 'A', 'valor': 'nan'}, {'valor': 3}, {'nome': 'B', 'valor': -1}], 'data': '<b>'}, 'x')
+        assert ctx['avaliacao']['linhas'] == [] and ctx['subtitulo'] == ''
 
 
 class TestHtmlEPng:

@@ -23,7 +23,8 @@
  * Usado por: templates/calendar/calendario.html
  * (FitLogShare.compartilharCalendario) e templates/aluno/estatisticas.html
  * (compartilharEstatisticas, compartilharEvolucao, compartilharMapa,
- * compartilharCardio), e templates/register/registrar_treino.html
+ * compartilharCardio), templates/aluno/avaliacao_fisica.html
+ * (compartilharAvaliacao, chamada por frontend/avaliacao3d/tela.js) e templates/register/registrar_treino.html
  * (resumo do treino salvo: FitLogShare.criarCarrossel(..., 'treino', ...), com
  * o modal de lá). As funções compartilhar* abrem o modal e devolvem uma
  * Promise já resolvida (o carregamento aparece no próprio modal).
@@ -531,6 +532,7 @@
         compartilharEstatisticas: d => abrir('estatisticas', d, 'volume-por-musculo-fitlog.jpg'),
         compartilharEvolucao: d => abrir('evolucao', d, 'evolucao-do-volume-fitlog.jpg'),
         compartilharMapa: d => abrir('mapa', d, 'mapa-muscular-fitlog.jpg'),
+        compartilharAvaliacao: d => abrir('avaliacao', d, 'minhas-medidas-fitlog.jpg'),
         compartilharCardio: d => abrir('cardio', d, 'cardio-da-semana-fitlog.jpg'),
         // Para telas com modal próprio (resumo do treino, registrar_treino.html):
         // o mesmo carrossel.

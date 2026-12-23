@@ -1022,6 +1022,10 @@ def create_app(config_class=None):
     # HEALTH CHECK (RAILWAY)
     # =============================================================
     @app.route("/health")
+    # Sem limite de requisições: o Railway consulta esta rota a cada 30 s
+    # (2.880 por dia). Com o limite geral de 2.000 por dia ela passava a
+    # responder 429, o Railway reiniciava o app e recusava deploy novo.
+    @limiter.exempt
     def health():
         return {"status": "ok"}, 200
 

@@ -27,11 +27,12 @@
                     <button type="button" class="ic" data-z="1.3" aria-label="Aproximar"><i class="bi bi-plus-lg"></i></button>
                     <button type="button" class="ic" data-z="0.77" aria-label="Afastar"><i class="bi bi-dash-lg"></i></button>
                     <button type="button" class="bt2" id="btAp" aria-expanded="false" aria-controls="aparencia">Aparência</button>
-                    <button type="button" class="ic" id="btFoto" aria-label="Salvar imagem do corpo" title="Salvar imagem"><i class="bi bi-download"></i></button>
+                    <button type="button" class="ic" id="btShare" aria-label="Compartilhar o corpo e as medidas" title="Compartilhar" hidden><i class="bi bi-share-fill"></i></button>
                 </div>
             </div>
             <div class="palco">
                 <div id="rot"></div>
+                <div id="nomes" role="group" aria-label="Medidas no corpo" hidden></div>
                 <div id="carrega">Preparando o corpo 3D…</div>
                 <div id="vazio" hidden>Informe peso e altura para ver o corpo.</div>
             </div>
@@ -52,5 +53,6 @@
 {% endblock %}
 
 {% block scripts %}
+{% include 'compartilhar/_script.html' %}
 <script src="{{ static_v('js/avaliacao-fisica.min.js') }}" defer></script>
 {% endblock %}

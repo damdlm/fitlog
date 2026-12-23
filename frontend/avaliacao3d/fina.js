@@ -1,5 +1,5 @@
 // Malha fina (contorno liso) e roupas 3D recortadas do próprio corpo.
-import {BufferGeometry,BufferAttribute,Vector3} from 'three';import {esculpir,alisar} from './relevo.js';
+import {BufferGeometry,BufferAttribute,Vector3} from 'three';import {esculpir,alisar} from './relevo.js';import {esculpirRosto} from './rosto.js';
 const ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/((b-a)||1e-9)));return t*t*(3-2*t)},mix=(a,b,t)=>a+(b-a)*t;
 const top4=l=>{const e=l.sort((a,b)=>b[1]-a[1]).slice(0,4);while(e.length<4)e.push([0,0]);const s=e.reduce((t,x)=>t+x[1],0)||1;return e.map(x=>[x[0],x[1]/s])};
 export class Fina{
@@ -19,8 +19,8 @@ export class Fina{
   // relevo de músculo e gordura por vértice (relevo.js), calculado uma vez no corpo neutro
   _relevo(){const n=this.n,F=this.faces,g=new Uint32Array(n+1);for(let f=0;f<F.length;f++)g[F[f]+1]+=2;for(let i=0;i<n;i++)g[i+1]+=g[i];const viz=new Uint32Array(g[n]),c=g.slice(0,n);for(let f=0;f<F.length;f+=3)for(let k=0;k<3;k++){const a=F[f+k];viz[c[a]++]=F[f+(k+1)%3];viz[c[a]++]=F[f+(k+2)%3]}
     const v=[g,viz],r=esculpir(this.m,this.X,this.Nn),L=(h,q)=>alisar(h,v,q,q>20?.95:.6),alta=(h,fino,largo,pt)=>{const a=L(h,fino),b=L(h,largo);for(let i=0;i<n;i++)a[i]-=b[i]*pt;return a};
-    {const a=this.mus=alta(r.mus,3,38,.9),b=L(a,14);for(let i=0;i<n;i++){const y=this.X[i][1],t=y<.28?1:y<.32?(.32-y)/.04:0;a[i]+=(b[i]*1.25-a[i])*t}}this.gor=alta(r.gor,8,38,.95);this.fix=L(r.fixo,1)}
-  relevar(P,k,mus,gor){const N=this.nor,A=this.mus,B=this.gor,C=this.fix;for(let i=0;i<this.n;i++){const h=(A[i]*mus+B[i]*gor+C[i])*k;if(h){P[i*3]+=N[i*3]*h;P[i*3+1]+=N[i*3+1]*h;P[i*3+2]+=N[i*3+2]*h}}}
+    {const a=this.mus=alta(r.mus,3,38,.9),b=L(a,14);for(let i=0;i<n;i++){const y=this.X[i][1],t=y<.28?1:y<.32?(.32-y)/.04:0;a[i]+=(b[i]*1.25-a[i])*t}}this.gor=alta(r.gor,8,38,.95);this.fix=L(r.fixo,1);this.rosto=esculpirRosto(this.X,this.m.H,this.m.sexo)}
+  relevar(P,k,mus,gor){const N=this.nor,A=this.mus,B=this.gor,C=this.fix,R=this.rosto;for(let i=0;i<this.n;i++){const h=(A[i]*mus+B[i]*gor+C[i])*k;if(h){P[i*3]+=N[i*3]*h;P[i*3+1]+=N[i*3+1]*h;P[i*3+2]+=N[i*3+2]*h}if(this.X[i][1]>.8)for(let j=i*3;j<i*3+3;j++)P[j]+=R[j]*k}}
   // P: já traz os vértices da malha base; completa os intermediários curvando pela normal
   completar(P){const m=this.m,N=this.nor,F=m.faces,nv=m.nv;N.fill(0,0,nv*3);for(let f=0;f<F.length;f+=3){const a=F[f]*3,b=F[f+1]*3,c=F[f+2]*3,x=P[b]-P[a],y=P[b+1]-P[a+1],z=P[b+2]-P[a+2],u=P[c]-P[a],v=P[c+1]-P[a+1],w=P[c+2]-P[a+2],i=y*w-z*v,j=z*u-x*w,k=x*v-y*u;for(const q of[a,b,c]){N[q]+=i;N[q+1]+=j;N[q+2]+=k}}
     const un=q=>{const l=Math.hypot(N[q],N[q+1],N[q+2])||1;N[q]/=l;N[q+1]/=l;N[q+2]/=l};for(let i=0;i<nv;i++)un(i*3);
@@ -68,10 +68,10 @@ export const PECAS={
       frente=curva([[0,V-.0015],[.17,V-.0015],[.27,.4785],[.42,.4975],[.60,.519],[.82,.5415],[1.08,.5655],[1.36,.5835],[1.6,.587]]);return[
       {f:(x,y,z,b)=>{if(b>.55)return-1;const bojo=z<.05?-1:poli(x,(y-.7387)*H,[[.20,-.50],[1.02,-.555],[1.76,-.53],[1.70,.00],[1.12,.62],[.96,.64],[.50,.14]],.10),alto=mix(.7315,.7125,ss(-.3,.5,z)),fx=z>.55&&x<.5?Math.min((.7115-y)*H,(y-.7000)*H):Math.min((alto-y)*H,(y-.6985)*H);return Math.max(bojo,fx)},it:50,tipo:5,vies:0,lustro:.35},
       {f:(x,y,z,b)=>{if(b>.3)return-1;const k=ss(-.10,.35,z),t=(mix(mix(.601,.6105,ss(0,1.3,x)),mix(.5665,.6095,Math.pow(ss(0,1.42,x),.9)),ss(-.35,.55,z))-y)*H,p=(y-mix(tras(x),frente(x),k))*H;return Math.min(t,Math.max(p,Math.min(.07-x,(y-V+.006)*H,(.53-y)*H)))},tipo:6,esp:.24,it:10,vies:0,lustro:.35}]},
-     (H)=>[ // conjunto azul (referência 2): lycra com risca, cós largo, perna curta
+     (H)=>[ // conjunto 1 (referência 2): lycra com risca, cós largo, perna curta
       {f:topAlca(H,.690,.7725,.742),tipo:1,topo:[.700,-1],it:60,esp:.30,cor:2,vies:0,lustro:.55},
       {f:(x,y,z,b)=>b>.3?-1:Math.min((cos(x,y,z,.638,.643)-y)*H,(y-.4325)*H),tipo:2,topo:[.5785,1],esp:.30,it:60,vies:0,lustro:.55}],
-     (H)=>[ // conjunto bege e marrom (referência 3): fosco, friso no cós, meia coxa
+     (H)=>[ // conjunto 2 (referência 3): fosco, friso no cós, meia coxa
       {f:topAlca(H,.691,.7785,.746),tipo:1,topo:[.7045,-1],it:60,esp:.32,cor:2,vies:0},
       {f:(x,y,z,b)=>b>.3?-1:Math.min((cos(x,y,z,.630,.635)-y)*H,(y-.3835)*H),tipo:7,topo:[.5605,1],esp:.34,it:60,vies:0},
       {f:(x,y,z,b)=>b>.3?-1:Math.min((cos(x,y,z,.641,.646)-y)*H,(y-cos(x,y,z,.624,.629))*H),tipo:8,esp:.26,it:20,cor:2,vies:0}]],

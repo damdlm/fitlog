@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Malha, MEDIDAS, completar } from '../corpo.js';
+import { Malha, MEDIDAS, SEIOS, completar } from '../corpo.js';
 
 let semente = 7;
 const sorte = () => (semente = semente * 16807 % 2147483647) / 2147483647;
@@ -44,6 +44,40 @@ for (const sexo of 'fm') {
     }
   });
 }
+
+// A medida tem de valer no ponto certo do corpo, não só na altura da fita.
+for (const sexo of 'fm') {
+  test(`${sexo}: cintura e quadril digitados são o ponto mais estreito e o mais largo do corpo`, () => {
+    for (const [peso, ci, ba, qd] of [[62, 70, 78, 98], [80, 88, 99, 111], [78, 84, 87, 98]]) {
+      const m = malhas[sexo], r = m.ajustar({ peso, alt: 170, ci, ba, qd }), v = m.misturar(r.p), e = m.escala(v, 170);
+      const volta = (k, t) => m.fita(v, k, e, false, t), faixa = (a, b) => Array.from({ length: 12 }, (_, i) => a + (b - a) * i / 11);
+      const menor = Math.min(...faixa(.62, .68).map(t => volta('ci', t))), maior = Math.max(...faixa(.485, .54).map(t => volta('qd', t)));
+      assert.ok(Math.abs(menor - ci) < 2.5, `${sexo} cintura ${ci}: ${menor.toFixed(1)}`);
+      assert.ok(Math.abs(maior - qd) < 1.5, `${sexo} quadril ${qd}: ${maior.toFixed(1)}`);
+    }
+  });
+
+  test(`${sexo}: cintura e abdômen variam separados`, () => {
+    for (const [ci, ba] of [[80, 84], [80, 100], [92, 94], [86, 104]]) {
+      const r = malhas[sexo].ajustar({ peso: 80, alt: 172, ci, ba });
+      assert.ok(Math.abs(r.medido[1] - ci) < .6 && Math.abs(r.medido[2] - ba) < .6, `${ci}/${ba}: ${r.medido[1].toFixed(1)}/${r.medido[2].toFixed(1)}`);
+    }
+  });
+}
+
+test('seios P, M e G: mesmo tórax, volume diferente na frente e costas menores', () => {
+  const m = malhas.f, ev = { peso: 62, alt: 164, tx: 92, ci: 70, qd: 97 }, frente = [], costas = [];
+  for (const s of SEIOS) {
+    m.seio = s; const r = m.ajustar(ev), v = m.misturar(r.p), n = m.n, e = m.escala(v, 164);
+    assert.ok(Math.abs(r.medido[0] - 92) < .3, `tórax ${r.medido[0]}`);
+    let f = -9, c = 9;
+    for (let i = 0; i < m.nb; i++) if (m.aL[i] < 40 && m.aR[i] < 40 && Math.abs((v[n + i] - e.y0) / e.H - .735) < .02) { f = Math.max(f, v[2 * n + i]); c = Math.min(c, v[2 * n + i]); }
+    frente.push(f); costas.push(-c);
+  }
+  m.seio = 0;
+  assert.ok(frente[0] + .1 < frente[1] && frente[1] + .1 < frente[2], frente.join());
+  assert.ok(costas[2] <= costas[0] + .02, costas.join());
+});
 
 test('as mesmas medidas desenham sempre o mesmo corpo, em poucas medições', () => {
   const e = { peso: 62, alt: 164, ci: 68, qd: 95 }, m = malhas.f, um = m.ajustar(e).p;

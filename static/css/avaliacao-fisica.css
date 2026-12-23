@@ -61,6 +61,7 @@
 .avf .rval::before { content: ''; position: absolute; right: 100%; top: 50%; width: 12px; height: 2px; background: var(--lar); }
 .avf .rval.esq { transform: translate(-100%,-50%); }
 .avf .rval.esq::before { right: auto; left: 100%; }
+.avf #nomes { display: none; }
 .avf .rdata { text-align: center; line-height: 1.35; white-space: nowrap; position: absolute; bottom: 12px; transform: translateX(-50%); font-weight: 700; font-size: 13.5px; }
 .avf .barraT { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--borda); }
 .avf .lat { display: flex; align-items: center; gap: 6px; }
@@ -144,6 +145,8 @@
 .avf .tresc { grid-template-columns: repeat(3,1fr); }
 .avf .cp label { font-size: 13.5px; font-weight: 600; display: block; margin-bottom: 4px; }
 .avf .cp select { width: 100%; }
+.avf .cp .seios { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--txt2); }
+.avf .cp .seios .seg button { padding: 6px 12px; }
 .avf .in { display: flex; align-items: center; padding: 0 12px; }
 .avf .in:focus-within { border-color: var(--lar); box-shadow: 0 0 0 3px var(--tint); }
 .avf .in input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; outline: 0; height: 42px; font-size: 16px; }
@@ -177,6 +180,12 @@
     .avf .rdata { text-align: center; font-size: 12.5px; white-space: nowrap; bottom: 6px; }
     .avf .corpo-e-painel { grid-template-columns: minmax(0,1fr); gap: 12px; }
     .avf .palco { height: 54vh; min-height: 360px; }
+    /* nomes das medidas por cima do quadro; só o texto recebe toque, o resto continua girando o corpo */
+    .avf #nomes { position: absolute; top: 0; bottom: 0; right: 4px; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; pointer-events: none; }
+    .avf #nomes button { pointer-events: auto; flex: 0 1 42px; min-height: 34px; padding: 0 10px; border-radius: 999px; font-size: 13.5px; font-weight: 500; color: var(--txt2); text-shadow: 0 0 4px var(--palco2), 0 0 2px var(--palco2); }
+    .avf #nomes button.on { color: var(--larT); font-weight: 700; }
+    .avf .rval.guia-m { transform: translate(-100%,-50%); padding: 4px 10px; }
+    .avf .rval.guia-m::before { right: auto; left: 100%; width: var(--fio, 12px); height: 1.5px; }
     .avf .corpo { position: relative; top: 0; }
     .avf.edit .corpo { position: sticky; top: var(--topo); z-index: 3; border-radius: 0 0 16px 16px; }
     .avf.edit .palco { height: 36vh; min-height: 250px; }

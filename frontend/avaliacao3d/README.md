@@ -21,7 +21,9 @@ pasta (e não na raiz) para a Railway continuar vendo só um projeto Python.
 | `pose.js` | Esqueleto, poses e respiração |
 | `fina.js` | Malha fina e roupas (as posições das peças ficam em `PECAS`) |
 | `relevo.js` | Músculos e dobras de gordura esculpidos no corpo; a intensidade vem do % de gordura e da musculatura |
-| `cabelo.js` | Penteados |
+| `danca.js` | Macarena: 16 tempos por volta, alvos das mãos presos ao corpo |
+| `rosto.js` | Expressão e traços do rosto (a pintura de olhos, sobrancelha e boca fica em `cena.js`) |
+| `cabelo.js` | Linha do cabelo e penteados |
 | `cena.js` | Cena three.js: luz, câmera, tecido, fitas de medida |
 
 As faixas aceitas em cada medida existem em `valida.js` (`FAIXAS`) e em
@@ -31,7 +33,7 @@ As faixas aceitas em cada medida existem em `valida.js` (`FAIXAS`) e em
 
 ```bash
 node --test frontend/avaliacao3d/testes/*.mjs     # regras, fórmulas e centenas de corpos
-python -m tests.ux.avaliacao_fisica               # a tela no navegador, em 15 situações
+python -m tests.ux.avaliacao_fisica               # a tela no navegador, em 19 situações
 pytest tests/integration/test_routes/test_avaliacao_fisica.py
 ```
 

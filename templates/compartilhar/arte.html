@@ -102,6 +102,29 @@
     .lista .trilho i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #E0701E, #FFB066); }
     .nota-rodape { margin-top: 14px; font-size: 26px; line-height: 1.35; color: #2fd17a; font-weight: 600; }
 
+    /* ---------- avaliação física: corpo 3D + medidas ---------- */
+    .avaliacao { left: 52px; top: 578px; width: 976px; bottom: 112px; display: flex; gap: 24px; }
+    .av-corpo { flex: 0 0 500px; overflow: hidden; }
+    .av-corpo img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+    .av-medidas { flex: 1; padding: 14px 32px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+    .av-linha { flex: 1 1 0; max-height: 150px; display: flex; flex-direction: column; justify-content: center; border-top: 1px solid rgba(255,255,255,.10); }
+    .av-linha:first-child { border-top: 0; }
+    .av-linha span { font-size: 27px; font-weight: 500; opacity: .82; }
+    .av-linha b { font-size: 50px; font-weight: 800; line-height: 1.08; letter-spacing: -.02em; white-space: nowrap; }
+    .av-linha small { font-size: 27px; font-weight: 600; letter-spacing: 0; margin-left: 8px; opacity: .82; }
+    .avaliacao.comparar { flex-direction: column; }
+    .comparar .av-corpo { flex: 0 0 640px; }
+    .comparar .av-corpo img { height: 580px; }
+    .av-datas { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; font-size: 30px; font-weight: 700; }
+    .av-datas span { flex: 1; text-align: center; }
+    .comparar .av-medidas { padding: 10px 34px; }
+    .comparar .av-linha { display: grid; grid-template-columns: 1fr 150px 190px 130px; align-items: center; max-height: 84px; text-align: right; font-size: 30px; }
+    .comparar .av-linha span { font-size: 30px; text-align: left; opacity: 1; font-weight: 600; }
+    .comparar .av-linha i { font-style: normal; opacity: .65; }
+    .comparar .av-linha b { font-size: 34px; }
+    .comparar .av-linha b small { font-size: 23px; }
+    .comparar .av-linha em { font-style: normal; font-weight: 800; color: #F28C33; }
+
     /* ---------- tema ROCK: grunge, cartões grafite, laranja chapado ---------- */
     .rock .logo { filter: drop-shadow(0 6px 14px rgba(0,0,0,.85)); }
     .rock .eyebrow, .rock .titulo, .rock .subtitulo { text-shadow: 0 2px 14px rgba(0,0,0,.9); }
@@ -126,6 +149,8 @@
     .rock .lista .marcador { background: #F28C33; color: #111; border-radius: 6px; }
     .rock .lista .trilho i { background: #F28C33; border-radius: 3px; }
     .rock .lista .trilho { border-radius: 3px; }
+
+    .rock .avaliacao { left: 32px; width: 1016px; bottom: 104px; }
 
     /* ---------- tema TECH: neon/digital, preto profundo ---------- */
     /* a moldura laranja vem no fundo-tech.webp (6px, cantos internos de 64px);
@@ -162,6 +187,9 @@
     .tech .lista .marcador { background: transparent; border: 2px solid #F28C33; box-shadow: 0 0 10px rgba(242,140,51,.6); font-family: "FL Mono", "DejaVu Sans Mono", monospace; }
     .tech .lista .trilho i { box-shadow: 0 0 12px rgba(242,140,51,.9); background: linear-gradient(90deg, #F28C33, #FFE0BD); }
     .tech .lista .val, .tech .lista .nota { font-family: "FL Mono", "DejaVu Sans Mono", monospace; font-size: 25px; }
+    .tech .av-linha span, .tech .av-datas { line-height: 1.2; font-family: "FL Mono", "DejaVu Sans Mono", monospace; font-size: 25px; color: #FFC48A; }
+    .tech .av-linha { border-top: 1px dashed rgba(242,140,51,.28); }
+    .tech .av-linha b { text-shadow: 0 0 18px rgba(242,140,51,.45); }
     .tech .rodape b { text-shadow: 0 0 14px rgba(242,140,51,.7); }
 
     /* ---------- tema claro ---------- */
@@ -174,6 +202,8 @@
     .claro .cal .sem { color: #E0701E; }
     .claro .cal .dia { color: #8b9098; background: #f3f1ee; }
     .claro .leg .linha { background: #1f2329; }
+    .claro .av-linha { border-top-color: #efe9e3; }
+    .claro .av-linha em { color: #C85A16; }
     .claro .lista .item + .item { border-top-color: #efe9e3; }
     .claro .lista .trilho { background: #f1ece6; }
     .claro .lista .marcador { background: #ffe9d6; color: #C85A16; }
@@ -218,6 +248,19 @@
     <div class="z traco"></div>
     {% if subtitulo %}<div class="z subtitulo">{{ subtitulo }}</div>{% endif %}
 
+    {% if avaliacao is defined %}
+    <div class="z avaliacao{% if avaliacao.comparar %} comparar{% endif %}">
+        <div class="card av-corpo">
+            {% if avaliacao.imagem %}<img src="{{ avaliacao.imagem }}" alt="">{% endif %}
+            {% if avaliacao.comparar %}<div class="av-datas"><span>{{ avaliacao.anterior }}</span><span>{{ avaliacao.data }}</span></div>{% endif %}
+        </div>
+        <div class="card av-medidas">
+            {% for m in avaliacao.linhas %}
+            <div class="av-linha"><span>{{ m.nome }}</span>{% if avaliacao.comparar %}<i>{{ m.antes or '–' }}</i>{% endif %}<b>{{ m.valor }}<small>{{ m.unidade }}</small></b>{% if avaliacao.comparar %}<em>{{ m.dif }}</em>{% endif %}</div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
     <div class="z kpis">
         {% for k in kpis %}
         <div class="card kpi{% if k.compacto %} compacto{% endif %}">

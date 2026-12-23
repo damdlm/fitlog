@@ -1,29 +1,52 @@
 // Corpo paramétrico do FitLog: malha + ajuste às circunferências.
 // Malha e formas: MakeHuman (CC0). Código próprio.
 export const MEDIDAS=['tx','ci','ba','qd','cx','pt','br','an'];
-const FR={tx:.725,ci:.635,ba:.595,qd:.515};
+// Altura da fita em cada volta do tronco (fração da altura), nos pontos da malha: mamilos (na mulher, sobre os
+// seios), cintura mais estreita, umbigo e maior volta do quadril. Fora do ponto, a medida digitada saía certa
+// numa altura e o corpo ficava maior ou menor logo ao lado (quadril de 98 cm aparecia com 102).
+const FR={f:{tx:.737,ci:.652,ba:.605,qd:.487},m:{tx:.725,ci:.640,ba:.603,qd:.492}};
 const MEMBRO={cx:[3,4,.42],pt:[4,5,.3],br:[0,1,.55],an:[1,2,.22]}; // juntas (índice) e posição
+export const SEIOS=[-.06,.34,.70]; // P, M, G: quanto o seio avança, em dm
 const LO=[-1,-1.2,-1.6,-1.6,-1.6,-1.6,-1.6,-1.6,-1.6,-1], HI=[1,1.7,2,2,2,2,2,2,2,2.2];
 const LB=90;const NP=10, REG=[.45,.45,.7,.7,.7,.7,.7,.7,.7,.9];
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function abrir(s){return new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 
 export class Malha{
+  // Pescoço, ombro e axila: o peso dos ossos muda de um vértice para o outro e a pele serrilha com o braço erguido.
+  // Média com os vizinhos, só nessa região; ficam os 4 ossos mais fortes de cada ponto.
+  _alisarPesos(voltas=6){const {pi,pw,nb,faces:tri}=this,R=new Set(['clavicle','shoulder01','upperarm01'].flatMap(b=>[this.ossos.indexOf(b+'.L'),this.ossos.indexOf(b+'.R')])),zona=new Set(),viz=new Map(),W=new Map();
+    const le=i=>{const w=new Map();for(let j=0;j<4;j++)if(pw[i*4+j])w.set(pi[i*4+j],pw[i*4+j]/255);return w};
+    for(let i=0;i<nb;i++)for(let j=0;j<4;j++)if(pw[i*4+j]>5&&R.has(pi[i*4+j])){zona.add(i);viz.set(i,new Set());break}
+    for(let t=0;t<tri.length;t+=3)for(let k=0;k<3;k++){const v=viz.get(tri[t+k]);if(v){v.add(tri[t+(k+1)%3]);v.add(tri[t+(k+2)%3])}}
+    const de=i=>W.get(i)||(W.set(i,le(i)),W.get(i));for(let n=0;n<voltas;n++){const novo=new Map();for(const i of zona){const v=viz.get(i),w=new Map();for(const [b,x] of de(i))w.set(b,x*.4);for(const q of v)for(const [b,x] of de(q))w.set(b,(w.get(b)||0)+x*.6/v.size);novo.set(i,w)}for(const [i,w] of novo)W.set(i,w)}
+    for(const i of zona){const l=[...W.get(i)].sort((a,b)=>b[1]-a[1]).slice(0,4),s=l.reduce((a,x)=>a+x[1],0);let r=255;for(let j=3;j>=0;j--){const x=l[j],q=!x?0:j?Math.round(x[1]/s*255):r;pi[i*4+j]=x?x[0]:0;pw[i*4+j]=q;r-=q}}}
   static async carregar(m,sexo){
     const [c,d]=await Promise.all([abrir(m.c),abrir(m[sexo])]);const o=new Malha();
-    o.sexo=sexo;o.nb=m.nb;o.nv=m.nb+m.ne;o.n=o.nv+7+m.ossos.length+13;o.j0=o.nv+7;o.ossos=m.ossos;o.pai=m.pai;o.nf=m.nf;
+    o.sexo=sexo;o.FR=FR[sexo];o.nb=m.nb;o.nv=m.nb+m.ne;o.n=o.nv+7+m.ossos.length+13;o.j0=o.nv+7;o.ossos=m.ossos;o.pai=m.pai;o.nf=m.nf;
     o.faces=new Uint16Array(c.buffer.slice(0,m.nft*6));
     o.aL=c.subarray(m.nft*6,m.nft*6+o.nv);o.aR=c.subarray(m.nft*6+o.nv,m.nft*6+2*o.nv);
-    let p=m.nft*6+2*o.nv;o.pi=c.slice(p,p+4*o.nv);p+=4*o.nv;o.pw=c.slice(p,p+4*o.nv);p+=4*o.nv;o.piscar=new Int16Array(c.buffer.slice(p,p+o.nv*6));
+    let p=m.nft*6+2*o.nv;o.pi=c.slice(p,p+4*o.nv);p+=4*o.nv;o.pw=c.slice(p,p+4*o.nv);p+=4*o.nv;o.piscar=new Int16Array(c.buffer.slice(p,p+o.nv*6));o._alisarPesos();
     const h=m.cab[sexo],hb=await abrir(h.d),nh=h.na*h.nr;o.cab={na:h.na,nr:h.nr,n:nh,tri:new Uint16Array(hb.buffer.slice(0,nh*6)),off:new Int16Array(hb.buffer.slice(nh*6,nh*12)),bar:hb.slice(nh*12,nh*15)};
     const a=new Int16Array(d.buffer.slice(0,d.byteLength&~1)),q=o.n*3;
     o.alvos=[];for(let i=0;i*q<a.length;i++){const f=new Float32Array(q),b=a.subarray(i*q,i*q+q);for(let k=0;k<q;k++)f[k]=b[k]/1000;o.alvos.push(f)}
-    o._barriga(25);o._neutro();return o;
+    o._barriga(25);o._separar();if(sexo==='f')o._busto(11);o.seio=0;o._neutro();return o;
   }
   // Barriga: a forma original vem com uma quina em volta do umbigo. Esta é um volume redondo, mais cheio embaixo,
   // que emenda no tronco. O ajuste às medidas usa esta forma.
   _barriga(k){const n=this.n,nb=this.nb,b=this.alvos[0],t=this.alvos[k];let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)};
     for(let i=0;i<nb;i++){const x=b[i],y=(b[n+i]-y0)/H,z=b[2*n+i],Y=(y-.612)*H,r=(x/1.8)**2+(Y/(Y>0?2.35:1.8))**2,f=r<1?(1-r**1.4)**1.8*s(-.55,.75,z)*(1-s(8,110,Math.max(this.aL[i],this.aR[i])))*(1-.65*s(1.0,1.6,Math.abs(x))*s(.69,.74,y)):0;t[i]=x*.20*f;t[n+i]=-.05*f;t[2*n+i]=1.05*f}}
+  // Cintura e abdômen independentes. Na malha original a forma da cintura mexia nas costelas e a do abdômen inchava
+  // os dois juntos: quando a pessoa tinha um maior que o comum em relação ao outro, o corpo errava até 5 cm.
+  _separar(){const n=this.n,nb=this.nb,b=this.alvos[0];let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}
+    for(const [ci,ba] of[[12,14],[13,15]]){const A=this.alvos[ci],B=this.alvos[ba];for(let i=0;i<n;i++){const u=Math.max(0,Math.min(1,((b[n+i]-y0)/(y1-y0)-.597)/.053)),w=u*u*(3-2*u);for(let e=0;e<3;e++){const k=e*n+i,v=B[k];A[k]=A[k]*.30+v*w;B[k]=v*(1-w)}}}}
+  // Seios: volume escolhido pela pessoa (P, M ou G, em `seio`), somado ao corpo antes do ajuste. As costelas se
+  // adaptam para a volta total bater com a medida do tórax. Sem isto, tórax maior só alargava as costas.
+  _busto(mais){const n=this.n,nb=this.nb,b=this.alvos[0],B=this.alvos[mais],S=new Float32Array(n*3);let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)};
+    for(let i=0;i<nb;i++){const x=Math.abs(b[i]),sg=b[i]<0?-1:1,z=b[2*n+i],Y=((b[n+i]-y0)/H-.7325)*H,cima=Y>0,r=((x-.71)/(x<.71?.70:.78))**2+(Y/(cima?1.22:.70))**2;if(r>=1)continue;
+      // gota: em cima desce suave do colo, embaixo é cheio e redondo
+      const q=Math.max(0,r)**1.35,bico=.14*Math.exp(-((x-.58)**2+(Y-.07)**2)/.045),f=((1-q)**(cima?1.75:.85)-bico)*s(.05,.80,z)*(1-s(30,110,Math.max(this.aL[i],this.aR[i])));S[i]=sg*.14*f;S[n+i]=-.20*f;S[2*n+i]=f}
+    this.alvoSeio=this.alvos.push(S)-1;for(let i=0;i<n*3;i++)B[i]=B[i]*.70+S[i]*.22}
   _neutro(){ // posições neutras e triângulos candidatos de cada medida
     const {n,nb,faces:F}=this;this.neutro=this.misturar(new Float64Array(NP));const v=this.neutro;
     let y0=1e9,y1=-1e9,i0=0,i1=0;for(let i=0;i<nb;i++){const y=v[n+i];if(y<y0){y0=y;i0=i}if(y>y1){y1=y;i1=i}}
@@ -32,7 +55,7 @@ export class Malha{
     const usa=new Uint8Array(n);base.forEach(i=>usa[i]=1);for(let k=0;k<7;k++)usa[this.nv+k]=1;
     this.cand={};
     for(const k of MEDIDAS){const l=[];let ok;
-      if(FR[k])ok=i=>Math.abs((v[n+i]-y0)/this.H-FR[k])<.075&&this.aL[i]<LB&&this.aR[i]<LB;
+      if(this.FR[k])ok=i=>Math.abs((v[n+i]-y0)/this.H-this.FR[k])<.075&&this.aL[i]<LB&&this.aR[i]<LB;
       else{const [a,b,t]=MEMBRO[k],A=J(a),B=J(b),D=B.map((x,j)=>x-A[j]),L=D[0]**2+D[1]**2+D[2]**2,arm=k==='br'||k==='an';
         ok=i=>{if(v[i]<=0||(arm?this.aL[i]<120:this.aL[i]>40))return false;const s=((v[i]-A[0])*D[0]+(v[n+i]-A[1])*D[1]+(v[2*n+i]-A[2])*D[2])/L;return Math.abs(s-t)<.26}}
       const m=new Uint8Array(nb);for(let i=0;i<nb;i++)m[i]=ok(i)?1:0;
@@ -42,7 +65,7 @@ export class Malha{
   }
   coefs(p){const tri=x=>x<0?[-x,1+x,0]:[0,1-x,x],m=tri(p[0]),w=tri(p[1]),c=[[0,1]];
     for(let i=0;i<3;i++)for(let j=0;j<3;j++){const x=m[i]*w[j];if(x)c.push([1+i*3+j,x])}
-    for(let i=0;i<8;i++){const x=p[2+i];if(x)c.push([10+i*2+(x>0?1:0),Math.abs(x)])}return c}
+    for(let i=0;i<8;i++){const x=p[2+i];if(x)c.push([10+i*2+(x>0?1:0),Math.abs(x)])}if(this.seio)c.push([this.alvoSeio,this.seio]);return c}
   misturar(p,out,idx){const n=this.n;out=out||new Float32Array(n*3);const c=this.coefs(p);
     if(idx){for(let e=0;e<3;e++){const o=e*n;for(let q=0;q<idx.length;q++){const i=idx[q]+o;let s=0;for(let k=0;k<c.length;k++)s+=this.alvos[c[k][0]][i]*c[k][1];out[i]=s}}}
     else{out.fill(0);for(const [a,x] of c){const t=this.alvos[a];for(let i=0;i<out.length;i++)out[i]+=t[i]*x}}
@@ -50,7 +73,7 @@ export class Malha{
   escala(v,alt){const n=this.n;let a=1e9,b=-1e9;for(const i of this.pontas){const y=v[n+i];if(y<a)a=y;if(y>b)b=y}return{y0:a,k:alt/(b-a),H:b-a}}
   // corte da malha + envoltória convexa = o caminho de uma fita métrica
   fita(v,k,esc,pontos,fr){const n=this.n,F=this.cand[k];let P,N;
-    if(FR[k]){P=[0,esc.y0+esc.H*(fr||FR[k]),0];N=[0,1,0]}
+    if(this.FR[k]){P=[0,esc.y0+esc.H*(fr||this.FR[k]),0];N=[0,1,0]}
     else{const [a,b,t]=MEMBRO[k],q=this.nv,A=[v[q+a],v[n+q+a],v[2*n+q+a]],B=[v[q+b],v[n+q+b],v[2*n+q+b]];N=B.map((x,i)=>x-A[i]);const L=Math.hypot(...N);N=N.map(x=>x/L);P=A.map((x,i)=>x+N[i]*L*t)}
     const dp=N[0]*P[0]+N[1]*P[1]+N[2]*P[2],d=i=>v[i]*N[0]+v[n+i]*N[1]+v[2*n+i]*N[2]-dp;
     let U=Math.abs(N[2])<.9?[N[1],-N[0],0]:[0,N[2],-N[1]];const lu=Math.hypot(...U);U=U.map(x=>x/lu);const W=[N[1]*U[2]-N[2]*U[1],N[2]*U[0]-N[0]*U[2],N[0]*U[1]-N[1]*U[0]];
