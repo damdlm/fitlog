@@ -123,6 +123,13 @@
                                         </select>
                                     </div>
 
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold" for="perfil-nascimento">Data de nascimento</label>
+                                        <input type="date" name="data_nascimento" id="perfil-nascimento" class="form-control"
+                                               value="{{ user.data_nascimento.isoformat() if user.data_nascimento else '' }}">
+                                        <div class="form-text">Usada para calcular a sua idade na Avaliação Física.</div>
+                                    </div>
+
                                     <div class="mb-3" id="peso">
                                         <label class="form-label fw-bold" for="perfil-peso">Peso corporal (kg)</label>
                                         <input type="number" name="peso_kg" id="perfil-peso" class="form-control" min="30" max="300" step="0.001" inputmode="decimal"

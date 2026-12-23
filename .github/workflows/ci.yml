@@ -304,6 +304,10 @@ jobs:
       - name: Situações da tela (parte ${{ matrix.parte }})
         run: python -m tests.ux.avaliacao_fisica --parte ${{ matrix.parte }}
 
+      - name: Registrar e editar treino (valores errados, toque duplo)
+        if: matrix.parte == '1/2'
+        run: python -m tests.ux.registro_treino
+
   varredura:
     # Varredura das telas no navegador (tests/ux/varredura.py): entra como
     # aluno, professor e admin na base de exemplo (tests/ux/seed.py), abre

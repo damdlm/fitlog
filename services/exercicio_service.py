@@ -6,10 +6,16 @@ from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy import func, or_
 from .base_service import BaseService   # ← importação direta
 from services.cardio import MODO_CARGA, MODOS_REGISTRO
+from services.musculo_service import MusculoService
+from utils.format_utils import _agora_brasil
 import logging
+import re
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
+
+NOME_EXERCICIO_MAX = 200  # exercicios_usuario.nome
+
 
 class ExercicioService(BaseService):
     """Gerencia operações relacionadas a exercícios com tabelas base compartilhadas"""
@@ -351,7 +357,7 @@ class ExercicioService(BaseService):
             
             # Buscar a versão ativa na data atual
             versao_ativa = VersaoService.get_ativa_por_data(
-                datetime.now().date(),
+                _agora_brasil().date(),
                 user_id=user_id
             )
             
@@ -391,15 +397,8 @@ class ExercicioService(BaseService):
         professor (e vice-versa).
         """
         try:
-            # Buscar ou criar músculo
-            musculo = Musculo.query.filter_by(nome_exibicao=musculo_nome).first()
-            if not musculo:
-                musculo = Musculo(
-                    nome=musculo_nome.lower(),
-                    nome_exibicao=musculo_nome
-                )
-                db.session.add(musculo)
-                db.session.flush()
+            nome = nome.strip()[:NOME_EXERCICIO_MAX]
+            musculo = MusculoService.get_or_create(musculo_nome)
             
             exercicio = ExercicioCustomizado(
                 usuario_id=user_id,
@@ -1015,6 +1014,9 @@ class ExercicioService(BaseService):
             
             # Buscar versão
             from services.versao_service import VersaoService
+            if not re.fullmatch(r'[0-9]{1,9}', str(versao_id)):
+                return False
+            versao_id = int(versao_id)
             versao = VersaoService.get_by_id(versao_id, user_id)
             if not versao:
                 logger.warning(f"Versão {versao_id} não encontrada")
@@ -1023,7 +1025,7 @@ class ExercicioService(BaseService):
             # Buscar treino_versao diretamente pelo código (único dentro da versão)
             treino_versao = TreinoVersao.query.filter_by(
                 versao_id=versao_id,
-                codigo=(treino_codigo or '').upper()
+                codigo=str(treino_codigo or '')[:10].upper()
             ).first()
             
             if not treino_versao:
@@ -1032,11 +1034,12 @@ class ExercicioService(BaseService):
             
             # Processar lista de IDs (remover prefixos u_ e b_)
             ids_sem_prefixo = []
-            for item in nova_ordem_ids:
-                if item.startswith('u_'):
-                    ids_sem_prefixo.append(('usuario', int(item[2:])))
-                elif item.startswith('b_'):
-                    ids_sem_prefixo.append(('base', int(item[2:])))
+            for item in nova_ordem_ids if isinstance(nova_ordem_ids, list) else []:
+                chave = re.fullmatch(r'([ub])_([0-9]{1,9})', item) if isinstance(item, str) else None
+                if chave:
+                    ids_sem_prefixo.append(('usuario' if chave[1] == 'u' else 'base', int(chave[2])))
+            if not ids_sem_prefixo:
+                return False
             
             # Atualizar ordem de cada exercício
             for ordem, (tipo, ex_id) in enumerate(ids_sem_prefixo):

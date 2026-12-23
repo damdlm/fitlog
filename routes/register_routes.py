@@ -5,9 +5,10 @@ from services.versao_service import VersaoService
 from services.exercicio_service import ExercicioService
 from services.registro_service import RegistroService
 from services.notificacao_service import NotificacaoService
-from services.cardio import MODO_TEMPO, cardio_inicial, formatar_duracao, ler_cardio_do_formulario, opcoes_tipo_cardio
+from services.cardio import MODO_TEMPO, cardio_inicial, formatar_duracao, ler_cardio_do_formulario, opcoes_tipo_cardio, erro_cardio_do_formulario
 from utils.date_utils import data_para_periodo, data_para_semana, validar_data
 from utils.format_utils import data_atual_iso, _agora_brasil
+from utils.validators import SERIES_TREINO_MAX, ler_carga_e_reps, ler_numero
 import logging
 
 register_bp = Blueprint('register', __name__)
@@ -437,7 +438,7 @@ def salvar_registro():
         tempo_treino = int(float(tempo_treino_raw)) if tempo_treino_raw else None
         if tempo_treino is not None and tempo_treino < 0:
             tempo_treino = None
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         tempo_treino = None
     
     # Validações básicas
@@ -489,11 +490,21 @@ def salvar_registro():
     # Buscar exercícios do treino nesta versão usando o CÓDIGO
     exercicios = VersaoService.get_exercicios(versao_ativa.id, treino_codigo)
 
-    def _extrair_cardio(chave, tipo, exercicio_id):
+    # Valor preenchido que não serve (ex.: "3o", 99999 kg, tempo de 99 h):
+    # recusa o treino inteiro com o motivo e não toca no que já estava
+    # salvo. Antes o exercício era descartado em silêncio, com mensagem de
+    # sucesso -- e, numa edição, isso apagava o que estava gravado.
+    erros = []
+
+    def _extrair_cardio(chave, tipo, exercicio_id, nome='Cardio'):
         """Linha de CARDIO (exercício com modo_registro='tempo'): tempo,
         distância e intensidade em vez de carga/repetições. Se o combo
         "tipo de cardio" da linha (cardio_tipo_<chave>) apontar para outro
         exercício de cardio (ex.: trocou Esteira por Bike), grava nele."""
+        erro = erro_cardio_do_formulario(request.form, chave)
+        if erro:
+            erros.append(f'{nome}: {erro}')
+            return None
         cardio = ler_cardio_do_formulario(request.form, chave)
         if not cardio:
             return None
@@ -514,66 +525,62 @@ def salvar_registro():
             **cardio,
         }
 
-    def _extrair_dados_exercicio(chave, tipo, exercicio_id, modo_registro=None):
+    def _extrair_dados_exercicio(chave, tipo, exercicio_id, modo_registro=None, nome='Exercício'):
         """Lê carga/repetições/séries (uniforme ou individual por série) de
         um único exercício do formulário, pelo prefixo da chave ("u_5",
         "b_12"). Mesma lógica tanto pros exercícios oficiais do treino
         quanto pros avulsos (ver avulso_exercicios[] mais abaixo) -- só
         muda de onde vem o (tipo, exercicio_id). Cardio: _extrair_cardio."""
         if modo_registro == MODO_TEMPO:
-            return _extrair_cardio(chave, tipo, exercicio_id)
+            return _extrair_cardio(chave, tipo, exercicio_id, nome)
         carga = request.form.get(f"carga_{chave}")
         reps = request.form.get(f"reps_{chave}")
         if not (carga and reps and carga.strip() and reps.strip()):
             return None
-        try:
-            carga_float = float(carga)
-            reps_int = int(reps)
-            num_series = int(request.form.get(f"num_series_{chave}", 3))
-            if not (carga_float >= 0 and reps_int >= 0 and 1 <= num_series <= 10):
-                return None
-
-            dado = {
-                'carga': carga_float,
-                'repeticoes': reps_int,
-                'num_series': num_series,
-                'tipo': tipo,
-                'exercicio_id': exercicio_id,
-                'data_registro': data_obj
-            }
-
-            # Séries com valores individuais (lançadas pelo modal da
-            # seta, na tela de registro): cada série pode ter carga e
-            # repetições diferentes, em vez do mesmo valor repetido
-            # `num_series` vezes. Só ativa se a flag vier "individual"
-            # E pelo menos a 1ª série tiver valor válido -- senão cai
-            # no comportamento uniforme de sempre.
-            if request.form.get(f"modo_series_{chave}") == "individual":
-                series_individuais = []
-                for i in range(1, num_series + 1):
-                    carga_serie = request.form.get(f"carga_{chave}_{i}")
-                    reps_serie = request.form.get(f"reps_{chave}_{i}")
-                    try:
-                        c = float(carga_serie) if carga_serie and carga_serie.strip() else carga_float
-                        r = int(reps_serie) if reps_serie and reps_serie.strip() else reps_int
-                        if c < 0 or r < 0:
-                            c, r = carga_float, reps_int
-                    except (ValueError, TypeError):
-                        c, r = carga_float, reps_int
-                    series_individuais.append({'carga': c, 'repeticoes': r})
-                if series_individuais:
-                    dado['series_individuais'] = series_individuais
-
-            return dado
-        except (ValueError, TypeError):
+        carga_float, reps_int, erro = ler_carga_e_reps(carga, reps)
+        if erro:
+            erros.append(f'{nome}: {erro}')
             return None
+        if reps_int == 0:
+            return None  # 0 repetições = não fez (o calendário manda 0/0/0)
+        num_series = ler_numero(request.form.get(f"num_series_{chave}", 3))
+        if num_series is None or num_series != int(num_series) or not 1 <= num_series <= SERIES_TREINO_MAX:
+            erros.append(f'{nome}: escolha de 1 a {SERIES_TREINO_MAX} séries')
+            return None
+        num_series = int(num_series)
+
+        dado = {
+            'carga': carga_float,
+            'repeticoes': reps_int,
+            'num_series': num_series,
+            'tipo': tipo,
+            'exercicio_id': exercicio_id,
+            'data_registro': data_obj
+        }
+
+        # Séries com valores individuais (lançadas pela tabela de séries da
+        # tela de registro): cada uma com sua carga e repetições, em vez do
+        # mesmo valor `num_series` vezes. Campo vazio herda o do card.
+        if request.form.get(f"modo_series_{chave}") == "individual":
+            series_individuais = []
+            for i in range(1, num_series + 1):
+                carga_serie = (request.form.get(f"carga_{chave}_{i}") or '').strip() or carga_float
+                reps_serie = (request.form.get(f"reps_{chave}_{i}") or '').strip() or reps_int
+                c, r, erro = ler_carga_e_reps(carga_serie, reps_serie)
+                if erro:
+                    erros.append(f'{nome}, série {i}: {erro}')
+                    return None
+                series_individuais.append({'carga': c, 'repeticoes': r})
+            dado['series_individuais'] = series_individuais
+
+        return dado
 
     # Processar dados dos exercícios
     dados_exercicios = {}
     
     for ex in exercicios:
         chave = f"{ex.prefixo}{ex.id}"  # ex: "u_5" ou "b_5" — evita colisão entre as duas tabelas
-        dado = _extrair_dados_exercicio(chave, ex.tipo, ex.id, getattr(ex, 'modo_registro', None))
+        dado = _extrair_dados_exercicio(chave, ex.tipo, ex.id, getattr(ex, 'modo_registro', None), ex.nome)
         if dado:
             dados_exercicios[chave] = dado
 
@@ -594,7 +601,7 @@ def salvar_registro():
             if not ex_avulso:
                 continue  # chave inexistente, ou "u_*" que não pertence a este usuário
             dado = _extrair_dados_exercicio(chave, ex_avulso.tipo, ex_avulso.id,
-                                            getattr(ex_avulso, 'modo_registro', None))
+                                            getattr(ex_avulso, 'modo_registro', None), ex_avulso.nome)
             if dado:
                 dados_exercicios[chave] = dado
 
@@ -610,6 +617,11 @@ def salvar_registro():
         if dado and dado.get('exercicio_id'):
             dados_exercicios[chave] = dado
     
+    if erros:
+        mais = f' (e mais {len(erros) - 2})' if len(erros) > 2 else ''
+        flash(f"Nada foi salvo. Corrija: {'; '.join(erros[:2])}{mais}.", "danger")
+        return _redirect_apos_salvar(sucesso=False, data_para_exibir=data_original)
+
     if dados_exercicios:
         # Se a data foi alterada (edição pelo calendário), a sessão é
         # identificada no banco por período/semana -- valores derivados da
@@ -632,6 +644,11 @@ def salvar_registro():
                 # sessão movida perdia a duração (na data nova não há sessão
                 # anterior de onde _resolver_tempo_treino herdar o tempo).
                 registros_antigos = RegistroService.get_by_data(treino_id, versao_ativa.id, data_original_obj)
+                if registros_antigos and RegistroService.get_by_data(treino_id, versao_ativa.id, data_obj):
+                    # Mover por cima apagaria o treino que já está lá.
+                    flash(f"Você já tem este treino em {data_obj.strftime('%d/%m/%Y')}. "
+                          "Escolha outra data ou exclua o de lá antes de mover.", "danger")
+                    return _redirect_apos_salvar(sucesso=False, data_para_exibir=data_original)
                 tempo_antigo = max(
                     (s.tempo_treino or 0 for r in registros_antigos for s in (r.series or [])),
                     default=0,
@@ -688,6 +705,10 @@ def api_treinos_por_data():
     
     try:
         data_obj = datetime.strptime(data_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({"success": False, "error": "Data inválida"}), 400
+
+    try:
         versao_ativa = VersaoService.get_ativa_por_data(data_obj)
         
         if not versao_ativa:

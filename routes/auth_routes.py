@@ -638,6 +638,17 @@ def update_profile():
                 flash('Peso corporal deve estar entre 30 e 300 kg.', 'danger')
                 return redirect(url_for('auth.profile'))
 
+        # Nascimento: entra na idade usada pela Avaliação Física. Vazio não
+        # apaga (a tela dela depende da data); inválido é recusado.
+        nascimento = (request.form.get('data_nascimento') or '').strip()
+        if nascimento:
+            from services.avaliacao_fisica_service import AvaliacaoFisicaService, AvaliacaoInvalida
+            try:
+                nascimento = AvaliacaoFisicaService.ler_nascimento(nascimento)
+            except AvaliacaoInvalida as e:
+                flash(str(e), 'danger')
+                return redirect(url_for('auth.profile'))
+
         if not email:
             flash('E-mail é obrigatório', 'danger')
             return redirect(url_for('auth.profile'))
@@ -698,6 +709,8 @@ def update_profile():
             current_user.email_verificado_em = None
         current_user.telefone = telefone or None
         current_user.genero = genero
+        if nascimento:
+            current_user.data_nascimento = nascimento
         # Peso: alterado aqui vira a pesagem de hoje (histórico em
         # pesos_corporais, services/peso_service.py), e User.peso_kg segue
         # a pesagem mais recente. Campo vazio desfaz a pesagem de hoje (o

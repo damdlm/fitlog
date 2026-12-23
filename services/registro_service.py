@@ -1,6 +1,6 @@
 """Serviço para operações com registros de treino"""
 
-from models import db, RegistroTreino, HistoricoTreino
+from models import db, RegistroTreino, HistoricoTreino, User
 from sqlalchemy.orm import selectinload
 from sqlalchemy import or_  # ✅ ADICIONADO
 from datetime import datetime, timedelta, timezone
@@ -293,6 +293,12 @@ class RegistroService(BaseService):
             # quinta APAGAVA o treino A de segunda da mesma semana (a tela
             # da quinta abre vazia, então o aluno nem via que sobrescrevia).
             dia = RegistroService._dia_da_sessao(dados_exercicios)
+            # Um salvamento por vez para o mesmo aluno. Toque duplo, dois
+            # aparelhos ou a fila offline reenviando junto: sem a trava, os
+            # dois apagavam a sessão antiga e os dois gravavam a nova, e o
+            # treino ficava duplicado (volume e recordes em dobro). A trava
+            # sai sozinha no commit/rollback; o SQLite ignora.
+            db.session.query(User.id).filter_by(id=user_id).with_for_update(key_share=True).first()
             mesma_sessao = (
                 RegistroTreino.user_id == user_id,
                 RegistroTreino.treino_versao_id == treino_id,

@@ -12,6 +12,10 @@ catálogo (id_original). Os que não existiam no catálogo original foram
 acrescentados pela migração c4d2a1b9e8f7 e em data/exercises.json.
 """
 
+import re
+
+from utils.validators import ler_numero as _numero
+
 MODO_CARGA = 'carga'
 MODO_TEMPO = 'tempo'
 MODOS_REGISTRO = (MODO_CARGA, MODO_TEMPO)
@@ -78,7 +82,7 @@ def segundos_do_campo(texto):
         return None
     if ':' in texto:
         partes = texto.split(':')
-        if len(partes) > 3 or not all(p.isdigit() or p == '' for p in partes):
+        if len(partes) > 3 or not all(re.fullmatch('[0-9]{0,6}', p) for p in partes):
             return None
         total = 0
         for p in partes:
@@ -122,17 +126,20 @@ def resumo_serie_cardio(serie) -> str:
     return ' · '.join(partes)
 
 
-def _numero(texto):
-    """'2,5' / '2.5' / ' 20 ' -> float; vazio ou inválido -> None."""
-    if texto is None:
-        return None
-    texto = str(texto).strip().replace(',', '.')
-    if not texto:
-        return None
-    try:
-        return float(texto)
-    except ValueError:
-        return None
+def erro_cardio_do_formulario(form, chave):
+    """Texto do que está errado nos campos de cardio PREENCHIDOS da linha
+    (vazio = não fez, sem erro), ou None."""
+    tempo = (form.get(f'duracao_{chave}') or '').strip()
+    km = (form.get(f'distancia_{chave}') or '').strip()
+    if tempo:
+        segundos = segundos_do_campo(tempo)
+        if segundos is None or not 0 <= segundos <= DURACAO_MAX_MINUTOS * 60:
+            return f'tempo "{tempo[:12]}" inválido (use minutos:segundos, até {DURACAO_MAX_MINUTOS // 60} horas)'
+        if segundos and km:
+            distancia = _numero(km)
+            if distancia is None or not 0 <= distancia <= DISTANCIA_MAX_KM:
+                return f'distância "{km[:12]}" inválida (use de 0 a {DISTANCIA_MAX_KM} km)'
+    return None
 
 
 def ler_cardio_do_formulario(form, chave):

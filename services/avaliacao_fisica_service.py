@@ -103,6 +103,20 @@ class AvaliacaoFisicaService:
                     and AvaliacaoFisicaService.consentiu(user.id))
 
     @staticmethod
+    def ler_nascimento(texto):
+        """'1994-03-02' -> date. AvaliacaoInvalida se não for data ou se a
+        idade não fizer sentido. Também usado em Meu Perfil."""
+        try:
+            nasc = date.fromisoformat(str(texto or ''))
+        except ValueError:
+            raise AvaliacaoInvalida('Informe a data de nascimento.', 'nascimento')
+        hoje = hoje_brasil()
+        idade = hoje.year - nasc.year - ((hoje.month, hoje.day) < (nasc.month, nasc.day))
+        if not 10 <= idade <= 110:
+            raise AvaliacaoInvalida('Confira a data de nascimento.', 'nascimento')
+        return nasc
+
+    @staticmethod
     def comecar(user, genero=None, nascimento=None):
         """Primeira visita: completa o que falta no cadastro e registra o
         consentimento. Não troca gênero ou nascimento já preenchidos."""
@@ -112,15 +126,7 @@ class AvaliacaoFisicaService:
                 raise AvaliacaoInvalida('Escolha o corpo.', 'genero')
             user.genero = genero
         if not user.data_nascimento:
-            try:
-                nasc = date.fromisoformat(str(nascimento or ''))
-            except ValueError:
-                raise AvaliacaoInvalida('Informe a data de nascimento.', 'nascimento')
-            hoje = hoje_brasil()
-            idade = hoje.year - nasc.year - ((hoje.month, hoje.day) < (nasc.month, nasc.day))
-            if not 10 <= idade <= 110:
-                raise AvaliacaoInvalida('Confira a data de nascimento.', 'nascimento')
-            user.data_nascimento = nasc
+            user.data_nascimento = AvaliacaoFisicaService.ler_nascimento(nascimento)
         if not AvaliacaoFisicaService.consentiu(user.id):
             PrivacidadeService.registrar_consentimento(
                 user.id, TIPO_AVALIACAO_FISICA, concedido=True,

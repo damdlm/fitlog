@@ -3,7 +3,7 @@ from functools import wraps
 from flask import Blueprint, g, jsonify, request
 from flask_login import login_required, current_user
 from datetime import datetime, timedelta, timezone, date
-from services.exercicio_service import ExercicioService
+from services.exercicio_service import NOME_EXERCICIO_MAX, ExercicioService
 from services.versao_service import VersaoService
 from services.registro_service import RegistroService
 from services.estatistica_service import EstatisticaService
@@ -14,6 +14,7 @@ from utils.exercise_utils import buscar_musculo_no_catalogo
 from services.geolocalizacao_service import GeolocalizacaoService, ZOOM_MINIMO_PONTOS_INDIVIDUAIS
 import logging
 from utils.validators import corpo_json_objeto
+from utils.date_utils import limitar_data
 from utils.format_utils import data_atual
 
 api_bp = Blueprint('api', __name__)
@@ -86,6 +87,7 @@ def _periodo_da_requisicao():
     fim_str = request.args.get('fim')
 
     if dias and dias > 0:
+        dias = min(dias, 3650)
         fim = datetime.now(timezone.utc)
         hoje = EstatisticaService.hoje_brasil()
         dia_inicio = hoje - timedelta(days=dias - 1)
@@ -96,8 +98,8 @@ def _periodo_da_requisicao():
 
     if inicio_str and fim_str:
         try:
-            dia_inicio = datetime.strptime(inicio_str, "%Y-%m-%d").date()
-            dia_fim = datetime.strptime(fim_str, "%Y-%m-%d").date()
+            dia_inicio = limitar_data(datetime.strptime(inicio_str, "%Y-%m-%d").date())
+            dia_fim = limitar_data(datetime.strptime(fim_str, "%Y-%m-%d").date())
         except ValueError:
             return None, (jsonify({"error": "Datas inválidas, use o formato AAAA-MM-DD"}), 400)
         if dia_inicio > dia_fim:
@@ -320,24 +322,11 @@ def api_musculo_stats():
     `inicio=YYYY-MM-DD&fim=YYYY-MM-DD` (intervalo fechado). Sem nenhum
     dos dois, retorna o histórico completo.
     """
-    dias = request.args.get('dias', type=int)
-    inicio_str = request.args.get('inicio')
-    fim_str = request.args.get('fim')
-
-    data_inicio = data_fim = None
-    if dias and dias > 0:
-        data_fim = datetime.now(timezone.utc)
-        data_inicio = _inicio_do_dia(EstatisticaService.hoje_brasil() - timedelta(days=dias - 1))
-    elif inicio_str and fim_str:
-        try:
-            data_inicio = datetime.strptime(inicio_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            # fim é inclusivo (o dia inteiro selecionado no filtro), por
-            # isso soma quase 24h ao início do dia final em vez de usar a
-            # meia-noite do dia seguinte.
-            data_fim = datetime.strptime(fim_str, "%Y-%m-%d").replace(tzinfo=timezone.utc) \
-                + timedelta(days=1) - timedelta(seconds=1)
-        except ValueError:
-            return jsonify({"error": "Datas inválidas, use o formato AAAA-MM-DD"}), 400
+    periodo, erro = _periodo_da_requisicao()
+    if erro:
+        return erro
+    data_inicio = periodo['inicio'] if periodo else None
+    data_fim = periodo['fim'] if periodo else None
 
     musculo_stats = EstatisticaService.calcular_por_musculo(
         user_id=_uid_alvo(), data_inicio=data_inicio, data_fim=data_fim)
@@ -781,14 +770,17 @@ def api_criar_exercicio():
     """Cria um exercício via API"""
     data = corpo_json_objeto()
     
-    if not data or not data.get("nome"):
+    if not data or not isinstance(data.get("nome"), str) or not data["nome"].strip():
         return jsonify({"success": False, "error": "Nome é obrigatório"}), 400
+    if len(data["nome"].strip()) > NOME_EXERCICIO_MAX:
+        return jsonify({"success": False,
+                        "error": f"Nome muito longo (máximo {NOME_EXERCICIO_MAX} caracteres)"}), 400
     
     novo_exercicio = ExercicioService.criar_exercicio_customizado(
         user_id=current_user.id,
         nome=data["nome"],
-        musculo_nome=data.get("musculo", "Outros"),
-        descricao=data.get("descricao", "")
+        musculo_nome=data.get("musculo") or "Outros",
+        descricao=str(data.get("descricao") or "")
     )
     
     if novo_exercicio:
@@ -892,7 +884,7 @@ def api_reordenar_exercicios():
         if sucesso:
             return jsonify({"success": True})
         else:
-            return jsonify({"success": False, "error": "Erro ao reordenar"}), 500
+            return jsonify({"success": False, "error": "Erro ao reordenar"}), 400
         
     except Exception:
         logger.exception("Erro na API reordenar-exercicios")

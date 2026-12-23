@@ -3933,3 +3933,13 @@
     color: #fff;
     background: var(--primary-orange, #F28C33);
 }
+
+/* Campo com valor que não vale (valida-treino.js): só a borda vermelha. O
+   ícone do Bootstrap cobria o número, o campo é estreito. */
+.exercise-row .form-control.is-invalid,
+.exercise-row .form-control.is-invalid:focus {
+    background-image: none;
+    padding-right: .25rem;
+    border-color: #dc3545 !important;
+    box-shadow: 0 0 0 .2rem rgba(220, 53, 69, .25) !important;
+}

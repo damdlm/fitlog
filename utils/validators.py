@@ -1,6 +1,37 @@
 """Módulo de validações para a aplicação"""
 
+import math
 import re
+
+# Limites do registro de treino (carga em kg). A tela usa os mesmos
+# (static/js/modules/valida-treino.js).
+CARGA_TREINO_MAX = 1000
+REPS_TREINO_MAX = 100
+SERIES_TREINO_MAX = 10
+
+
+def ler_numero(texto):
+    """'12,5' / '12.5' / ' 20 ' -> float. None se vazio, se não for número
+    ou se não for finito ('nan', 'inf', '1e400')."""
+    if texto is None or len(str(texto)) > 30:
+        return None
+    try:
+        n = float(str(texto).strip().replace(',', '.'))
+    except ValueError:
+        return None
+    return n if math.isfinite(n) else None
+
+
+def ler_carga_e_reps(carga, reps):
+    """(carga, reps, erro) de uma série de força já preenchida. `erro` é o
+    texto para a pessoa, ou None quando os dois valores servem."""
+    c, r = ler_numero(carga), ler_numero(reps)
+    if c is None or not 0 <= c <= CARGA_TREINO_MAX:
+        return None, None, f'carga "{str(carga).strip()[:12]}" inválida (use de 0 a {CARGA_TREINO_MAX} kg)'
+    if r is None or r != int(r) or not 0 <= r <= REPS_TREINO_MAX:
+        return None, None, f'repetições "{str(reps).strip()[:12]}" inválidas (use um número inteiro até {REPS_TREINO_MAX})'
+    return round(c, 1), int(r), None
+
 
 def validar_treino_id(treino_id):
     """

@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from services.treino_service import TreinoService
-from services.exercicio_service import ExercicioService
+from services.exercicio_service import NOME_EXERCICIO_MAX, ExercicioService
 from services.musculo_service import MusculoService
 from services.versao_service import VersaoService
 from services.billing_service import BillingService, CortesiaInvalidaError
@@ -20,6 +20,7 @@ from models import db, User, ExercicioCustomizado, ExercicioUsuario, Musculo, Re
 from sqlalchemy.orm import joinedload
 from sqlalchemy import func
 import logging
+import re
 from datetime import datetime
 
 admin_bp = Blueprint('admin', __name__)
@@ -182,6 +183,10 @@ def editar_exercicio():
     if not exercicio_id or not nome_exercicio:
         return responder(False, "Dados inválidos para edição.", "danger")
 
+    if not re.fullmatch(r'[0-9]{1,9}', exercicio_id):
+        return responder(False, "Dados inválidos para edição.", "danger")
+    if len(nome_exercicio) > NOME_EXERCICIO_MAX:
+        return responder(False, f"Nome muito longo (máximo {NOME_EXERCICIO_MAX} caracteres).", "danger")
     exercicio_id = int(exercicio_id)
 
     # Auto-detect músculo se não informado
@@ -197,11 +202,7 @@ def editar_exercicio():
     # Resolver/criar músculo no banco
     musculo_obj = None
     if musculo_nome:
-        musculo_obj = Musculo.query.filter_by(nome_exibicao=musculo_nome).first()
-        if not musculo_obj:
-            musculo_obj = Musculo(nome=musculo_nome.lower(), nome_exibicao=musculo_nome)
-            db.session.add(musculo_obj)
-            db.session.flush()
+        musculo_obj = MusculoService.get_or_create(musculo_nome)
 
     # Tenta como exercício customizado primeiro
     exercicio = ExercicioCustomizado.query.filter_by(

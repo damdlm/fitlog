@@ -354,3 +354,8 @@ def test_migracao_peso(app):
         assert 'peso_kg' not in colunas()
         rodar(mig.upgrade)
         assert 'peso_kg' in colunas()
+        # Esta migração cria a coluna com 1 casa; a d3f7a1c9e5b2 passa para 3.
+        # Sem devolver o tipo atual, os testes de peso que rodam depois falham.
+        if db.engine.dialect.name == 'postgresql':
+            with db.engine.begin() as conn:
+                conn.execute(db.text('ALTER TABLE users ALTER COLUMN peso_kg TYPE NUMERIC(6, 3)'))

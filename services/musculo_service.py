@@ -1,10 +1,21 @@
 """Serviço para operações com músculos — usa Musculo (tabela unificada)"""
 
 from models import db, Musculo
+from sqlalchemy import or_
 from .base_service import BaseService
 import logging
 
 logger = logging.getLogger(__name__)
+
+# Nomes do catálogo (data/exercises.json, já com a tradução de
+# models.ALVO_PARA_MUSCULO) + os genéricos dos exercícios personalizados.
+MUSCULOS_OFICIAIS = frozenset((
+    'Abdominais', 'Abdutores', 'Abdômen', 'Adutores', 'Antebraços', 'Bíceps', 'Cardio', 'Core', 'Costas',
+    'Costas superiores', 'Deltoides', 'Estabilizadores do tornozelo', 'Extensores de punho',
+    'Flexores de punho', 'Flexores do quadril', 'Glúteos', 'Grande dorsal', 'Isquiotibiais', 'Lombar',
+    'Manguito rotador', 'Mãos', 'Oblíquos', 'Ombros', 'Outros', 'Panturrilhas', 'Peito', 'Pernas', 'Punhos',
+    'Quadríceps', 'Romboides', 'Sóleo', 'Tornozelos', 'Trapézio', 'Tríceps',
+))
 
 class MusculoService(BaseService):
     """Gerencia operações relacionadas a músculos"""
@@ -56,19 +67,20 @@ class MusculoService(BaseService):
 
     @staticmethod
     def get_or_create(nome_exibicao):
-        """Retorna músculo existente ou cria um novo"""
-        try:
-            musculo = Musculo.query.filter_by(nome_exibicao=nome_exibicao).first()
-            if not musculo:
-                from models import db
-                musculo = Musculo(
-                    nome=nome_exibicao.lower(),
-                    nome_exibicao=nome_exibicao
-                )
+        """Músculo escolhido num formulário de exercício (quem chama faz o
+        commit). A tabela é uma só para todo mundo: cada linha vira opção nas
+        telas de todos. Por isso só cria os nomes de MUSCULOS_OFICIAIS;
+        qualquer outro texto cai em "Outros"."""
+        nome = str(nome_exibicao or '').strip()
+        for tentativa in (nome, 'Outros'):
+            if not tentativa:
+                continue
+            musculo = Musculo.query.filter(or_(Musculo.nome_exibicao == tentativa,
+                                               Musculo.nome == tentativa.lower())).first()
+            if not musculo and tentativa in MUSCULOS_OFICIAIS:
+                musculo = Musculo(nome=tentativa.lower(), nome_exibicao=tentativa)
                 db.session.add(musculo)
                 db.session.flush()
-                logger.info(f"Músculo criado: {nome_exibicao}")
-            return musculo
-        except Exception:
-            logger.exception("Erro ao criar/obter músculo {nome_exibicao}")
-            return None
+                logger.info("Músculo criado: %s", tentativa)
+            if musculo:
+                return musculo

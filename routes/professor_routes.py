@@ -20,12 +20,13 @@ from utils.decorators import professor_acesso_alunos_required, professor_acesso_
 from extensions import limiter
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy import func
 import logging
 from utils.validators import corpo_json_objeto
 from services.cardio import volume_da_serie
 from utils.ficha_tela import mapas_da_ficha
+from utils.date_utils import limitar_data
 from utils.meta_treino import parse_meta_form
 
 professor_bp = Blueprint('professor', __name__, url_prefix='/professor')
@@ -792,7 +793,7 @@ def estatisticas_aluno(aluno_id):
 
     def _parse_data(valor):
         try:
-            return datetime.strptime(valor, '%Y-%m-%d').date() if valor else None
+            return limitar_data(datetime.strptime(valor, '%Y-%m-%d').date()) if valor else None
         except ValueError:
             return None
 
@@ -839,7 +840,7 @@ def estatisticas_aluno(aluno_id):
         RegistroTreino.user_id == aluno.id,
         RegistroTreino.data_registro >= data_inicio,
         RegistroTreino.data_registro <= data_fim,
-    ).all()
+    ).options(selectinload(RegistroTreino.series)).all()  # sem isto, uma consulta por registro
 
     treino_stats = {}
     for t in treinos:
@@ -1279,7 +1280,7 @@ def reordenar_exercicios_aluno(aluno_id):
 
     if sucesso:
         return jsonify({"success": True})
-    return jsonify({"success": False, "error": "Erro ao reordenar"}), 500
+    return jsonify({"success": False, "error": "Erro ao reordenar"}), 400
 
 
 @professor_bp.route('/aluno/<int:aluno_id>/versao/<int:versao_id>/editar', methods=['POST'])

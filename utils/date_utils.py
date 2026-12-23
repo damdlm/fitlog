@@ -4,7 +4,8 @@ Utilitários para manipulação de datas no FitLog
 
 import logging
 import re
-from datetime import datetime
+from utils.format_utils import _agora_brasil
+from datetime import date, datetime, timedelta
 import calendar
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,13 @@ def data_para_semana(data):
     return data.isocalendar()[1]
 
 
+def limitar_data(dia):
+    """Data de filtro de período dentro do que existe no app (2000 até daqui
+    a um ano). '9999-12-31' estourava ao somar um dia, e de '0001-01-01' até
+    hoje eram 700 mil dias de gráfico."""
+    return max(date(2000, 1, 1), min(dia, _agora_brasil().date() + timedelta(days=366)))
+
+
 def validar_data(data_str):
     """
     Valida se a string é uma data válida no formato YYYY-MM-DD
@@ -184,8 +192,9 @@ def validar_data(data_str):
     try:
         data = datetime.strptime(data_str, '%Y-%m-%d').date()
         
-        # Validar se não é data futura
-        if data > datetime.now().date():
+        # Validar se não é data futura. "Hoje" é o de Brasília: o servidor
+        # roda em UTC e, das 21h à meia-noite, já aceitava o dia seguinte.
+        if data > _agora_brasil().date():
             return False, "Data não pode ser futura"
         
         return True, data

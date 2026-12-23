@@ -1209,8 +1209,11 @@ def create_app(config_class=None):
     def numero_fora_da_faixa(e):
         """Número que não cabe na coluna (ex.: ?aluno_id=99999999999, ou um
         id gigante no corpo JSON): é pedido inválido, não falha do app. Os
-        outros DataError seguem para o 500, com registro."""
-        if type(e.orig).__name__ != 'NumericValueOutOfRange':
+        outros DataError seguem para o 500, com registro.
+
+        O mesmo vale para texto com o caractere nulo (%00 na URL, robôs
+        procurando falha), que o Postgres recusa."""
+        if type(e.orig).__name__ != 'NumericValueOutOfRange' and 'NUL (0x00)' not in str(e.orig):
             return erro_500(e)
         db.session.rollback()
         app.logger.warning("Número fora da faixa em %s %s", request.method, request.path)

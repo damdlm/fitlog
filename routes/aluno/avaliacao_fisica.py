@@ -9,6 +9,8 @@
 Regras: services/avaliacao_fisica_service.py. Tela: frontend/avaliacao3d/
 (fonte) e static/js/avaliacao-fisica.min.js (gerado).
 """
+from datetime import timedelta
+
 from flask import flash, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
@@ -29,7 +31,8 @@ def avaliacao_fisica():
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
     if not AvaliacaoFisicaService.pronto(current_user):
-        return render_template('aluno/avaliacao_fisica_inicio.html', hoje=hoje_brasil().isoformat())
+        return render_template('aluno/avaliacao_fisica_inicio.html',
+                               nascimento_max=(hoje_brasil() - timedelta(days=3653)).isoformat())
     peso_hoje = PesoCorporal.query.filter_by(usuario_id=current_user.id, data=hoje_brasil()).first()
     resposta = make_response(render_template('aluno/avaliacao_fisica.html', dados={
         'usuario': {

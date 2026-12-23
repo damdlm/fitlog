@@ -33,7 +33,9 @@
         {% if not current_user.data_nascimento %}
         <div class="cp">
             <label for="avfNascimento">Data de nascimento</label>
-            <div class="in"><input type="date" id="avfNascimento" name="nascimento" max="{{ hoje }}" required></div>
+            <div class="in"><input type="date" id="avfNascimento" name="nascimento" max="{{ nascimento_max }}" required></div>
+            {# Vazio, o Safari mostra o dia de hoje (ou nada) e parece preenchido. #}
+            <p class="dica">Toque na data e escolha o dia em que você nasceu.</p>
         </div>
         {% endif %}
         {% if current_user.genero not in ('M', 'F') or not current_user.data_nascimento %}

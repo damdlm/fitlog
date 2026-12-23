@@ -112,24 +112,6 @@ class VersaoService(BaseService):
             return None
     
     @staticmethod
-    def _get_or_create_musculo(nome_exibicao):
-        """Método auxiliar para obter ou criar músculo"""
-        try:
-            musculo = Musculo.query.filter_by(nome_exibicao=nome_exibicao).first()
-            if not musculo:
-                musculo = Musculo(
-                    nome=nome_exibicao.lower(),
-                    nome_exibicao=nome_exibicao
-                )
-                db.session.add(musculo)
-                db.session.flush()
-                logger.info(f"Músculo criado: {nome_exibicao}")
-            return musculo
-        except Exception:
-            logger.exception("Erro ao criar/obter músculo {nome_exibicao}")
-            raise
-
-    @staticmethod
     def get_treinos(versao_id, user_id=None):
         """Retorna treinos de uma versão com prefixo nos IDs"""
         try:

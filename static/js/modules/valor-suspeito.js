@@ -15,7 +15,12 @@
                                              get_recordes_em_lote)
      data-ultima-carga                       carga da última vez
 
-   Regras (só com histórico; exercício novo nunca é questionado):
+   Regras sem histórico (exercício novo):
+     carga  > 200 kg; reps > 50
+     carga sem repetições, ou repetições sem carga: o exercício não seria
+     salvo (peso do corpo = carga 0)
+
+   Regras com histórico:
      carga  > 2 × recorde de carga e pelo menos 10 kg acima dele
      carga  < metade da última vez e pelo menos 10 kg abaixo dela
             (carga 0 não conta: exercício com peso do corpo)
@@ -99,6 +104,13 @@
         const ultC = num(row.dataset.ultimaCarga);
         const avisos = [];
         const vistos = new Set(); // várias séries herdando o mesmo campo do card: um aviso só
+        const cCard = row.querySelector('.carga-input'), rCard = row.querySelector('.reps-input');
+        const cargaCard = num(cCard && cCard.value), repsCard = num(rCard && rCard.value);
+        if (cargaCard === null && repsCard > 0) {
+            avisos.push({ campo: cCard, texto: 'sem a carga, este exercício não será salvo. Se foi com o peso do corpo, coloque 0.' });
+        } else if (cargaCard > 0 && !repsCard) {
+            avisos.push({ campo: rCard, texto: 'sem as repetições, este exercício não será salvo.' });
+        }
         valoresDe(row).forEach(function (v) {
             const doCardC = v.campoCarga && !v.campoCarga.closest('.series-individuais-inputs');
             const doCardR = v.campoReps && !v.campoReps.closest('.series-individuais-inputs');
@@ -109,6 +121,10 @@
             const ondeSerie = v.serie ? ' (série ' + v.serie + ')' : '';
             const ondeC = doCardC ? '' : ondeSerie; // valor do card vale para as séries vazias
             const ondeR = doCardR ? '' : ondeSerie;
+            if (recC === null && recR === null) {
+                if (v.carga > 200) avisos.push({ campo: v.campoCarga, texto: fmtKg(v.carga) + ondeC + ' é bastante para um exercício novo.' });
+                if (v.reps > 50) avisos.push({ campo: v.campoReps, texto: v.reps + ' repetições' + ondeR + ' é bastante para um exercício novo.' });
+            }
             if (v.carga !== null && recC !== null && recC > 0 && v.carga > recC * 2 && v.carga - recC >= 10) {
                 avisos.push({ campo: v.campoCarga, texto: fmtKg(v.carga) + ondeC + ' é mais que o dobro do seu recorde (' + fmtKg(recC) + ').' });
             } else if (v.carga !== null && v.carga > 0 && ultC !== null && v.carga < ultC / 2 && ultC - v.carga >= 10) {

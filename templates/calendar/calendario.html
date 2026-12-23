@@ -188,7 +188,7 @@
 <div class="modal fade" id="modalEditarRegistro" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <form id="formEditarRegistro" method="POST" action="{{ url_for('register.salvar_registro') }}">
+            <form id="formEditarRegistro" novalidate method="POST" action="{{ url_for('register.salvar_registro') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                 <!-- data_original guarda a data com que o modal foi aberto (não
                      muda se o usuário editar o campo de data abaixo) -- o backend
@@ -274,6 +274,7 @@
 
 {% block scripts %}
 <script src="{{ static_v('js/tempo-cardio.js') }}"></script>
+<script src="{{ static_v('js/modules/valida-treino.js') }}"></script>
 <!-- FullCalendar JS -->
 <script src="{{ static_v('vendor/fullcalendar/main.min.js') }}"></script>
 <script src="{{ static_v('vendor/fullcalendar/locales/pt-br.js') }}"></script>
@@ -817,6 +818,16 @@
         input.value = novoValor;
     }
     window.alterarSeriesStepper = alterarSeriesStepper;
+
+    // Confere os valores antes de enviar (valida-treino.js) e evita o
+    // segundo toque enquanto a página não troca.
+    document.getElementById('formEditarRegistro').addEventListener('submit', function (evt) {
+        if (!this.elements.data.reportValidity() || !window.FitLogValidaTreino.conferir(this)) {
+            evt.preventDefault();
+            return;
+        }
+        document.getElementById('editarRegistroBtnSalvar').disabled = true;
+    });
 
     // Modal de séries individuais dentro da edição do calendário --
     // mesma lógica de templates/register/registrar_treino.html

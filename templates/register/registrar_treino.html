@@ -649,7 +649,7 @@
         </h4>
     </div>
     <div class="card-body p-4">
-        <form method="post" id="registroForm"{% if ns is defined and ns.codigo_treino %} data-treino-rotulo="{{ ns.codigo_treino }} - {{ ns.nome_treino }}"{% endif %}>
+        <form method="post" id="registroForm" novalidate{% if ns is defined and ns.codigo_treino %} data-treino-rotulo="{{ ns.codigo_treino }} - {{ ns.nome_treino }}"{% endif %}>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
             <input type="hidden" name="treino" value="{{ treino_selecionado }}">
             <input type="hidden" name="data" value="{{ data_selecionada_str or data_atual_iso() }}">
@@ -1098,8 +1098,13 @@ document.addEventListener('DOMContentLoaded', function() {
     // fila só substitui a mesma sessão (não duplica).
     const TIMEOUT_SALVAR_MS = 20000;
 
+    let salvando = false;
     async function salvarTreino() {
-        const btnFinalizar = form.querySelector('button[name="salvar"]');
+        // O botão fica fora do <form> (form="registroForm"): form.querySelector
+        // não o achava, ele nunca desligava e o toque duplo enviava duas vezes.
+        if (salvando) return;
+        salvando = true;
+        const btnFinalizar = document.querySelector('button[name="salvar"][form="registroForm"]');
         if (btnFinalizar) btnFinalizar.disabled = true;
         document.getElementById('global-loader').style.display = 'flex';
 
@@ -1107,6 +1112,7 @@ document.addEventListener('DOMContentLoaded', function() {
             try {
                 if (await guardarTreinoNoAparelho()) return;
             } finally {
+                salvando = false;
                 if (btnFinalizar) btnFinalizar.disabled = false;
             }
         }
@@ -1165,6 +1171,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 alert('Falha de conexão ao salvar o treino.');
             }
         } finally {
+            salvando = false;
             if (btnFinalizar) btnFinalizar.disabled = false;
         }
     }
@@ -1173,25 +1180,9 @@ document.addEventListener('DOMContentLoaded', function() {
         form.addEventListener('submit', function(e) {
             e.preventDefault();
 
-            // Valida se campos não são negativos
-            let valid = true;
-            document.querySelectorAll('.carga-input, .reps-input, .cardio-duracao, .cardio-distancia').forEach(input => {
-                const val = parseFloat(input.value);
-                if (!isNaN(val) && val < 0) {
-                    valid = false;
-                    input.classList.add('is-invalid');
-                } else {
-                    input.classList.remove('is-invalid');
-                }
-            });
-            if (!valid) {
-                if (window.FitLogUtils && typeof window.FitLogUtils.showToast === 'function') {
-                    window.FitLogUtils.showToast('Valores não podem ser negativos.', 'error');
-                } else {
-                    alert('Valores não podem ser negativos.');
-                }
-                return;
-            }
+            // Valor que o servidor recusaria (fora do limite, texto no lugar
+            // de número): mostra qual é e não envia.
+            if (window.FitLogValidaTreino && !window.FitLogValidaTreino.conferir(form)) return;
 
             // Sem nenhum exercício marcado com carga e repetições > 0, o
             // servidor recusaria o treino inteiro: avisa aqui, com o motivo,
@@ -4553,6 +4544,7 @@ function tocarBipe() {
 })();
 </script>
 <script src="{{ static_v('js/modules/valor-suspeito.js') }}"></script>
+<script src="{{ static_v('js/modules/valida-treino.js') }}"></script>
 <script src="{{ static_v('js/modules/peso-campo.js') }}"></script>
 <script src="{{ static_v('js/modules/peso-pos-treino.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
