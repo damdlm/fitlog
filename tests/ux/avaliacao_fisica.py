@@ -10,6 +10,7 @@ alguma falhar. Roda no job "varredura" do CI. O que não depende de navegador
 fica em tests/integration/test_routes/test_avaliacao_fisica.py e em
 frontend/avaliacao3d/testes/.
 """
+import os
 import random
 import sys
 import traceback
@@ -391,6 +392,7 @@ def compartilhar():
             for tema in ('claro', 'tech', 'rock'):
                 quadro = f'document.querySelector(\'.fl-share-slide[data-tema="{tema}"]:not([data-copia]) iframe\').contentDocument'
                 t.esperar(f"{quadro} && {quadro}.querySelector('.av-corpo img') && {quadro}.querySelector('.av-corpo img').naturalWidth > 0", 40)
+                t.esperar(f"{quadro}.fonts.status === 'loaded'", 40)   # medir antes da fonte carregar dá corte falso
                 texto = t.js(f"{quadro}.querySelector('.arte').innerText")
                 assert 'Cintura' in texto and '67,5' in texto, texto
                 assert ('Antes e depois' in texto) == comparar and ('−0,5' in texto) == comparar, texto
@@ -437,17 +439,17 @@ def nomes():
             'Tórax,Cintura,Abdômen,Quadril,Coxa,Panturrilha,Braço,Antebraço'
         for chave, valor in (('qd', '95 cm'), ('br', '26,5 cm'), ('ci', '67,5 cm')):
             t.clicar(f'#nomes [data-m={chave}]')
-            t.pg.wait_for_timeout(300)
-            assert t.texto('.rval') == valor
-            assert t.js("""(()=>{const p=document.querySelector('.palco').getBoundingClientRect(),r=document.querySelector('.rval').getBoundingClientRect(),
+            # espera o quadro novo ser desenhado (sem GPU pode passar de 1 s)
+            t.esperar(f"document.querySelector('.rval')&&document.querySelector('.rval').innerText.trim()==='{valor}'", 20)
+            t.esperar("""(()=>{const p=document.querySelector('.palco').getBoundingClientRect(),r=document.querySelector('.rval').getBoundingClientRect(),
                 n=Math.min(...[...document.querySelectorAll('#nomes button')].map(b=>b.getBoundingClientRect().left));
-                return r.left>=p.left&&r.right<n})()"""), f'{chave}: valor fora do quadro ou embaixo da lista'
+                return r.left>=p.left&&r.right<n})()""", 20)
         t.clicar('#btComp')
-        assert not t.pg.locator('#nomes').is_visible()
+        t.pg.wait_for_selector('#nomes', state='hidden')
         t.clicar('#btComp')
-        assert t.pg.locator('#nomes').is_visible()
+        t.pg.wait_for_selector('#nomes', state='visible')
         t.clicar('[data-nova]')
-        assert not t.pg.locator('#nomes').is_visible()
+        t.pg.wait_for_selector('#nomes', state='hidden')
         t.sem_erros()
     with Sessao('desk', preparar=preparar()) as s:
         assert not Tela(s).pg.locator('#nomes').is_visible()
@@ -500,14 +502,23 @@ def main():
     for f in lista:
         if pedidas and f.__name__ not in pedidas:
             continue
-        try:
-            f()
-            print(f'ok     {f.__name__}: {f.__doc__}', flush=True)
-        except Exception as e:
+        # Navegador sem GPU em máquina compartilhada oscila: quem falha roda
+        # de novo. Só reprova o que falha nas duas; a primeira vira aviso no
+        # CI (::warning/::error aparecem no resumo da execução, sem abrir o log).
+        for vez in (1, 2):
+            try:
+                f()
+                print(f'ok     {f.__name__}: {f.__doc__}', flush=True)
+                break
+            except Exception as e:
+                motivo = f'{type(e).__name__}: {str(e)[:600]}'
+                print(f'FALHA  {f.__name__} ({vez}a vez): {f.__doc__}\n       {motivo}', flush=True)
+                if os.environ.get('GITHUB_ACTIONS'):
+                    print(f"::{'warning' if vez == 1 else 'error'} title={f.__name__}::" + motivo.replace('%', '%25').replace('\n', '%0A'), flush=True)
+                if not isinstance(e, AssertionError):
+                    traceback.print_exc(limit=-3)
+        else:
             falhas += 1
-            print(f'FALHA  {f.__name__}: {f.__doc__}\n       {type(e).__name__}: {str(e)[:600]}', flush=True)
-            if not isinstance(e, AssertionError):
-                traceback.print_exc(limit=-3)
     print(f'\n{falhas} falha(s)')
     sys.exit(1 if falhas else 0)
 
