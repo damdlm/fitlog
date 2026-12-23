@@ -271,6 +271,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Instalar as bibliotecas do 3D
+        # Antes dos testes: o da dança usa o three.
+        if: matrix.parte == '0/2'
+        run: npm ci --no-audit --no-fund --prefix frontend/avaliacao3d
+
       - name: Regras, fórmulas e corpos
         if: matrix.parte == '0/2'
         run: node --test frontend/avaliacao3d/testes/*.mjs
@@ -279,7 +284,6 @@ jobs:
         if: matrix.parte == '0/2'
         run: |
           cd frontend/avaliacao3d
-          npm ci --no-audit --no-fund
           npm run build
           git diff --exit-code ../../static/js/avaliacao-fisica.min.js \
             || { echo "Rode 'npm run build' em frontend/avaliacao3d e faça o commit do .min.js"; exit 1; }
