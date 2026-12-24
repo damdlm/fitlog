@@ -4,11 +4,12 @@ export const MEDIDAS=['tx','ci','ba','qd','cx','pt','br','an'];
 // Altura da fita em cada volta do tronco (fração da altura), nos pontos da malha: mamilos (na mulher, sobre os
 // seios), cintura mais estreita, umbigo e maior volta do quadril. Fora do ponto, a medida digitada saía certa
 // numa altura e o corpo ficava maior ou menor logo ao lado (quadril de 98 cm aparecia com 102).
-const FR={f:{tx:.737,ci:.652,ba:.605,qd:.487},m:{tx:.725,ci:.640,ba:.603,qd:.492}};
+const FR={f:{tx:.737,ci:.652,ba:.605,qd:.505},m:{tx:.725,ci:.640,ba:.603,qd:.492}};
 const MEMBRO={cx:[3,4,.42],pt:[4,5,.3],br:[0,1,.55],an:[1,2,.22]}; // juntas (índice) e posição
-export const SEIOS=[-.06,.34,.70]; // P, M, G: quanto o seio avança, em dm
+export const SEIOS=[.26,.46,.70]; // P, M, G: quanto o seio avança, em dm
+const QUADRIL={f:{desce:.014,cheio:.10,abre:.20,coxa:.10,frente:.24},m:{desce:.006,cheio:.05,abre:.05,coxa:.12,frente:.12}};
 const LO=[-1,-1.2,-1.6,-1.6,-1.6,-1.6,-1.6,-1.6,-1.6,-1], HI=[1,1.7,2,2,2,2,2,2,2,2.2];
-const LB=90;const NP=10, REG=[.45,.45,.7,.7,.7,.7,.7,.7,.7,.9];
+const LB=90;const NP=10, REG=[.45,.45,.7,.7,.7,.7,.7,.7,.7,2.2];
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function abrir(s){return new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
 
@@ -30,23 +31,45 @@ export class Malha{
     const h=m.cab[sexo],hb=await abrir(h.d),nh=h.na*h.nr;o.cab={na:h.na,nr:h.nr,n:nh,tri:new Uint16Array(hb.buffer.slice(0,nh*6)),off:new Int16Array(hb.buffer.slice(nh*6,nh*12)),bar:hb.slice(nh*12,nh*15)};
     const a=new Int16Array(d.buffer.slice(0,d.byteLength&~1)),q=o.n*3;
     o.alvos=[];for(let i=0;i*q<a.length;i++){const f=new Float32Array(q),b=a.subarray(i*q,i*q+q);for(let k=0;k<q;k++)f[k]=b[k]/1000;o.alvos.push(f)}
-    o._barriga(25);o._separar();if(sexo==='f')o._busto(11);o.seio=0;o._neutro();return o;
+    o._barriga(25);o._separar();if(sexo==='f')o._busto(11);o._quadril(QUADRIL[sexo]);o.seio=sexo==='f'?SEIOS[1]:0;o._neutro();o.seio=0;return o;
   }
   // Barriga: a forma original vem com uma quina em volta do umbigo. Esta é um volume redondo, mais cheio embaixo,
   // que emenda no tronco. O ajuste às medidas usa esta forma.
   _barriga(k){const n=this.n,nb=this.nb,b=this.alvos[0],t=this.alvos[k];let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)};
-    for(let i=0;i<nb;i++){const x=b[i],y=(b[n+i]-y0)/H,z=b[2*n+i],Y=(y-.612)*H,r=(x/1.8)**2+(Y/(Y>0?2.35:1.8))**2,f=r<1?(1-r**1.4)**1.8*s(-.55,.75,z)*(1-s(8,110,Math.max(this.aL[i],this.aR[i])))*(1-.65*s(1.0,1.6,Math.abs(x))*s(.69,.74,y)):0;t[i]=x*.20*f;t[n+i]=-.05*f;t[2*n+i]=1.05*f}}
+    for(let i=0;i<nb;i++){const x=b[i],y=(b[n+i]-y0)/H,z=b[2*n+i],Y=(y-.612)*H,r=(x/1.8)**2+(Y/(Y>0?2.35:1.75))**2,f=r<1?(1-r**1.4)**1.8*s(-.55,.75,z)*(1-s(8,110,Math.max(this.aL[i],this.aR[i])))*(1-.65*s(1.0,1.6,Math.abs(x))*s(.69,.74,y)):0;t[i]=x*.26*f;t[n+i]=-.02*f;t[2*n+i]=.80*f}}
   // Cintura e abdômen independentes. Na malha original a forma da cintura mexia nas costelas e a do abdômen inchava
   // os dois juntos: quando a pessoa tinha um maior que o comum em relação ao outro, o corpo errava até 5 cm.
   _separar(){const n=this.n,nb=this.nb,b=this.alvos[0];let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}
     for(const [ci,ba] of[[12,14],[13,15]]){const A=this.alvos[ci],B=this.alvos[ba];for(let i=0;i<n;i++){const u=Math.max(0,Math.min(1,((b[n+i]-y0)/(y1-y0)-.597)/.053)),w=u*u*(3-2*u);for(let e=0;e<3;e++){const k=e*n+i,v=B[k];A[k]=A[k]*.30+v*w;B[k]=v*(1-w)}}}}
-  // Seios: volume escolhido pela pessoa (P, M ou G, em `seio`), somado ao corpo antes do ajuste. As costelas se
-  // adaptam para a volta total bater com a medida do tórax. Sem isto, tórax maior só alargava as costas.
-  _busto(mais){const n=this.n,nb=this.nb,b=this.alvos[0],B=this.alvos[mais],S=new Float32Array(n*3);let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)};
-    for(let i=0;i<nb;i++){const x=Math.abs(b[i]),sg=b[i]<0?-1:1,z=b[2*n+i],Y=((b[n+i]-y0)/H-.7325)*H,cima=Y>0,r=((x-.71)/(x<.71?.70:.78))**2+(Y/(cima?1.22:.70))**2;if(r>=1)continue;
-      // gota: em cima desce suave do colo, embaixo é cheio e redondo
-      const q=Math.max(0,r)**1.35,bico=.14*Math.exp(-((x-.58)**2+(Y-.07)**2)/.045),f=((1-q)**(cima?1.75:.85)-bico)*s(.05,.80,z)*(1-s(30,110,Math.max(this.aL[i],this.aR[i])));S[i]=sg*.14*f;S[n+i]=-.20*f;S[2*n+i]=f}
-    this.alvoSeio=this.alvos.push(S)-1;for(let i=0;i<n*3;i++)B[i]=B[i]*.70+S[i]*.22}
+  // Seios. A malha original já vem com um par (com mamilo em relevo), que deformava qualquer volume somado por cima.
+  // Primeiro a região vira parede do peito, em todas as formas (cada ponto = média dos vizinhos, com a borda fixa);
+  // depois `seio` (P, M ou G) põe um volume redondo. As costelas se adaptam para a volta bater com o tórax.
+  _busto(mais){const {n,nb,faces:F}=this,b=this.alvos[0],B=this.alvos[mais],S=new Float32Array(n*3);let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)},alt=i=>((b[n+i]-y0)/H-.7325)*H;
+    const viz=new Map();for(let i=0;i<nb;i++){const x=Math.abs(b[i]),Y=alt(i);if(b[2*n+i]>.15&&x>.09&&Math.max(this.aL[i],this.aR[i])<90&&((x-.74)/.86)**2+(Y/(Y>0?1.05:.80))**2<1)viz.set(i,new Set())}
+    for(let t=0;t<this.nf*3;t+=3)for(let k=0;k<3;k++){const v=viz.get(F[t+k]);if(v){v.add(F[t+(k+1)%3]);v.add(F[t+(k+2)%3])}}
+    const L=[...viz].map(([i,v])=>[i,[...v]]),anel=new Map();
+    // faixa em volta da região: alisada de leve, para a emenda não ondular
+    {let den=new Set(viz.keys());for(let k=0;k<3;k++){const novo=new Set(den);for(let t=0;t<this.nf*3;t+=3)if(den.has(F[t])||den.has(F[t+1])||den.has(F[t+2]))for(let q=0;q<3;q++)novo.add(F[t+q]);den=novo}
+      for(const i of den)if(i<nb&&Math.max(this.aL[i],this.aR[i])<150)anel.set(i,new Set());for(let t=0;t<this.nf*3;t+=3)for(let k=0;k<3;k++){const v=anel.get(F[t+k]);if(v){v.add(F[t+(k+1)%3]);v.add(F[t+(k+2)%3])}}}
+    const A=[...anel].map(([i,v])=>[i,[...v]]);for(const T of this.alvos)for(let e=0;e<3;e++){const o=e*n;if(!L.some(([i])=>T[o+i]))continue;for(let v=0;v<60;v++)for(const [i,q] of L){let m=0;for(const k of q)m+=T[o+k];T[o+i]+=1.75*(m/q.length-T[o+i])}
+      for(let v=0;v<10;v++)for(const [i,q] of A){let m=0;for(const k of q)m+=T[o+k];T[o+i]+=.6*(m/q.length-T[o+i])}}
+    for(let i=0;i<nb;i++){const x=Math.abs(b[i]),sg=b[i]<0?-1:1,Y=alt(i),r=((x-.80)/(x<.80?.70:.72))**2+((Y-.05)/(Y>.05?1.02:.68))**2;if(r>=1||b[2*n+i]<0)continue;
+      // colo desce suave, embaixo é cheio; a passagem entre os dois é gradual, sem degrau
+      const f=(1-r)**(.90+.40*s(-.40,.90,Y))*(1-s(40,120,Math.max(this.aL[i],this.aR[i])));S[i]=sg*.20*f;S[n+i]=-.16*f;S[2*n+i]=f}
+    this.alvoSeio=this.alvos.push(S)-1;for(let i=0;i<n*3;i++)B[i]=B[i]*.80+S[i]*.15}
+  // Quadril: na malha original o bumbum fica alto, a lateral desce reta até a coxa e a frente afunda logo abaixo da
+  // barriga. A volta do quadril dava o número certo, mas o corpo parecia ter mais barriga que quadril.
+  _quadril(f){const n=this.n,nb=this.nb,b=this.alvos[0];let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)},g=(x,c,l)=>Math.exp(-(((x-c)/l)**2));
+    const O=[];for(let i=0;i<nb;i++){if(this.aL[i]>40||this.aR[i]>40)continue;const x=b[i],z=b[2*n+i],t=(b[n+i]-y0)/H,ax=Math.abs(x),sg=x<0?-1:1;if(t<.24||t>.68)continue;
+      const tras=s(.15,-.55,z),lado=s(.75,1.65,ax),fr=s(.35,1.0,z);
+      let dx=0,dy=0,dz=0;
+      dy-=f.desce*H*tras*s(.455,.55,t)*(1-s(.56,.66,t));                          // bumbum mais baixo
+      dz-=f.cheio*tras*g(t,.512,.046)*g(ax,.75,.60)*.8-f.cheio*.8*tras*g(t,.565,.030);
+      dx+=sg*f.abre*lado*g(t,.528,.050);                                          // curva do quadril
+      dx-=sg*f.coxa*s(.35,1.5,ax)*s(.28,.40,t)*(1-s(.43,.495,t));                 // coxa afina para baixo
+      dz+=f.frente*fr*g(t,.522,.034)*g(x,0,1.3);                                  // baixo ventre
+      O.push([i,dx,dy,dz])}
+    for(const [i,x,y,z] of O){b[i]+=x;b[n+i]+=y;b[2*n+i]+=z}}
   _neutro(){ // posições neutras e triângulos candidatos de cada medida
     const {n,nb,faces:F}=this;this.neutro=this.misturar(new Float64Array(NP));const v=this.neutro;
     let y0=1e9,y1=-1e9,i0=0,i1=0;for(let i=0;i<nb;i++){const y=v[n+i];if(y<y0){y0=y;i0=i}if(y>y1){y1=y;i1=i}}
@@ -65,7 +88,7 @@ export class Malha{
   }
   coefs(p){const tri=x=>x<0?[-x,1+x,0]:[0,1-x,x],m=tri(p[0]),w=tri(p[1]),c=[[0,1]];
     for(let i=0;i<3;i++)for(let j=0;j<3;j++){const x=m[i]*w[j];if(x)c.push([1+i*3+j,x])}
-    for(let i=0;i<8;i++){const x=p[2+i];if(x)c.push([10+i*2+(x>0?1:0),Math.abs(x)])}if(this.seio)c.push([this.alvoSeio,this.seio]);return c}
+    for(let i=0;i<8;i++){const x=p[2+i];if(x)c.push([10+i*2+(x>0?1:0),Math.abs(x)])}if(this.seio)c.push([this.alvoSeio,this.seio*(1+.18*Math.max(0,p[1]))]);return c}
   misturar(p,out,idx){const n=this.n;out=out||new Float32Array(n*3);const c=this.coefs(p);
     if(idx){for(let e=0;e<3;e++){const o=e*n;for(let q=0;q<idx.length;q++){const i=idx[q]+o;let s=0;for(let k=0;k<c.length;k++)s+=this.alvos[c[k][0]][i]*c[k][1];out[i]=s}}}
     else{out.fill(0);for(const [a,x] of c){const t=this.alvos[a];for(let i=0;i<out.length;i++)out[i]+=t[i]*x}}

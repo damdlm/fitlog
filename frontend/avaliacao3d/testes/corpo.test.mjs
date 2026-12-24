@@ -79,6 +79,38 @@ test('seios P, M e G: mesmo tórax, volume diferente na frente e costas menores'
   assert.ok(costas[2] <= costas[0] + .02, costas.join());
 });
 
+// silhueta por altura (fração da altura): largura, frente e trás do tronco, em cm
+function silhueta(m, ev) {
+  const v = m.misturar(m.ajustar(ev).p), e = m.escala(v, ev.alt), n = m.n;
+  const em = t => { let l = 0, f = -99, a = 99; for (let i = 0; i < m.nb; i++) if (m.aL[i] < 40 && m.aR[i] < 40 && Math.abs((v[n + i] - e.y0) / e.H - t) < .009) { l = Math.max(l, 2 * v[i] * e.k); f = Math.max(f, v[2 * n + i] * e.k); a = Math.min(a, v[2 * n + i] * e.k); } return { l, f, a }; };
+  return { em, volta: t => m.fita(v, 'qd', e, false, t) };
+}
+
+test('f: quadril maior que o abdômen aparece maior no corpo todo', () => {
+  const m = malhas.f; m.seio = SEIOS[1];
+  for (const [peso, ci, ba, qd] of [[58, 68, 76, 100], [66, 80, 90, 100], [74, 88, 100, 106], [80, 88, 99, 111]]) {
+    const s = silhueta(m, { peso, alt: 163, ci, ba, qd }), alturas = [.46, .47, .48, .49, .50, .51, .52, .53, .54, .55, .56, .57];
+    for (const t of alturas) assert.ok(s.volta(t) < qd + 1.5, `${ba}/${qd}: ${s.volta(t).toFixed(1)} cm em ${t}`);
+    const bumbum = alturas.reduce((a, b) => s.em(b).a < s.em(a).a ? b : a);
+    assert.ok(bumbum >= .48 && bumbum <= .53, `bumbum na altura ${bumbum}`);
+    assert.ok(s.em(.505).l > s.em(.58).l + 2.5 && s.em(.505).l > s.em(.605).l + 3, `${ba}/${qd}: quadril não abre`);
+  }
+  m.seio = 0;
+});
+
+test('seios redondos: do colo à base, sobem e descem uma vez só', () => {
+  const m = malhas.f, n = m.n;
+  for (const seio of SEIOS) {
+    m.seio = seio;
+    const v = m.misturar(m.ajustar({ peso: 62, alt: 164, tx: 92, ci: 70, qd: 97 }).p), e = m.escala(v, 164), P = [];
+    for (let i = 0; i < m.nb; i++) { const t = (v[n + i] - e.y0) / e.H, x = v[i] * e.k; if (v[2 * n + i] > 0 && m.aL[i] < 40 && Math.abs(x - 8.5) < 1.6 && t > .69 && t < .80) P.push([t, v[2 * n + i] * e.k]); }
+    const z = []; for (let t = .695; t < .796; t += .01) { const q = P.filter(p => Math.abs(p[0] - t) < .009).map(p => p[1]); if (q.length) z.push(Math.max(...q)); }
+    const topo = z.indexOf(Math.max(...z));
+    z.forEach((x, k) => k && assert.ok(k <= topo ? x > z[k - 1] - .35 : x < z[k - 1] + .35, `seio ${seio}: ${z.map(q => q.toFixed(1))}`));
+  }
+  m.seio = 0;
+});
+
 test('as mesmas medidas desenham sempre o mesmo corpo, em poucas medições', () => {
   const e = { peso: 62, alt: 164, ci: 68, qd: 95 }, m = malhas.f, um = m.ajustar(e).p;
   m.ajustar({ peso: 110, alt: 170, ci: 120 });
