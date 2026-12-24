@@ -69,3 +69,24 @@ test('nomes das poses por gênero e dança fora do automático', () => {
   assert.equal(nomePose('macarena', 'm'), 'Macarena');
   assert.ok(!ORDEM.includes('macarena') && BOTOES.includes('macarena'));
 });
+
+test('troca de pose sem tranco, mesmo interrompida no meio ou saindo da dança', () => {
+  for (const sexo of 'fm') {
+    const r = montar(sexo, CORPOS[sexo][1]);
+    const mede = P => { r.aplicar(P, 0, false); return pontos(r); };
+    const anda = (a, b, ate = 1) => {
+      let antes = mede(typeof a === 'string' ? r.pronta(a) : a), P;
+      for (let t = 0; t <= ate + 1e-9; t += .01) {
+        P = r.misturar(a, b, t);
+        const p = mede(P);
+        p.forEach((q, k) => assert.ok(Number.isFinite(q.x + q.y + q.z) && q.distanceTo(antes[k]) < 6, `${sexo}: ponto ${k} saltou em ${t.toFixed(2)}`));
+        antes = p;
+      }
+      if (ate === 1) mede(r.pronta(b)).forEach((q, k) => assert.ok(q.distanceTo(antes[k]) < .01, `${sexo}: não chega na pose`));
+      return P;
+    };
+    anda('natural', 'forca');
+    anda(anda('forca', 'natural', .45), 'forca');
+    anda(quadro(r, 7.3), 'natural');
+  }
+});

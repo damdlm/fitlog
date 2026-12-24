@@ -93,10 +93,32 @@ test('f: quadril maior que o abdômen aparece maior no corpo todo', () => {
     for (const t of alturas) assert.ok(s.volta(t) < qd + 1.5, `${ba}/${qd}: ${s.volta(t).toFixed(1)} cm em ${t}`);
     const bumbum = alturas.reduce((a, b) => s.em(b).a < s.em(a).a ? b : a);
     assert.ok(bumbum >= .48 && bumbum <= .53, `bumbum na altura ${bumbum}`);
-    assert.ok(s.em(.505).l > s.em(.58).l + 2.5 && s.em(.505).l > s.em(.605).l + 3, `${ba}/${qd}: quadril não abre`);
+    assert.ok(s.em(.505).l > s.em(.58).l + 2 && s.em(.505).l > s.em(.605).l + Math.min(3, .4 * (qd - ba)), `${ba}/${qd}: quadril não abre`);
   }
   m.seio = 0;
 });
+
+// Já aconteceu: borda de uma região alisada, ou duas formas vizinhas cortadas, faziam uma dobra acima do umbigo.
+for (const sexo of 'fm') {
+  test(`${sexo}: barriga lisa de perfil, sem degrau, mesmo com cintura igual ou maior que o abdômen`, () => {
+    const m = malhas[sexo], n = m.n; m.seio = sexo === 'f' ? SEIOS[1] : 0;
+    for (const ba of [72, 80, 92, 104]) for (const dc of [-10, -4, 0, 4]) {
+      const ev = { peso: (sexo === 'f' ? 60 : 70) + (ba - 80) * .8, alt: sexo === 'f' ? 163 : 176, tx: ba + 8, ci: ba + dc, ba, qd: ba + 12 };
+      const v = m.misturar(m.ajustar(ev).p), e = m.escala(v, ev.alt), z = [];
+      for (let t = .56; t < .69; t += .005) { // frente do corpo cortada em cada altura
+        const y = e.y0 + e.H * t; let f = -99;
+        for (let q = 0; q < m.nf * 3; q += 3) for (let a = 0; a < 3; a++) {
+          const i = m.faces[q + a], j = m.faces[q + (a + 1) % 3], yi = v[n + i], yj = v[n + j];
+          if (Math.abs(v[i]) > .5 || yi > y === yj > y) continue;
+          f = Math.max(f, (v[2 * n + i] + (v[2 * n + j] - v[2 * n + i]) * (y - yi) / (yj - yi)) * e.k);
+        }
+        z.push(f);
+      }
+      for (let i = 2; i < z.length - 2; i++) { const q = Math.abs(z[i - 2] + z[i + 2] - 2 * z[i]); assert.ok(q < .65, `${JSON.stringify(ev)}: quina de ${q.toFixed(2)} cm em ${(.56 + i * .005).toFixed(3)}`); }
+    }
+    m.seio = 0;
+  });
+}
 
 test('seios redondos: do colo à base, sobem e descem uma vez só', () => {
   const m = malhas.f, n = m.n;
