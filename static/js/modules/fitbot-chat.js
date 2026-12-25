@@ -24,16 +24,17 @@
     // pool a cada vez, sem nenhuma outra regra (só não repete o mesmo
     // vídeo duas vezes seguidas).
     var VIDEOS_POOL_IDLE = [
-        'Agachamento.mp4', 'agua.mp4', 'alo.mp4', 'batimentos.mp4', 'contagem.mp4',
-        'coracao.mp4', 'danca.mp4', 'duvida.mp4', 'feito.mp4', 'fortao.mp4',
-        'halter.mp4', 'padrao.mp4', 'pensando.mp4', 'piscadinha.mp4', 'prancheta.mp4',
-        'pulso.mp4',
+        'Agachamento.mp4', 'agua.mp4', 'alo.mp4', 'arremesso.mp4', 'beijo.mp4',
+        'bracos.mp4', 'celular.mp4', 'danca.mp4', 'dancando.mp4', 'dancando2.mp4',
+        'duvida.mp4', 'fortao.mp4', 'mao.mp4', 'padrao.mp4', 'pensando.mp4',
+        'piscadinha.mp4', 'prancheta.mp4', 'pulso.mp4', 'saudacao.mp4', 'tchau.mp4',
+        'terra.mp4',
     ];
     var PASTA_VIDEOS = '/static/videos/fitbot/';
     // Todos começam e terminam na mesma posição (8 s), para a troca não
     // aparecer. Ao trocar os arquivos, aumente a versão: o navegador guarda
     // os vídeos pelo endereço.
-    var VERSAO_VIDEOS = '4';
+    var VERSAO_VIDEOS = '5';
     // Duração da troca: o vídeo novo aparece por cima do antigo, que
     // continua opaco embaixo até o fim. Se os dois ficassem transparentes
     // ao mesmo tempo, o fundo do chat apareceria como uma piscada.
