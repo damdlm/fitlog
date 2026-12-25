@@ -252,9 +252,9 @@
     position: absolute;
     left: 10px;
     top: 8px;
-    width: 72px;
+    width: 44px;
     height: auto;
-    opacity: 0.45;
+    opacity: 0.8;
 }
 
 [data-bs-theme="dark"] .fitbot-marca-ia {
