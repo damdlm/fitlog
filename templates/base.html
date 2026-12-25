@@ -899,15 +899,19 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <!-- Robô do chat (ver fitbot-robo.js). Dois vídeos: enquanto um
-                         aparece, o outro carrega a próxima cena. -->
-                    <button type="button" class="fitbot-avatar-frame fitbot-avatar-corner" id="fitbotRobo" aria-label="Brincar com o FitBot" data-fl-sem-onda>
-                        <span class="fitbot-palco" id="fitbotPalco">
-                            <video id="fitbotIdleVideoA" muted loop playsinline tabindex="-1" aria-hidden="true"></video>
-                            <video id="fitbotIdleVideoB" muted loop playsinline tabindex="-1" aria-hidden="true"></video>
-                        </span>
-                    </button>
-                    <div class="fitbot-balao" id="fitbotBalao" role="status"></div>
+                    <!-- Palco do robô (ver fitbot-robo.js). Os vídeos ficam escondidos:
+                         ele é desenhado, recortado, no canvas. -->
+                    <div class="fitbot-cena" id="fitbotCena" data-papel="{{ 'professor' if current_user.is_authenticated and current_user.is_professor() else 'aluno' }}">
+                        <img class="fitbot-marca-ia" src="{{ url_for('static', filename='images/fitbot_marca_ia.png') }}" alt="Animação feita com MiniMax Hailuo AI" width="109" height="18" loading="lazy">
+                        <span class="fitbot-sombra" id="fitbotSombra"></span>
+                        <div class="fitbot-balao" id="fitbotBalao" role="status"></div>
+                        <button type="button" class="fitbot-robo" id="fitbotRobo" aria-label="Brincar com o FitBot" data-fl-sem-onda>
+                            <span class="fitbot-palco" id="fitbotPalco"><canvas id="fitbotTela" width="400" height="600"></canvas></span>
+                        </button>
+                        <video muted playsinline tabindex="-1" aria-hidden="true"></video>
+                        <video muted playsinline tabindex="-1" aria-hidden="true"></video>
+                        <video muted playsinline tabindex="-1" aria-hidden="true"></video>
+                    </div>
 
                     <!-- Mensagens -->
                     <div class="fitbot-messages" id="fitbotMessages">

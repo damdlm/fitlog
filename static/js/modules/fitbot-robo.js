@@ -1,16 +1,19 @@
 /* ============================================================
-   FitBot · O robô do chat (vídeos, entrada/saída e reações)
+   FitBot · O robô do chat
    ============================================================
-   O chat (fitbot-chat.js) avisa o que está acontecendo e o robô reage:
-     abrir / sair / fechar        entra, sai pulando e para tudo
+   Ele vive solto no palco, a faixa do alto do chat: anda, sai por um lado,
+   volta pelo outro, dá para pegar e arrastar. O chat (fitbot-chat.js) avisa
+   o que está acontecendo e ele reage:
+     abrir / sair / fechar        entra andando, sai e para tudo
+     sugerir                      puxa assunto num balão com sugestões
      digitando                    presta atenção em quem escreve
      pensar / responder / erro    acompanha a pergunta
-   Tocar nele também vale. Sem nada acontecendo, sorteia um vídeo atrás
-   do outro e, de vez em quando, sai e espia pela lateral.
 
-   Todos os vídeos têm 8 s e começam e terminam na mesma posição. No fim
-   de um vídeo a troca não aparece; no meio, ele mergulha para baixo do
-   quadro e volta fazendo a cena nova.
+   Vídeos: cada quadro traz a cor em cima e a transparência embaixo
+   (vídeo transparente não funciona igual no iPhone e no Android); o
+   desenho num canvas junta as duas. Todos começam e terminam parados na
+   mesma posição, por isso a troca no fim de um vídeo não aparece. No meio,
+   ele dá uma pirueta e volta fazendo a cena nova.
    ============================================================ */
 (function () {
     'use strict';
@@ -29,7 +32,7 @@
     var ASSUNTOS = [
         [/\b(dor|dores|doi|doendo|doeu|lesao|lesoes|lesion\w*|machuc\w*|fratur\w*|tontura|desmai\w*|hernia)\b/, ['mao']],
         [/\b(obrigad\w*|valeu|vlw|brigad\w*|agradec\w*)\b/, ['piscadinha', 'beijo']],
-        [/\b(agacha\w*|leg press|afundo)\b/, ['Agachamento']],
+        [/\b(agach\w*|leg press|afundo)\b/, ['Agachamento']],
         [/\b(terra|stiff)\b/, ['terra']],
         [/\b(arremesso|desenvolvimento|barra|supino)\b/, ['arremesso']],
         [/\b(biceps|triceps|rosca|muque|braco|bracos)\b/, ['fortao']],
@@ -39,7 +42,7 @@
         [/\b(danca\w*|musica)\b/, ['dancando', 'dancando2']],
         [/^(tchau|ate mais|ate logo|falou)\b/, ['tchau']],
         [/^(oi+|ola|opa|e ai|bom dia|boa tarde|boa noite)\b/, ['alo']],
-        [/\b(ficha|treino de hoje|meu treino|planilha|series|repeticoes)\b/, ['prancheta']],
+        [/\b(ficha|treino de hoje|meu treino|ultimo treino|planilha|series|repeticoes)\b/, ['prancheta']],
     ];
     var CENAS_RESPOSTA = ['saudacao', 'mao'];
 
@@ -49,101 +52,161 @@
         'Beep boop. Quer dizer: oi!', 'Manda a dúvida!',
     ];
     var FRASES_MUITO_TOQUE = ['Assim eu perco a conta das repetições!', 'Descansa esse dedo um minuto!'];
+    var FRASES_NO_AR = ['Ei, me põe no chão!', 'Uhuuu!', 'Tô voando!', 'Isso não estava na ficha!'];
+    var FRASES_POUSO = ['Ufa!', 'Pouso perfeito.', 'De novo! De novo!', 'Contou como salto?'];
     var FRASE_PENSANDO = 'Só um instante, tô pensando…';
 
     var PASTA_VIDEOS = '/static/videos/fitbot/';
     // Ao trocar os arquivos, aumente a versão: o navegador guarda os vídeos
     // pelo endereço.
-    var VERSAO_VIDEOS = '5';
-    var FADE_MS = 300;                 // precisa bater com o CSS (.fitbot-avatar-frame video)
+    var VERSAO_VIDEOS = '6';
     var NOVA_TENTATIVA_MS = 8000;      // sem internet
-    var ESPIAR_CHANCE = 0.25;          // ao fim de um vídeo, sem nada acontecendo
-    var ESPIAR_INTERVALO_MS = 40000;
+    var PASSO_S = 0.375;               // um passo no vídeo andar.mp4
+    var RITMO = 1.3;                   // velocidade em que ele anda
+    var PASSO_LARGURA = 0.24;          // quanto avança por passo, em larguras dele
+    var PASSEIO_CHANCE = 0.45;         // ao fim de um vídeo, sem nada acontecendo
+    var PASSEIO_INTERVALO_MS = 9000;
     var DIGITANDO_INTERVALO_MS = 25000;
-    var FORA = 'translateX(115%)';
 
-    var elQuadro, elPalco, elBalao, ativo, reserva;
-    var aberto = false;
-    var sessao = 0;          // muda ao abrir/fechar; o que ficou pendente da anterior é descartado
-    var ocupado = false;     // no meio de uma troca
-    var pensando = false;
+    var elPalcoTodo, elRobo, elPalco, elSombra, elBalao, elTela, pintor;
+    var ativo, reserva, vAndar, desenhado = null;
+    var larguraTotal = 0, largura = 0, altura = 0;
+    var x = 0, y = 0;        // y < 0: no ar
+    var aberto = false, presente = false;
+    var ordem = 0;           // muda quando o que estava em andamento deixa de valer
+    var ocupado = false;     // andando, na pirueta, no ar...
+    var pensando = false, sugerindo = false, decidiu = false;
     var pedido = null;       // cena pedida por uma reação
-    var vigia = null;
-    var movimento = null;
-    var jaAbriu = false;
-    var ultimaCena = null;
-    var ultimaFalha = 0, ultimaEspiada = 0, ultimoDigitando = 0, irritadoAte = 0;
+    var caminhada = null, voo = null, arrasto = null, movimento = null;
+    var jaAbriu = false, ultimaCena = null, ultimoQuadro = 0;
+    var ultimaFalha = 0, ultimoPasseio = 0, ultimoDigitando = 0, irritadoAte = 0;
     var toques = [];
     var balaoTimeout = null, digitandoTimeout = null;
 
     function sortear(lista, evitar) {
-        var opcoes = lista.filter(function (x) { return x !== evitar; });
+        var opcoes = lista.filter(function (v) { return v !== evitar; });
         if (!opcoes.length) opcoes = lista;
         return opcoes[Math.floor(Math.random() * opcoes.length)];
     }
+
+    function limitar(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
     function menosMovimento() {
         return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
 
-    /* ---------------- Movimento do robô dentro do quadro ---------------- */
+    /* ---------------- Desenho: junta a cor e a transparência ---------------- */
+    function criarPintorGL(tela) {
+        var gl = tela.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+        if (!gl) return null;
+        function parte(tipo, fonte) {
+            var s = gl.createShader(tipo);
+            gl.shaderSource(s, fonte);
+            gl.compileShader(s);
+            return s;
+        }
+        function montar() {
+            var p = gl.createProgram();
+            gl.attachShader(p, parte(gl.VERTEX_SHADER,
+                'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'));
+            gl.attachShader(p, parte(gl.FRAGMENT_SHADER,
+                'precision mediump float;uniform sampler2D t;varying vec2 v;void main(){' +
+                'vec3 c=texture2D(t,vec2(v.x,v.y*.498)).rgb;' +
+                'float m=smoothstep(.08,.92,texture2D(t,vec2(v.x,.502+v.y*.498)).r)*smoothstep(0.,.04,v.x)*smoothstep(0.,.04,1.-v.x);gl_FragColor=vec4(c*m,m);}'));
+            gl.linkProgram(p);
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false;
+            gl.useProgram(p);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+            var a = gl.getAttribLocation(p, 'a');
+            gl.enableVertexAttribArray(a);
+            gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+            gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+            [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+                [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(function (c) {
+                gl.texParameteri(gl.TEXTURE_2D, c[0], c[1]);
+            });
+            return true;
+        }
+        if (!montar()) return null;
+        // O celular pode tomar a placa de vídeo de volta com o app em segundo plano.
+        tela.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
+        tela.addEventListener('webglcontextrestored', montar);
+        return function (video) {
+            if (gl.isContextLost()) return;
+            gl.viewport(0, 0, tela.width, tela.height);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        };
+    }
+
+    function criarPintor2D(tela) {
+        var ctx = tela.getContext('2d');
+        if (!ctx) return null;
+        var apoio = document.createElement('canvas');
+        apoio.width = tela.width;
+        apoio.height = tela.height * 2;
+        var c = apoio.getContext('2d', { willReadFrequently: true });
+        return function (video) {
+            c.drawImage(video, 0, 0, apoio.width, apoio.height);
+            var cor = c.getImageData(0, 0, tela.width, tela.height);
+            var mascara = c.getImageData(0, tela.height, tela.width, tela.height).data;
+            for (var i = 0; i < mascara.length; i += 4) cor.data[i + 3] = limitar((mascara[i] - 20) * 1.19, 0, 255);
+            ctx.putImageData(cor, 0, 0);
+        };
+    }
+
+    var ultimoDesenho = { video: null, tempo: -1 };
+    function desenhar() {
+        if (!desenhado || desenhado.readyState < 2 || !pintor) return;
+        if (ultimoDesenho.video === desenhado && ultimoDesenho.tempo === desenhado.currentTime) return;
+        pintor(desenhado);
+        ultimoDesenho.video = desenhado;
+        ultimoDesenho.tempo = desenhado.currentTime;
+    }
+
+    /* ---------------- Onde ele está ---------------- */
+    function medir() {
+        larguraTotal = elPalcoTodo.clientWidth;
+        largura = elRobo.offsetWidth;
+        altura = elRobo.offsetHeight;
+    }
+
+    // A figura ocupa o meio do quadro: ele pode encostar na beirada sem que
+    // sobre um vão transparente.
+    function minX() { return -largura * 0.1; }
+    function maxX() { return larguraTotal - largura * 0.88; }
+    function casa() { return maxX(); }
+
+    function posicionar(giro) {
+        elRobo.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) rotate(' + (giro || 0).toFixed(1) + 'deg)';
+        var alto = limitar(Math.abs(y) / (altura || 1), 0, 1);
+        elSombra.style.transform = 'translate3d(' + x.toFixed(1) + 'px,0,0) scale(' + (1 - alto * 0.55).toFixed(2) + ')';
+        elSombra.style.opacity = (1 - alto * 0.8).toFixed(2);
+    }
+
+    // Mexe só o corpo (amassar, girar), sem mudar o lugar.
     function mover(quadros, duracao, suavizacao, aoFim) {
-        var fim = quadros[quadros.length - 1].transform;
         if (movimento) { movimento.onfinish = null; movimento.cancel(); movimento = null; }
-        elPalco.style.transform = fim;
         if (menosMovimento() || !elPalco.animate) {
             if (aoFim) aoFim();
             return;
         }
-        movimento = elPalco.animate(quadros, { duration: duracao, easing: suavizacao || 'ease-in-out' });
+        movimento = elPalco.animate(quadros, { duration: duracao, easing: suavizacao || 'ease-in-out', fill: 'forwards' });
         movimento.onfinish = function () {
+            var feito = movimento;
             movimento = null;
             if (aoFim) aoFim();
+            if (feito) feito.cancel();
         };
     }
 
-    // Três pulinhos, inclinando para o lado que anda.
-    function pulinhos(de, ate, inclinacao) {
-        var q = [], n = 6;
-        for (var i = 0; i <= n; i++) {
-            var x = de + (ate - de) * (i / n);
-            var noAr = i % 2 === 1;
-            q.push({
-                transform: 'translate(' + x.toFixed(1) + '%,' + (noAr ? -7 : 0) + '%) rotate(' +
-                    (i === n || i === 0 ? 0 : (noAr ? inclinacao : -inclinacao * 0.4)) + 'deg)',
-                easing: noAr ? 'ease-in' : 'ease-out',
-            });
-        }
-        q[n].transform = ate === 0 ? 'none' : 'translateX(' + ate + '%)';
-        return q;
-    }
-
-    function entrar(aoFim) { mover(pulinhos(115, 0, -5), 1000, 'linear', aoFim); }
-
-    function mergulhar(aoFim) {
-        mover([{ transform: 'none' }, { transform: 'translateY(4%) scaleY(.94)', offset: 0.3 }, { transform: 'translateY(105%)' }],
-            260, 'ease-in', aoFim);
-    }
-
-    function emergir(aoFim) {
-        mover([{ transform: 'translateY(105%)' }, { transform: 'translateY(-5%)', offset: 0.65 }, { transform: 'none' }],
-            380, 'ease-out', aoFim);
+    function amassar(forca) {
+        mover([{ transform: 'none' }, { transform: 'scale(' + (1 + 0.09 * forca) + ',' + (1 - 0.14 * forca) + ')', offset: 0.35 },
+            { transform: 'scale(' + (1 - 0.04 * forca) + ',' + (1 + 0.06 * forca) + ')', offset: 0.7 }, { transform: 'none' }], 320, 'ease-out');
     }
 
     /* ---------------- Vídeos: um aparece, o outro carrega ---------------- */
-    function aguardar(video, evento, limiteMs, continuar) {
-        var feito = false;
-        function seguir() {
-            if (feito) return;
-            feito = true;
-            clearTimeout(limite);
-            video.removeEventListener(evento, seguir);
-            continuar();
-        }
-        var limite = setTimeout(seguir, limiteMs);
-        video.addEventListener(evento, seguir);
-    }
-
     function tocar(video) {
         var p = video.play();
         if (p && p.catch) p.catch(function () {});
@@ -157,12 +220,21 @@
             continuar();
             return;
         }
-        aguardar(video, 'seeked', 600, continuar);
+        var feito = false;
+        function seguir() {
+            if (feito) return;
+            feito = true;
+            clearTimeout(limite);
+            video.removeEventListener('seeked', seguir);
+            continuar();
+        }
+        var limite = setTimeout(seguir, 600);
+        video.addEventListener('seeked', seguir);
         try { video.currentTime = 0; } catch (e) { /* o limite de tempo segue */ }
     }
 
-    // Baixa a cena e deixa pronta. Um pedido novo no mesmo vídeo cancela o
-    // anterior; se falhar, tenta de novo depois (ver vigiar).
+    // Baixa a cena e deixa pronta no primeiro quadro. Um pedido novo no mesmo
+    // vídeo cancela o anterior; se falhar, tenta de novo depois (ver viver).
     function carregar(video, cena, aoPronto) {
         if (video._cena === cena && video._pronto) {
             if (aoPronto) aoPronto();
@@ -204,132 +276,253 @@
         video.load();
     }
 
-    function proximaCena() {
-        return sortear(pensando ? CENAS_PENSANDO : CENAS, ultimaCena);
+    function esvaziar(video) {
+        video._ficha = (video._ficha || 0) + 1;
+        video._cena = null;
+        video._pronto = false;
+        video.pause();
     }
 
     function preparar() {
-        if (aberto && !ocupado && !pedido && !reserva._cena) carregar(reserva, proximaCena());
+        if (aberto && !pedido && !reserva._cena) carregar(reserva, sortear(pensando ? CENAS_PENSANDO : CENAS, ultimaCena));
     }
 
-    // Troca o vídeo que aparece. O novo surge por cima do antigo, que segue
-    // opaco embaixo: assim o fundo não pisca. `seco`: sem esmaecer, para
-    // quando o robô está fora do quadro.
-    function mostrar(seco, aoAparecer, aoFim) {
-        var novo = reserva, antigo = ativo, s = sessao;
-        ocupado = true;
-        voltarAoInicio(novo, function () {
-            if (s !== sessao) return;
-            aguardar(novo, 'playing', 400, function () {
-                if (s !== sessao) return;
-                elPalco.classList.toggle('sem-fade', !!seco);
-                ativo = novo;
-                reserva = antigo;
-                ultimaCena = novo._cena;
-                if (antigo.classList.contains('is-active')) {
-                    antigo.classList.add('is-leaving');
-                    antigo.classList.remove('is-active');
-                }
-                novo.classList.add('is-active');
-                if (aoAparecer) aoAparecer();
-                setTimeout(function () {
-                    if (s !== sessao) return;
-                    antigo.classList.remove('is-leaving');
-                    antigo.pause();
-                    antigo._cena = null;
-                    antigo._pronto = false;
-                    if (aoFim) aoFim(); else liberar();
-                }, seco ? 60 : FADE_MS + 50);
-            });
-            tocar(novo);
-        });
+    // Passa a mostrar o vídeo que estava esperando.
+    function trocar() {
+        var antigo = ativo;
+        ativo = reserva;
+        reserva = antigo;
+        ultimaCena = ativo._cena;
+        ativo._pronto = false;
+        decidiu = false;
+        desenhado = ativo;
+        tocar(ativo);
+        vAndar.pause();
+        if (antigo) esvaziar(antigo);
+        preparar();
+    }
+
+    // Parado, na posição em que todos os vídeos começam?
+    function emPose() {
+        if (!desenhado || desenhado === vAndar) return true;
+        return desenhado.ended || desenhado.currentTime < 0.12 || desenhado.duration - desenhado.currentTime < 0.05;
     }
 
     function liberar() {
         ocupado = false;
-        if (pedido) atender(); else preparar();
+        if (pedido) atender();
     }
 
     /* ---------------- Reações ---------------- */
-    // `calmo`: espera o vídeo atual terminar, sem mergulhar.
+    // `calmo`: espera o vídeo atual terminar.
     function reagir(cena, calmo) {
         if (!aberto) return;
         pedido = { cena: cena, calmo: !!calmo || menosMovimento() };
-        if (!ocupado) atender();
+        if (caminhada) caminhada.parar = true;   // para no próximo passo
+        atender();
     }
 
     function atender() {
-        var p = pedido, s = sessao;
-        if (ativo._cena === p.cena && ativo.classList.contains('is-active') && ativo.currentTime < 4) {
+        var p = pedido, o = ordem;
+        if (presente && desenhado === ativo && ativo._cena === p.cena && ativo.currentTime < 4) {
             pedido = null;   // já está fazendo isso
             preparar();
             return;
         }
         carregar(reserva, p.cena, function () {
-            if (s !== sessao || pedido !== p || ocupado) return;
+            if (pedido !== p || o !== ordem || ocupado || !presente) return;   // liberar() ou viver() retomam
             pedido = null;
-            if (!ativo.classList.contains('is-active')) return;   // vigiar() faz a entrada
-            var falta = ativo.duration - ativo.currentTime;
-            if (p.calmo || !(falta > 0.4)) return;                // vigiar() troca no fim
-            if (ativo.currentTime < 0.3) {
-                mostrar(false);
-            } else if (falta < 1.5) {
-                ativo.playbackRate = 2;                            // está acabando: só apressa
-            } else {
-                ocupado = true;
-                mergulhar(function () {
-                    if (s !== sessao) return;
-                    mostrar(true, null, function () { emergir(liberar); });
-                });
+            if (emPose()) { trocar(); return; }
+            if (p.calmo) return;                                  // viver() troca no fim
+            if (desenhado.duration - desenhado.currentTime < 1.2) {
+                desenhado.playbackRate = 2;                       // está acabando: só apressa
+                return;
             }
+            pirueta();
         });
+    }
+
+    // De perfil ele some por um instante: é aí que o vídeo muda.
+    function pirueta() {
+        var o = ordem;
+        ocupado = true;
+        mover([{ transform: 'none' }, { transform: 'translateY(3%) scale(1.05,.92)', offset: 0.35 }, { transform: 'translateY(-14%) scale(.02,1.05)' }],
+            230, 'ease-in', function () {
+                if (o !== ordem) return;
+                trocar();
+                mover([{ transform: 'translateY(-14%) scale(.02,1.05)' }, { transform: 'translateY(-8%) scale(1.06,1)', offset: 0.45 },
+                    { transform: 'scale(1.05,.93)', offset: 0.75 }, { transform: 'none' }], 360, 'ease-out', function () {
+                    if (o === ordem) liberar();
+                });
+            });
+    }
+
+    /* ---------------- Andar ---------------- */
+    // Anda até `destino` em passos inteiros, para acabar com os pés no chão.
+    function andar(destino, aoChegar) {
+        var passo = largura * PASSO_LARGURA;
+        var n = Math.max(1, Math.round(Math.abs(destino - x) / passo));
+        ocupado = true;
+        calar();
+        caminhada = { de: x, lado: destino < x ? -1 : 1, passo: Math.abs(destino - x) / n, n: n, t: 0, aoChegar: aoChegar, parar: false };
+        vAndar.playbackRate = RITMO;
+        desenhado = vAndar;
+        tocar(vAndar);
+        if (ativo) ativo.pause();
+    }
+
+    function continuarCaminhada(dt) {
+        var c = caminhada, antes = c.t;
+        c.t += dt * RITMO / PASSO_S;
+        if (c.parar && Math.floor(c.t) > Math.floor(antes)) c.n = Math.min(c.n, Math.floor(c.t));
+        var feito = Math.min(c.t, c.n);
+        x = c.de + c.lado * c.passo * feito;
+        posicionar(c.lado * 2.5);
+        if (feito < c.n) return;
+        caminhada = null;
+        posicionar(0);
+        voltarAoInicio(vAndar, function () {});
+        if (c.aoChegar) c.aoChegar(c.parar); else liberar();
+    }
+
+    function passear() {
+        ultimoPasseio = Date.now();
+        var sorte = Math.random(), o = ordem;
+        if (sorte < 0.25) {            // sai por um lado e volta pelo outro
+            var direita = x > larguraTotal / 2 - largura / 2;
+            andar(direita ? larguraTotal + 8 : -largura - 8, function (parou) {
+                if (parou) { liberar(); return; }
+                x = direita ? -largura - 8 : larguraTotal + 8;
+                posicionar(0);
+                andar(minX() + (maxX() - minX()) * (0.25 + Math.random() * 0.5));
+            });
+        } else if (sorte < 0.45) {     // sai, espia pela beirada e volta
+            andar(larguraTotal + 8, function (parou) {
+                if (parou) { liberar(); return; }
+                setTimeout(function () { if (o === ordem) espiar(); }, 700);
+            });
+        } else {                       // vai para outro ponto
+            var meio = (minX() + maxX()) / 2, vao = maxX() - minX();
+            andar(x > meio ? minX() + vao * Math.random() * 0.4 : maxX() - vao * Math.random() * 0.4);
+        }
     }
 
     function espiar() {
-        var s = sessao;
-        ocupado = true;
-        ultimaEspiada = Date.now();
-        mover(pulinhos(0, 115, 5), 900, 'linear', function () {
-            if (s !== sessao) return;
-            mostrar(true, null, function () {
-                mover([
-                    { transform: FORA }, { transform: FORA, offset: 0.3 },
-                    { transform: 'translateX(52%) rotate(-9deg)', offset: 0.5 },
-                    { transform: 'translateX(52%) rotate(-9deg)', offset: 0.78 },
-                    { transform: FORA },
-                ], 2300, 'ease-in-out', function () {
-                    if (s !== sessao) return;
-                    entrar(liberar);
-                });
-            });
+        var o = ordem, espia = larguraTotal - largura * 0.48;
+        voar(espia, 0, 350, -9, function () {
+            setTimeout(function () {
+                if (o !== ordem) return;
+                voar(larguraTotal + 8, 0, 260, 0, function () { andar(casa()); });
+            }, 900);
         });
     }
 
-    // Olha o andamento do vídeo e decide a troca. Pelo tempo do próprio
-    // vídeo, e não por relógio: se ele engasgar, a troca espera.
-    function vigiar() {
-        if (!aberto || ocupado) return;
-        if (!ativo.classList.contains('is-active')) {
-            if (reserva._pronto) {
-                mostrar(true, null, function () { entrar(liberar); });
-            } else if (!reserva._cena && Date.now() - ultimaFalha > NOVA_TENTATIVA_MS) {
-                carregar(reserva, 'alo');
+    /* ---------------- No ar: arrastar, soltar ---------------- */
+    // Desliza até um ponto.
+    function voar(paraX, paraY, duracao, giro, aoFim) {
+        voo = { x0: x, y0: y, x1: paraX, y1: paraY, t: 0, d: duracao / 1000, giro: giro || 0, aoFim: aoFim };
+    }
+
+    function continuarVoo(dt) {
+        var v = voo;
+        if (v.queda) {
+            v.vy += 2600 * dt;
+            y += v.vy * dt;
+            if (y >= 0) {
+                y = 0;
+                if (v.quiques >= 2 || v.vy < 260) {
+                    voo = null;
+                    posicionar(0);
+                    v.aoFim();
+                    return;
+                }
+                if (!v.quiques) amassar(1.3);
+                v.quiques++;
+                v.vy = -v.vy * 0.32;
             }
+            v.giro *= 0.9;
+            posicionar(v.giro);
             return;
         }
-        if (!reserva._cena) {
-            if (Date.now() - ultimaFalha > NOVA_TENTATIVA_MS) preparar();
-            return;
+        v.t = Math.min(1, v.t + dt / v.d);
+        var k = v.t * v.t * (3 - 2 * v.t);
+        x = v.x0 + (v.x1 - v.x0) * k;
+        y = v.y0 + (v.y1 - v.y0) * k;
+        posicionar(v.giro * k);
+        if (v.t >= 1) {
+            voo = null;
+            v.aoFim();
         }
-        var falta = ativo.duration - ativo.currentTime;
-        if (!reserva._pronto || !(falta <= FADE_MS / 1000 + 0.05)) return;
-        var livre = !pensando && !pedido && !menosMovimento() && !elPalco.classList.contains('is-atento');
-        if (livre && Date.now() - ultimaEspiada > ESPIAR_INTERVALO_MS && Math.random() < ESPIAR_CHANCE) espiar();
-        else mostrar(false);
+    }
+
+    function aoPegar(e) {
+        if (!aberto || !presente || (e.button && e.button !== 0)) return;
+        arrasto = { id: e.pointerId, px: e.clientX, py: e.clientY, x0: x, y0: y, puxou: false, giro: 0, ux: e.clientX };
+        try { elRobo.setPointerCapture(e.pointerId); } catch (err) { /* segue sem captura */ }
+    }
+
+    function aoPuxar(e) {
+        if (!arrasto || arrasto.id !== e.pointerId) return;
+        var dx = e.clientX - arrasto.px, dy = e.clientY - arrasto.py;
+        if (!arrasto.puxou) {
+            if (Math.abs(dx) + Math.abs(dy) < 9 || menosMovimento()) return;
+            arrasto.puxou = true;
+            // Larga o que estava fazendo e fica esperneando.
+            ordem++;
+            ocupado = true;
+            caminhada = voo = null;
+            mover([{ transform: 'none' }], 1);
+            vAndar.playbackRate = 2;
+            desenhado = vAndar;
+            tocar(vAndar);
+            if (ativo) ativo.pause();
+            elRobo.classList.add('is-segurado');
+            if (!sugerindo) falar(sortear(FRASES_NO_AR));
+        }
+        arrasto.giro = limitar(arrasto.giro * 0.7 + (e.clientX - arrasto.ux) * 1.1, -24, 24);
+        arrasto.ux = e.clientX;
+        x = limitar(arrasto.x0 + dx, minX(), maxX());
+        y = arrasto.y0 + dy;
+        posicionar(arrasto.giro);
+        encostarBalao();
+    }
+
+    function aoSoltar(e) {
+        if (!arrasto || arrasto.id !== e.pointerId) return;
+        var a = arrasto, o = ordem;
+        arrasto = null;
+        if (!a.puxou) return;          // foi só um toque: ver aoTocar
+        elRobo.classList.remove('is-segurado');
+        elRobo._arrastou = Date.now();
+        function pousou() {
+            voltarAoInicio(vAndar, function () {});
+            if (o !== ordem) return;
+            if (!sugerindo) falar(sortear(FRASES_POUSO));
+            reserva._cena || preparar();
+            liberar();
+        }
+        if (y < 0) {
+            voo = { queda: true, vy: 0, quiques: 0, giro: a.giro, aoFim: pousou };
+        } else {
+            voar(x, 0, 380, 0, function () { amassar(1); pousou(); });
+        }
+    }
+
+    /* ---------------- Balão ---------------- */
+    // Do lado dele em que há mais espaço.
+    function encostarBalao() {
+        var aDireita = x + largura / 2 > larguraTotal / 2;
+        elBalao.classList.toggle('is-direita', !aDireita);
+        var vao = largura * 0.06;
+        elBalao.style.right = aDireita ? Math.max(8, larguraTotal - x - vao) + 'px' : 'auto';
+        elBalao.style.left = aDireita ? 'auto' : Math.max(8, x + largura - vao) + 'px';
+        elBalao.style.maxWidth = Math.max(120, (aDireita ? x + vao : larguraTotal - x - largura + vao) - 12) + 'px';
     }
 
     function falar(texto) {
+        sugerindo = false;
         elBalao.textContent = texto;
+        encostarBalao();
         elBalao.classList.add('is-visible');
         clearTimeout(balaoTimeout);
         balaoTimeout = setTimeout(calar, 2800);
@@ -337,17 +530,22 @@
 
     function calar() {
         clearTimeout(balaoTimeout);
+        sugerindo = false;
         elBalao.classList.remove('is-visible');
     }
 
+    // Retoma o vídeo que o aparelho pausou por conta própria.
+    function acordar() {
+        if (!aberto || document.hidden || !desenhado || !desenhado.paused || desenhado.ended) return;
+        if (desenhado === ativo || caminhada || arrasto) tocar(desenhado);
+    }
+
     function aoTocar() {
-        if (!aberto) return;
+        if (!aberto || !presente) return;
+        acordar();
         var agora = Date.now();
-        if (agora < irritadoAte) return;
-        if (!ocupado) {
-            mover([{ transform: 'none' }, { transform: 'scale(1.06,.9) translateY(5%)', offset: 0.35 },
-                { transform: 'scale(.97,1.05) translateY(-3%)', offset: 0.7 }, { transform: 'none' }], 300, 'ease-out');
-        }
+        if (agora < irritadoAte || (elRobo._arrastou && agora - elRobo._arrastou < 400)) return;
+        if (!ocupado) amassar(1);
         if (pensando) {
             falar(FRASE_PENSANDO);
             return;
@@ -379,65 +577,187 @@
         return sortear(CENAS_RESPOSTA, ultimaCena);
     }
 
+    /* ---------------- A cada quadro ---------------- */
+    function viver(agora) {
+        if (!aberto) return;
+        requestAnimationFrame(viver);
+        var dt = Math.min(0.05, Math.max(0, (agora - ultimoQuadro) / 1000));
+        ultimoQuadro = agora;
+        if (caminhada) continuarCaminhada(dt);
+        if (voo) continuarVoo(dt);
+        decidir();
+        desenhar();
+    }
+
+    // O que fazer agora? Pelo tempo do próprio vídeo, e não por relógio: se
+    // ele engasgar, a troca espera.
+    function decidir() {
+        if (ocupado || arrasto) return;
+        var podeTentar = Date.now() - ultimaFalha > NOVA_TENTATIVA_MS;
+        if (!vAndar._cena && podeTentar) carregar(vAndar, 'andar');
+        if (!reserva._cena && podeTentar) {
+            if (presente) preparar(); else carregar(reserva, 'alo');
+        }
+        if (!presente) {
+            medir();   // a janela do chat ainda pode estar abrindo
+            if (largura && vAndar._pronto && reserva._pronto) entrar();
+            return;
+        }
+        if (!(desenhado === vAndar || desenhado.ended)) return;
+        var livre = !pensando && !pedido && !sugerindo && !menosMovimento() &&
+            !elBalao.classList.contains('is-visible') && !elPalco.classList.contains('is-atento');
+        if (livre && !decidiu && desenhado !== vAndar) {
+            decidiu = true;
+            if (Date.now() - ultimoPasseio > PASSEIO_INTERVALO_MS && Math.random() < PASSEIO_CHANCE) {
+                passear();
+                return;
+            }
+        }
+        if (reserva._pronto) trocar();
+    }
+
+    function entrar() {
+        presente = true;
+        y = 0;
+        elPalcoTodo.classList.add('is-presente');
+        if (menosMovimento()) {
+            x = casa();
+            posicionar(0);
+            trocar();
+            return;
+        }
+        x = larguraTotal + 8;
+        posicionar(0);
+        andar(casa());
+    }
+
     /* ---------------- O que o chat chama ---------------- */
     var robo = {
         iniciar: function () {
-            elQuadro = document.getElementById('fitbotRobo');
+            elPalcoTodo = document.getElementById('fitbotCena');
+            elRobo = document.getElementById('fitbotRobo');
             elPalco = document.getElementById('fitbotPalco');
+            elSombra = document.getElementById('fitbotSombra');
             elBalao = document.getElementById('fitbotBalao');
-            ativo = document.getElementById('fitbotIdleVideoA');
-            reserva = document.getElementById('fitbotIdleVideoB');
-            if (!elQuadro || !elPalco || !elBalao || !ativo || !reserva) return;
-            elQuadro.addEventListener('click', aoTocar);
+            elTela = document.getElementById('fitbotTela');
+            if (!elPalcoTodo || !elRobo || !elPalco || !elSombra || !elBalao || !elTela) {
+                elPalcoTodo = null;
+                return;
+            }
+            elRobo.addEventListener('click', aoTocar);
+            elRobo.addEventListener('pointerdown', aoPegar);
+            elRobo.addEventListener('pointermove', aoPuxar);
+            elRobo.addEventListener('pointerup', aoSoltar);
+            elRobo.addEventListener('pointercancel', aoSoltar);
+            // Tocou na conversa: tira as sugestões da frente.
+            elPalcoTodo.parentNode.addEventListener('pointerdown', function (e) {
+                if (sugerindo && !elPalcoTodo.contains(e.target)) calar();
+            });
+            // O iPhone pausa os vídeos quando o app vai para segundo plano.
+            document.addEventListener('visibilitychange', acordar);
+            window.addEventListener('resize', function () {
+                if (!aberto || !presente) return;
+                medir();
+                if (!caminhada && !voo && !arrasto) {
+                    x = limitar(x, minX(), maxX());
+                    posicionar(0);
+                }
+                encostarBalao();
+            });
         },
         abrir: function () {
-            if (!elPalco || aberto) return;
+            if (!elPalcoTodo) return;
+            if (aberto) robo.fechar();   // reabriu antes de terminar de fechar
+            if (!pintor) {
+                // Só ao abrir o chat pela primeira vez: quem nunca abre não paga por isso.
+                pintor = criarPintorGL(elTela) || criarPintor2D(elTela);
+                var videos = elPalcoTodo.querySelectorAll('video');
+                ativo = videos[0];
+                reserva = videos[1];
+                vAndar = videos[2];
+                vAndar.loop = true;
+            }
             aberto = true;
-            sessao++;
-            ocupado = false;
-            elPalco.style.transform = FORA;
-            ultimaEspiada = Date.now();
+            presente = ocupado = decidiu = false;
+            ordem++;
+            desenhado = null;
+            ultimoPasseio = Date.now();
+            ultimoQuadro = performance.now();
+            if (!vAndar._cena) carregar(vAndar, 'andar');
             carregar(reserva, jaAbriu ? sortear(['alo', 'tchau', 'saudacao'], ultimaCena) : 'alo');
             jaAbriu = true;
-            vigia = setInterval(vigiar, 80);
+            requestAnimationFrame(viver);
             // "pensando" é a reação mais urgente: deixa baixado, menos para
             // quem pediu economia de dados.
-            var s = sessao, rede = navigator.connection;
+            var o = ordem, rede = navigator.connection;
             setTimeout(function () {
-                if (s === sessao && !(rede && rede.saveData) && window.fetch) {
+                if (o === ordem && !(rede && rede.saveData) && window.fetch) {
                     fetch(PASTA_VIDEOS + 'pensando.mp4?v=' + VERSAO_VIDEOS).then(function (r) { return r.blob(); }).catch(function () {});
                 }
             }, 2500);
         },
-        // O chat começou a fechar: sai pulando enquanto a janela some.
+        // Puxa assunto: sugestões para tocar, ao lado dele.
+        sugerir: function (frase, opcoes, aoEscolher) {
+            if (!elPalcoTodo) return;
+            var o = ordem, tentativas = 0;
+            (function esperar() {
+                if (o !== ordem || !aberto || pensando) return;
+                if (!presente || ocupado) {   // só depois que ele chegar
+                    if (tentativas++ < 40) setTimeout(esperar, 250);
+                    return;
+                }
+                elBalao.textContent = '';
+                var titulo = document.createElement('span');
+                titulo.textContent = frase;
+                elBalao.appendChild(titulo);
+                opcoes.forEach(function (texto) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'fitbot-sugestao';
+                    b.textContent = texto;
+                    b.addEventListener('click', function () {
+                        calar();
+                        aoEscolher(texto);
+                    });
+                    elBalao.appendChild(b);
+                });
+                encostarBalao();
+                clearTimeout(balaoTimeout);
+                sugerindo = true;
+                elBalao.classList.add('is-visible');
+            })();
+        },
+        // O chat começou a fechar: sai correndo enquanto a janela some.
         sair: function () {
             if (!aberto) return;
-            sessao++;
+            ordem++;
             ocupado = true;
+            caminhada = arrasto = null;
             calar();
-            mover([{ transform: 'none' }, { transform: 'translate(45%,-7%) rotate(6deg)', offset: 0.5 }, { transform: FORA }], 320, 'ease-in');
+            if (presente) voar(larguraTotal + 8, 0, 300, 9, function () {});
         },
         fechar: function () {
-            aberto = false;
-            sessao++;
+            aberto = presente = false;
+            ordem++;
             ocupado = pensando = false;
-            pedido = null;
+            pedido = caminhada = voo = arrasto = null;
             toques = [];
-            clearInterval(vigia);
             clearTimeout(digitandoTimeout);
-            if (!elPalco) return;
+            if (!pintor) return;
             calar();
+            elRobo.classList.remove('is-segurado');
             elPalco.classList.remove('is-atento');
-            [ativo, reserva].forEach(function (v) {
-                v._ficha = (v._ficha || 0) + 1;
-                v._cena = null;
-                v._pronto = false;
-                v.pause();
-                v.classList.remove('is-active', 'is-leaving');
-            });
+            elPalcoTodo.classList.remove('is-presente');
+            if (movimento) { movimento.onfinish = null; movimento.cancel(); movimento = null; }
+            esvaziar(ativo);
+            esvaziar(reserva);
+            // A caminhada continua carregada para a próxima vez.
+            if (vAndar._pronto) voltarAoInicio(vAndar, function () {});
+            else esvaziar(vAndar);
         },
         digitando: function () {
             if (!aberto || pensando) return;
+            if (sugerindo) calar();
             elPalco.classList.add('is-atento');
             clearTimeout(digitandoTimeout);
             digitandoTimeout = setTimeout(function () { elPalco.classList.remove('is-atento'); }, 2500);
@@ -449,6 +769,7 @@
         pensar: function () {
             if (!aberto) return;
             pensando = true;
+            calar();
             elPalco.classList.remove('is-atento');
             reagir('pensando');
         },
@@ -466,6 +787,13 @@
             reagir('saudacao', true);
         },
         cenaDoAssunto: cenaDoAssunto,
+        // Para os testes (tests/ux/fitbot.py).
+        estado: function () {
+            return {
+                presente: presente, ocupado: ocupado, x: x, y: y, minX: minX(), maxX: maxX(), total: larguraTotal, largura: largura,
+                cena: !presente || !desenhado ? null : (desenhado === vAndar ? (caminhada ? 'andar' : 'parado') : ativo._cena),
+            };
+        },
     };
 
     window.FitBotRobo = robo;

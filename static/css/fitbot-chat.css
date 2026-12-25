@@ -147,55 +147,125 @@
     min-height: 0; /* permite o filho .fitbot-messages encolher/rolar dentro do flex */
 }
 
-/* ---- Quadro do robô ---- */
-.fitbot-avatar-frame {
-    position: relative;
-    aspect-ratio: 2 / 3; /* mesma proporção dos vídeos (768x1152) — sem sobra de fundo nas laterais */
-    border-radius: 16px;
-    overflow: hidden;
-    display: block;
-    padding: 0;
-    background: #fff; /* igual ao fundo dos vídeos: o robô entra e sai de um quadro fixo */
-    cursor: pointer;
-    touch-action: manipulation; /* tocar várias vezes não dá zoom */
-    -webkit-tap-highlight-color: transparent;
+/* ---- Palco do robô ----
+   Faixa no alto do chat em que ele vive; as mensagens passam por baixo. */
+.fitbot-widget {
+    --robo-alt: 168px;
 }
 
-.fitbot-avatar-frame:focus-visible {
-    outline: 2px solid #F28C33;
-    outline-offset: 2px;
-}
-
-/* É o palco que se move (fitbot-robo.js); o quadro fica parado. Começa
-   fora, até o primeiro vídeo carregar. */
-.fitbot-palco {
+.fitbot-cena {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--robo-alt);
+    z-index: 5;
+    pointer-events: none; /* só ele e o balão recebem toque */
+    background: linear-gradient(to bottom, var(--fl-c-sup, #fff) 86%, transparent);
+}
+
+/* Fora da vista, mas "visíveis": o iPhone para vídeos com display:none. */
+.fitbot-cena video {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2px;
+    height: 2px;
+    opacity: 0.01;
+}
+
+.fitbot-robo {
+    position: absolute;
+    left: 0;
+    bottom: -4px; /* os pés ficam um pouco acima da borda do vídeo */
+    height: var(--robo-alt);
+    aspect-ratio: 2 / 3;
+    padding: 0;
+    border: none;
+    background: none;
+    visibility: hidden;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none; /* arrastar é com ele, não com a página */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    transform-origin: 46% 30%; /* gira pela cabeça, de onde é segurado */
+    will-change: transform;
+}
+
+.fitbot-cena.is-presente .fitbot-robo {
+    visibility: visible;
+}
+
+.fitbot-robo.is-segurado {
+    cursor: grabbing;
+}
+
+.fitbot-robo:focus-visible {
+    outline: 2px solid #F28C33;
+    outline-offset: -6px;
+    border-radius: 16px;
+}
+
+.fitbot-palco,
+.fitbot-palco canvas {
     display: block;
-    transform: translateX(115%);
-    transform-origin: 50% 100%;
+    width: 100%;
+    height: 100%;
+    transform-origin: 46% 91%; /* amassa e gira sobre os pés */
+}
+
+.fitbot-palco canvas {
+    transition: transform .25s ease-out;
 }
 
 /* Quem escreve tem a atenção dele: chega mais perto. */
-.fitbot-palco video {
-    transform-origin: 50% 100%;
-}
-
-.fitbot-palco.is-atento video {
+.fitbot-palco.is-atento canvas {
     transform: scale(1.06) rotate(-2deg);
 }
 
-.fitbot-palco.sem-fade video {
-    transition: none;
+.fitbot-sombra {
+    position: absolute;
+    left: calc(var(--robo-alt) * 0.1);
+    bottom: calc(var(--robo-alt) * 0.055);
+    width: calc(var(--robo-alt) * 0.42);
+    height: calc(var(--robo-alt) * 0.055);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.34), transparent);
+    visibility: hidden;
 }
 
-/* ---- Balão de fala, à esquerda do robô ---- */
+.fitbot-cena.is-presente .fitbot-sombra {
+    visibility: visible;
+}
+
+[data-bs-theme="dark"] .fitbot-sombra {
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.75), transparent);
+}
+
+/* Marca da ferramenta que gerou os vídeos; veio deles, só mudou de lugar. */
+.fitbot-marca-ia {
+    position: absolute;
+    left: 10px;
+    top: 8px;
+    width: 72px;
+    height: auto;
+    opacity: 0.45;
+}
+
+[data-bs-theme="dark"] .fitbot-marca-ia {
+    filter: invert(1);
+}
+
+/* ---- Balão de fala ---- */
 .fitbot-balao {
     position: absolute;
-    top: 30px;
-    right: 112px;
-    z-index: 5;
-    max-width: min(210px, calc(100% - 128px));
+    top: calc(var(--robo-alt) * 0.17);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     padding: 8px 12px;
     border-radius: 14px;
     border-bottom-right-radius: 4px;
@@ -206,10 +276,16 @@
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18);
     opacity: 0;
     visibility: hidden;
-    transform: translateX(8px) scale(0.94);
-    transform-origin: 100% 80%;
+    transform: scale(0.9);
+    transform-origin: 100% 70%;
     transition: opacity .18s ease, transform .18s ease, visibility 0s .18s;
-    pointer-events: none;
+    z-index: 1;
+}
+
+.fitbot-balao.is-direita {
+    border-bottom-right-radius: 14px;
+    border-bottom-left-radius: 4px;
+    transform-origin: 0 70%;
 }
 
 .fitbot-balao.is-visible {
@@ -219,50 +295,29 @@
     transition: opacity .18s ease, transform .18s ease;
 }
 
+.fitbot-balao.is-visible .fitbot-sugestao {
+    pointer-events: auto;
+}
+
+.fitbot-sugestao {
+    padding: 7px 11px;
+    border: 1px solid #F28C33;
+    border-radius: 12px;
+    background: var(--fl-c-sup, #fff);
+    color: var(--fl-c-txt, #2D2D2D);
+    font-size: 0.82rem;
+    line-height: 1.25;
+    text-align: left;
+    touch-action: manipulation;
+}
+
+.fitbot-sugestao:active {
+    transform: scale(0.97);
+}
+
 /* A janela some um pouco mais devagar, para dar tempo de ele sair. */
 #fitbotModal.fade {
     transition-duration: .3s;
-}
-
-/* Isolado no cantinho superior direito, flutuando por cima das
-   mensagens -- sem nome, sem status, só a animação. O quadro fica
-   parado (sem efeito de pulsar). Tamanho cresce nos breakpoints
-   maiores (ver media queries no fim do arquivo). */
-.fitbot-avatar-corner {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    width: 90px;
-    z-index: 5;
-    border: none;
-    box-shadow: none;
-    opacity: 1;
-    transition: opacity .4s ease;
-}
-
-.fitbot-avatar-frame video {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0;
-    /* Precisa bater com FADE_MS no fitbot-robo.js. */
-    transition: opacity .3s ease-in-out, transform .25s ease-out;
-}
-
-/* O vídeo novo (.is-active) aparece por cima do antigo (.is-leaving), que
-   segue opaco até a troca acabar: assim o fundo do chat nunca aparece
-   entre os dois. Nunca usar display:none, para não pegar quadro preto. */
-.fitbot-avatar-frame video.is-active {
-    opacity: 1;
-    z-index: 2;
-}
-
-.fitbot-avatar-frame video.is-leaving {
-    opacity: 1;
-    z-index: 1;
-    transition: none;
 }
 
 /* ---- Área de mensagens ---- */
@@ -271,7 +326,7 @@
     min-height: 0; /* necessário pro overflow funcionar dentro de flex */
     overflow-y: auto;
     padding: 16px;
-    padding-top: 116px; /* abre espaço pro avatar flutuante no canto não tampar a 1ª mensagem */
+    padding-top: calc(var(--robo-alt) + 10px); /* abaixo do palco do robô */
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -493,20 +548,13 @@
 
 /* Tablet */
 @media (min-width: 576px) {
-    .fitbot-avatar-corner {
-        top: 14px;
-        right: 16px;
-        width: 95px;
-    }
-
-    .fitbot-balao {
-        right: 124px;
-        top: 36px;
+    .fitbot-widget {
+        --robo-alt: 186px;
     }
 
     .fitbot-messages {
         padding: 20px 20px 16px;
-        padding-top: 122px;
+        padding-top: calc(var(--robo-alt) + 10px);
         gap: 14px;
     }
 
@@ -517,20 +565,13 @@
 
 /* Desktop -- quadro do robô maior, como pedido */
 @media (min-width: 992px) {
-    .fitbot-avatar-corner {
-        top: 22px;
-        right: 28px;
-        width: 145px;
-    }
-
-    .fitbot-balao {
-        right: 188px;
-        top: 60px;
+    .fitbot-widget {
+        --robo-alt: 250px;
     }
 
     .fitbot-messages {
         padding: 28px 32px 20px;
-        padding-top: 196px;
+        padding-top: calc(var(--robo-alt) + 10px);
         max-width: 900px;
         margin: 0 auto;
         width: 100%;
@@ -553,18 +594,19 @@
 
 /* Telas bem grandes -- ainda um pouco maior */
 @media (min-width: 1400px) {
-    .fitbot-avatar-corner {
-        width: 160px;
-        right: 40px;
+    .fitbot-widget {
+        --robo-alt: 270px;
+    }
+}
+
+/* Tela baixa (celular deitado, teclado aberto): sobra mais para a conversa. */
+@media (max-height: 560px) {
+    .fitbot-widget {
+        --robo-alt: 118px;
     }
 
-    .fitbot-balao {
-        right: 214px;
-        top: 66px;
-    }
-
-    .fitbot-messages {
-        padding-top: 212px;
+    .fitbot-sugestao:nth-of-type(n + 3) {
+        display: none;
     }
 }
 
@@ -574,7 +616,7 @@
         animation: none;
     }
 
-    .fitbot-palco.is-atento video {
+    .fitbot-palco.is-atento canvas {
         transform: none;
     }
 }

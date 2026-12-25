@@ -67,6 +67,26 @@
         'ou me mandar uma foto de um equipamento que eu explico como usar.'
     ];
 
+    // Para quem abre e não sabe o que perguntar. Só o que o FitBot consegue
+    // responder (ver services/fitbot_context_service.py).
+    var SUGESTOES = {
+        aluno: ['Qual é o meu treino de hoje?', 'Como foi meu último treino?', 'Como fazer agachamento certo?',
+            'Quanto descansar entre as séries?', 'O que comer antes do treino?', 'Como melhorar o supino?'],
+        professor: ['Quais alunos precisam de atenção?', 'Ideias de treino para iniciante', 'Quanto descansar entre as séries?',
+            'Como variar o agachamento?', 'Como corrigir a postura no terra?'],
+    };
+
+    function sugerirAssunto() {
+        var cena = byId('fitbotCena');
+        var lista = (SUGESTOES[cena && cena.getAttribute('data-papel')] || SUGESTOES.aluno).slice();
+        while (lista.length > 3) lista.splice(Math.floor(Math.random() * lista.length), 1);
+        robo.sugerir('Sobre o que vamos falar?', lista, function (texto) {
+            if (elWidget.classList.contains('is-thinking')) return;
+            elTextarea.value = texto;
+            onSubmit(new Event('submit', { cancelable: true }));
+        });
+    }
+
     function sortearSaudacaoInicial() {
         var indice = Math.floor(Math.random() * SAUDACOES_INICIAIS.length);
         return SAUDACOES_INICIAIS[indice];
@@ -78,7 +98,7 @@
 
     // Se o arquivo do robô não carregar, o chat funciona sem ele.
     var SEM_ROBO = {};
-    ['iniciar', 'abrir', 'sair', 'fechar', 'digitando', 'pensar', 'responder', 'erro', 'parar'].forEach(function (f) {
+    ['iniciar', 'abrir', 'sair', 'fechar', 'digitando', 'pensar', 'responder', 'erro', 'parar', 'sugerir'].forEach(function (f) {
         SEM_ROBO[f] = function () {};
     });
     var robo = window.FitBotRobo || SEM_ROBO;
@@ -125,7 +145,12 @@
 
         elModal.addEventListener('show.bs.modal', onModalShown);
         elModal.addEventListener('hide.bs.modal', function () { robo.sair(); });
-        elModal.addEventListener('hidden.bs.modal', function () { robo.fechar(); });
+        // O "hidden" chega depois que o fundo escurecido some: se a pessoa já
+        // reabriu o chat nesse meio-tempo, ele não vale mais.
+        var fechando = false;
+        elModal.addEventListener('show.bs.modal', function () { fechando = false; });
+        elModal.addEventListener('hide.bs.modal', function () { fechando = true; });
+        elModal.addEventListener('hidden.bs.modal', function () { if (fechando) robo.fechar(); });
 
         elForm.addEventListener('submit', onSubmit);
 
@@ -156,6 +181,7 @@
         if (primeiraVez && !restaurarConversa()) {
             adicionarMensagem('bot', sortearSaudacaoInicial());
         }
+        if (!historico.length) sugerirAssunto();
     }
 
     /* ------------------------------------------------------------

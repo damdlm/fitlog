@@ -12,11 +12,9 @@ import sys
 from tests.ux import avaliacao_fisica as rodador
 from tests.ux.harness import Sessao
 
-CENA = """() => { const v = document.querySelector('.fitbot-avatar-frame video.is-active');
-    return v ? v.src.split('/').pop().split('.')[0] : null; }"""
-LUGAR = """() => { const q = document.getElementById('fitbotRobo').getBoundingClientRect(),
-    p = document.getElementById('fitbotPalco').getBoundingClientRect();
-    return [Math.round((p.x - q.x) / q.width * 100), Math.round((p.y - q.y) / q.height * 100)]; }"""
+CENA = '() => FitBotRobo.estado().cena'
+PARADO = '() => { const e = FitBotRobo.estado(); return e.presente && !e.ocupado && e.y === 0; }'
+VIDEOS_PARADOS = "[...document.querySelectorAll('#fitbotCena video')].every(v => v.paused)"
 
 
 class Chat:
@@ -43,7 +41,14 @@ class Chat:
         return self.pg.evaluate(CENA)
 
     def no_lugar(self):
-        self.pg.wait_for_function(f'() => ({LUGAR})().every(x => Math.abs(x) <= 1)', timeout=5000)
+        self.pg.wait_for_function(PARADO, timeout=12000)
+
+    def estado(self):
+        return self.pg.evaluate('FitBotRobo.estado()')
+
+    def meio(self):
+        b = self.pg.locator('#fitbotRobo').bounding_box()
+        return b['x'] + b['width'] * .46, b['y'] + b['height'] * .3
 
     def perguntar(self, texto):
         self.pg.fill('#fitbotTextarea', texto)
@@ -128,12 +133,12 @@ def sem_rede():
         c.sem_rede = True
         c.abrir(espera=False)
         c.pg.wait_for_timeout(1500)
-        assert c.pg.evaluate(CENA) is None
+        assert not c.estado()['presente']
         c.perguntar('oi')
         c.responder()
         c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
         c.sem_rede = False
-        c.pg.wait_for_function(f'() => ({CENA})()', timeout=15000)
+        c.pg.wait_for_function('() => FitBotRobo.estado().presente', timeout=15000)
         c.no_lugar()
         c.conferir()
 
@@ -150,7 +155,7 @@ def abrir_e_fechar():
         c.pg.wait_for_timeout(800)
         c.fechar()
         c.pg.wait_for_selector('#fitbotModal', state='hidden')
-        assert c.pg.evaluate("[...document.querySelectorAll('.fitbot-avatar-frame video')].every(v => v.paused)")
+        assert c.pg.evaluate(VIDEOS_PARADOS)
         c.abrir()
         c.perguntar('oi')
         c.cena('pensando')
@@ -158,25 +163,125 @@ def abrir_e_fechar():
         c.pg.wait_for_selector('#fitbotModal', state='hidden')
         c.responder()
         c.pg.wait_for_timeout(600)
-        assert c.pg.evaluate("[...document.querySelectorAll('.fitbot-avatar-frame video')].every(v => v.paused)")
+        assert c.pg.evaluate(VIDEOS_PARADOS)
         c.abrir()
         c.conferir()
 
 
-def espiada():
-    """Sem nada acontecendo, troca de vídeo sozinho; às vezes sai, espia e volta"""
+def passeio():
+    """Sem nada acontecendo, troca de cena e anda pelo palco sem parar fora dele"""
     with Sessao('escuro') as s:
         c = Chat(s)
-        c.pg.evaluate("""() => { const agora = Date.now, r = Math.random; let soma = 0;
-            Date.now = () => agora() + soma; window._adiantar = () => { soma += 60000; Math.random = () => .1; }; window._normal = () => { Math.random = r; }; }""")
+        c.pg.evaluate("sessionStorage.setItem('fitbot:conversa:' + document.querySelector('meta[name=fitlog-user-id]').content, JSON.stringify("
+                      "{historico: [{papel: 'usuario', texto: 'oi'}], mensagens: [{papel: 'user', texto: 'oi'}]}))")   # sem sugestões
+        for sorte in (.1, .4, .9):   # atravessa; espia pela beirada; vai a outro ponto
+            c.pg.goto(s.url('/aluno/dashboard'))
+            c.pg.evaluate("s => { const d = Date.now; let mais = 0; Date.now = () => d() + mais; window._ir = () => { mais += 60000; Math.random = () => s; }; }", sorte)
+            c.abrir()
+            c.pg.evaluate("() => { const r = Math.random; _ir(); setTimeout(() => { Math.random = r; }, 9000); }")
+            if sorte == .9:   # .9 também decide não passear: só confere a troca de cena
+                antes = c.pg.evaluate(CENA)
+                c.pg.wait_for_function(f'a => ({CENA})() !== a', arg=antes, timeout=12000)
+                continue
+            c.cena('andar')
+            c.pg.wait_for_function('() => { const e = FitBotRobo.estado(); return e.x >= e.total || e.x <= -e.largura; }', timeout=8000)
+            c.no_lugar()
+            e = c.estado()
+            assert e['minX'] - 1 <= e['x'] <= e['maxX'] + 1, e
+        c.conferir()
+
+
+def arrastar():
+    """Pegar, balançar e soltar: cai no palco de pé, no lugar em que foi solto"""
+    with Sessao('cel') as s:
+        c = Chat(s)
         c.abrir()
-        c.pg.evaluate('_adiantar()')
-        c.pg.wait_for_function(f'() => ({LUGAR})()[0] > 100', timeout=12000)
-        c.pg.evaluate('_normal()')
-        c.pg.wait_for_function(f'() => {{ const x = ({LUGAR})()[0]; return x > 40 && x < 75; }}', timeout=4000)
-        c.no_lugar()
+        for dx, dy in ((-150, 200), (60, -40), (-400, 30)):   # sobre as mensagens; no ar; além da beirada
+            x, y = c.meio()
+            c.pg.mouse.move(x, y)
+            c.pg.mouse.down()
+            for i in range(12):
+                c.pg.mouse.move(x + dx * i / 11, y + dy * i / 11)
+                c.pg.wait_for_timeout(16)
+            assert c.estado()['ocupado']
+            c.pg.mouse.up()
+            c.no_lugar()
+            e = c.estado()
+            assert e['minX'] - 1 <= e['x'] <= e['maxX'] + 1, e
+        x, y = c.meio()   # fechar com ele na mão
+        c.pg.mouse.move(x, y)
+        c.pg.mouse.down()
+        c.pg.mouse.move(x + 40, y + 60)
+        c.fechar()
+        c.pg.wait_for_selector('#fitbotModal', state='hidden')
+        c.pg.mouse.up()
+        c.abrir()
+        c.conferir()
+
+
+def sugestoes():
+    """Chat novo puxa assunto; tocar envia a pergunta; escrever dispensa"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.abrir()
+        c.pg.wait_for_selector('.fitbot-sugestao')
+        b = c.pg.locator('#fitbotBalao').bounding_box()
+        assert b['x'] >= 0 and b['x'] + b['width'] <= 390, b
+        assert c.pg.locator('.fitbot-sugestao').count() == 3
+        texto = c.pg.locator('.fitbot-sugestao').first.inner_text()
+        c.pg.locator('.fitbot-sugestao').first.click()
+        c.cena('pensando')
+        assert c.pendentes[0].request.post_data_json['mensagem'] == texto
+        c.responder()
+        c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
+        c.pg.goto(s.url('/aluno/dashboard'))   # conversa em andamento: não puxa assunto
+        c.abrir()
+        c.pg.wait_for_timeout(1500)
+        assert not c.pg.locator('.fitbot-sugestao').count()
+        c.conferir()
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.abrir()
+        c.pg.wait_for_selector('.fitbot-sugestao')
+        c.pg.locator('#fitbotTextarea').press_sequentially('oi')
+        c.pg.wait_for_selector('.fitbot-sugestao', state='hidden')
+
+
+def desenho():
+    """O robô aparece recortado, com e sem aceleração gráfica"""
+    conta = """() => { const t = document.getElementById('fitbotTela'), c = document.createElement('canvas');
+        c.width = 100; c.height = 150; const x = c.getContext('2d');
+        return new Promise(r => requestAnimationFrame(() => setTimeout(() => { x.drawImage(t, 0, 0, 100, 150);
+            const d = x.getImageData(0, 0, 100, 150).data; let cheio = 0; for (let i = 3; i < d.length; i += 4) cheio += d[i] > 128;
+            r([cheio / 15000, d[3]]); }))); }"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.pg.context.add_init_script("""const g = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function (t, o) { return /webgl/.test(t) ? (window._semGL ? null :
+                g.call(this, t, Object.assign({}, o, { preserveDrawingBuffer: true }))) : g.call(this, t, o); };""")
+        for sem_gl in (False, True):
+            c.pg.goto(s.url('/aluno/dashboard'))
+            c.pg.evaluate('v => { window._semGL = v; }', sem_gl)
+            c.abrir()
+            cheio, canto = c.pg.evaluate(conta)
+            assert .15 < cheio < .6 and canto == 0, (sem_gl, cheio, canto)
+        c.conferir()
+
+
+def segundo_plano():
+    """Volta a se mexer depois de o app ir para segundo plano ou perder a placa de vídeo"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.abrir()
+        c.pg.evaluate("document.querySelectorAll('#fitbotCena video').forEach(v => v.pause())")
+        c.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        c.pg.wait_for_function(f"() => !({VIDEOS_PARADOS})", timeout=3000)
+        c.pg.evaluate("""() => { const e = document.getElementById('fitbotTela').getContext('webgl').getExtension('WEBGL_lose_context');
+            e.loseContext(); setTimeout(() => e.restoreContext(), 500); }""")
+        c.pg.wait_for_timeout(1200)
+        assert not c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
         antes = c.pg.evaluate(CENA)
-        c.pg.wait_for_function(f'a => {{ const x = ({CENA})(); return x && x !== a; }}', arg=antes, timeout=12000)
+        c.pg.wait_for_function(f'a => ({CENA})() !== a', arg=antes, timeout=12000)
         c.conferir()
 
 
@@ -186,14 +291,14 @@ def menos_movimento():
         c = Chat(s, reduzido=True)
         c.abrir()
         c.perguntar('oi')
-        c.pg.wait_for_timeout(1500)
+        assert c.estado()['x'] == c.estado()['maxX'], 'devia já aparecer no lugar'
         assert c.pg.evaluate("document.getElementById('fitbotPalco').getAnimations().length") == 0
         c.cena('pensando')
         c.responder()
         c.conferir()
 
 
-SITUACOES = [conversa, assuntos, toque, sem_rede, abrir_e_fechar, espiada, menos_movimento]
+SITUACOES = [conversa, assuntos, toque, arrastar, sugestoes, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, menos_movimento]
 
 
 if __name__ == '__main__':
