@@ -244,36 +244,30 @@
         video._cena = cena;
         video._pronto = false;
 
-        function limpar() {
-            video.removeEventListener('loadeddata', chegou);
-            video.removeEventListener('error', falhou);
-        }
         function falhou() {
-            limpar();
+            video.removeEventListener('error', falhou);
             if (video._ficha !== ficha) return;
             video._cena = null;
             ultimaFalha = Date.now();
             pedido = null;
         }
         function chegou() {
-            limpar();
-            if (video._ficha !== ficha) return;
-            function pronto() {
+            if (video._ficha !== ficha || video.error) return;
+            video.removeEventListener('error', falhou);
+            voltarAoInicio(video, function () {
                 if (video._ficha !== ficha) return;
-                voltarAoInicio(video, function () {
-                    if (video._ficha !== ficha) return;
-                    video._pronto = true;
-                    if (aoPronto) aoPronto();
-                });
-            }
-            // Toca escondido só para o navegador já ter o primeiro quadro.
-            var p = video.play();
-            if (p && p.then) p.then(pronto, pronto); else pronto();
+                video._pronto = true;
+                if (aoPronto) aoPronto();
+            });
         }
-        video.addEventListener('loadeddata', chegou);
         video.addEventListener('error', falhou);
         video.src = PASTA_VIDEOS + cena + '.mp4?v=' + VERSAO_VIDEOS;
-        video.load();
+        // Toca já, escondido, só para o navegador ter o primeiro quadro. Tem de
+        // ser aqui, sem esperar evento: o iPhone não baixa as imagens antes do
+        // play e, com pouca energia, só o aceita dentro do toque da pessoa. Se
+        // ainda assim recusar, fica pronto do mesmo jeito, parado na pose.
+        var p = video.play();
+        if (p && p.then) p.then(chegou, chegou); else video.addEventListener('loadeddata', chegou, { once: true });
     }
 
     function esvaziar(video) {
@@ -683,6 +677,7 @@
             desenhado = null;
             ultimoPasseio = Date.now();
             ultimoQuadro = performance.now();
+            if (!ativo.src) ativo.load();   // no toque: libera este também para tocar depois
             if (!vAndar._cena) carregar(vAndar, 'andar');
             carregar(reserva, jaAbriu ? sortear(['alo', 'tchau', 'saudacao'], ultimaCena) : 'alo');
             jaAbriu = true;

@@ -285,6 +285,21 @@ def segundo_plano():
         c.conferir()
 
 
+def video_bloqueado():
+    """Aparelho que recusa tocar vídeo (pouca energia): ele aparece parado e o chat segue"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.pg.context.add_init_script("HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('não', 'NotAllowedError')); };")
+        c.pg.goto(s.url('/aluno/dashboard'))
+        c.abrir()
+        c.perguntar('agachamento')
+        c.cena('pensando')
+        c.responder()
+        c.cena('Agachamento')
+        c.no_lugar()
+        c.conferir()
+
+
 def menos_movimento():
     """Quem pede menos movimento no aparelho não vê pulos nem mergulhos"""
     with Sessao('cel') as s:
@@ -298,7 +313,7 @@ def menos_movimento():
         c.conferir()
 
 
-SITUACOES = [conversa, assuntos, toque, arrastar, sugestoes, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, menos_movimento]
+SITUACOES = [conversa, assuntos, toque, arrastar, sugestoes, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
 
 
 if __name__ == '__main__':

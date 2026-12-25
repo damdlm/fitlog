@@ -74,7 +74,7 @@
     padding: 0.7rem 1.1rem;
     box-shadow: 0 2px 12px rgba(45, 45, 45, 0.15);
     position: relative;
-    z-index: 6; /* fica acima do avatar flutuante e das mensagens */
+    z-index: 6; /* fica acima do robô e das mensagens */
 }
 
 .fitbot-modal-header {
@@ -141,7 +141,7 @@
 #fitbotModal .modal-body {
     padding: 0;
     background: var(--fl-c-sup, #fff); /* fundo branco em todas as telas */
-    position: relative; /* âncora para o avatar flutuante no canto */
+    position: relative; /* âncora do palco do robô */
     display: flex;
     flex-direction: column;
     min-height: 0; /* permite o filho .fitbot-messages encolher/rolar dentro do flex */
