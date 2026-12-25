@@ -133,6 +133,17 @@ test('seios redondos: do colo à base, sobem e descem uma vez só', () => {
   m.seio = 0;
 });
 
+test('peito do homem: volume no alto, não numa ponta na altura do mamilo', () => {
+  const m = malhas.m, n = m.n;
+  for (const ev of [{ peso: 86, alt: 178, tx: 98, ci: 97, ba: 96, qd: 100 }, { peso: 112, alt: 176, tx: 117, ci: 114, ba: 118, qd: 116 }, { peso: 74, alt: 176, tx: 98, ci: 80, ba: 83, qd: 96 }]) {
+    const v = m.misturar(m.ajustar(ev).p), e = m.escala(v, 1);
+    // frente do corpo (dm) a 0,8 dm do meio, na altura t
+    const frente = t => { let s = 0, w = 0; for (let i = 0; i < m.nb; i++) { if (v[2 * n + i] < .3 || m.aL[i] > 90 || m.aR[i] > 90) continue; const a = ((v[n + i] - e.y0) / e.H - t) / .008, b = (Math.abs(v[i]) - .8) / .12, k = Math.exp(-a * a - b * b); s += k * v[2 * n + i]; w += k; } return s / w; };
+    const d = frente(.765) - frente(.725);
+    assert.ok(d > -.04, `alto do peito ${d.toFixed(2)} dm atrás do mamilo`);
+  }
+});
+
 test('as mesmas medidas desenham sempre o mesmo corpo, em poucas medições', () => {
   const e = { peso: 62, alt: 164, ci: 68, qd: 95 }, m = malhas.f, um = m.ajustar(e).p;
   m.ajustar({ peso: 110, alt: 170, ci: 120 });

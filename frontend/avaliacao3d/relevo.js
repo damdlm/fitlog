@@ -108,11 +108,10 @@ export function esculpir(m, X, N) {
       gordo(elipse(ax, Y, .95, .604 * H, .75, .44), .15 * tr);
       gordo(elipse(z, Y, .0, .672 * H, .95, .36), .13 * la * tr0);
       gordo(elipse(ax, Y, .85, .675 * H, .75, .34), .11 * tr * tr0);
-      if (!fem) gordo(elipse(ax, Y, .78, .727 * H, .62, .46), .24 * fr * tr0);
+      if (!fem) gordo(elipse(ax, Y, .80, .738 * H, .95, .75), .07 * fr * tr0);   // larga e baixa: redonda parece seio
       const dobraC = (yd, larg, prof, masc) => { G -= prof * sino((y - yd) * H / larg) * masc; };
       dobraC(.638 - .006 * Math.cos(z), .065, .075, Math.max(la, tr * ss(.15, .6, ax)));
       dobraC(.703 + .010 * ss(.4, 1.3, ax), .06, .05, Math.max(la * .8, tr * ss(.3, .8, ax)) * tr0);
-      if (!fem) dobraC(.700 + .016 * ss(.6, 1.35, ax), .06, .085, fr * ss(.25, .60, ax) * (1 - ss(1.15, 1.5, ax)) * tr0);
       gordo(elipse(ax, Y, 0, .868 * H, .42, .22), .13 * fr);                                            // papada
     }
 
