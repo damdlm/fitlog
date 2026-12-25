@@ -31,6 +31,10 @@
         'pulso.mp4', 'saudacao.mp4', 'stiff.mp4', 'tchau.mp4',
     ];
     var PASTA_VIDEOS = '/static/videos/fitbot/';
+    // Todos começam e terminam na mesma posição (8 s), para a troca não
+    // aparecer. Ao trocar os arquivos, aumente a versão: o navegador guarda
+    // os vídeos pelo endereço.
+    var VERSAO_VIDEOS = '2';
     // Duração do esmaecimento entre um vídeo e outro (crossfade simultâneo:
     // o antigo esmaece enquanto o novo já vai aparecendo). Precisa bater
     // com o CSS (.fitbot-avatar-frame video).
@@ -102,7 +106,7 @@
     var idleBufferPreparado = null; // buffer (A ou B) já carregado/decodificado, pronto pra ativar sem espera de rede
     var idleBufferEmCarregamento = null; // buffer que está no meio de um load() ainda sem loadedmetadata (evita 2 loads concorrentes no mesmo buffer)
     var idleAoTerminarCarregamento = null; // callback de quem pediu o vídeo idle enquanto um load já estava em andamento (ver sortearVideoIdle)
-    var DURACAO_ROTACAO_IDLE_FALLBACK_MS = 6000; // usado só se não der pra ler a duração do vídeo
+    var DURACAO_ROTACAO_IDLE_FALLBACK_MS = 8000; // usado só se não der pra ler a duração do vídeo
 
     var historico = [];               // [{papel: 'usuario'|'bot', texto: '...'}]
     var mensagensNaTela = [];         // [{papel: 'user'|'bot'|'error', texto}] -- para restaurar a conversa
@@ -303,7 +307,7 @@
 
         idleBufferEmCarregamento = bufferAlvo;
         var proximoNome = escolherProximoVideoIdle();
-        bufferAlvo.src = PASTA_VIDEOS + proximoNome;
+        bufferAlvo.src = PASTA_VIDEOS + proximoNome + '?v=' + VERSAO_VIDEOS;
         bufferAlvo.load();
 
         // Assim que os metadados chegarem, dá play no buffer invisível
