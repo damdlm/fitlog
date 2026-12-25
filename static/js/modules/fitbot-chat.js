@@ -34,7 +34,7 @@
     // Todos começam e terminam na mesma posição (8 s), para a troca não
     // aparecer. Ao trocar os arquivos, aumente a versão: o navegador guarda
     // os vídeos pelo endereço.
-    var VERSAO_VIDEOS = '2';
+    var VERSAO_VIDEOS = '3';
     // Duração do esmaecimento entre um vídeo e outro (crossfade simultâneo:
     // o antigo esmaece enquanto o novo já vai aparecendo). Precisa bater
     // com o CSS (.fitbot-avatar-frame video).

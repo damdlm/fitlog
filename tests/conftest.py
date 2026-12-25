@@ -1,12 +1,10 @@
 import os
 import time
 
-# O app grava/compara datas em UTC (datetime.now(timezone.utc).date()), mas os
-# testes usam date.today(), que segue o fuso da MÁQUINA. Rodando no Brasil
-# (UTC-3), entre 21h e meia-noite as duas datas diferem e testes de "data de
-# hoje" falham sem haver bug. Fixar UTC aqui deixa o resultado igual em
-# qualquer máquina (o CI do GitHub já roda em UTC).
-os.environ['TZ'] = 'UTC'
+# Mesmo fuso da produção (variável TZ no Railway). O "hoje" do app é o de
+# Brasília; com os testes em UTC, das 21h à meia-noite date.today() já era
+# amanhã e o CI falhava toda noite sem haver bug.
+os.environ['TZ'] = 'America/Sao_Paulo'
 if hasattr(time, 'tzset'):
     time.tzset()
 

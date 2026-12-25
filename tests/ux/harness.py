@@ -34,6 +34,12 @@ import shutil
 import socket
 import sys
 import threading
+import time
+
+# Mesmo fuso da produção (variável TZ no Railway). Em UTC, das 21h à meia-noite
+# de Brasília "hoje" nos testes já era amanhã para o app, e o CI falhava toda noite.
+os.environ['TZ'] = 'America/Sao_Paulo'
+time.tzset()
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PASTA = os.environ.get('FITLOG_UX_DIR', '/tmp/fitlog_ux')
@@ -150,7 +156,7 @@ class Sessao:
 
     def entrar(self, usuario, senha='senha forte 1'):
         """Novo contexto (cookies próprios) já logado; devolve a página."""
-        ctx = self.navegador.new_context(**VIEWPORTS[self.cenario])
+        ctx = self.navegador.new_context(timezone_id='America/Sao_Paulo', **VIEWPORTS[self.cenario])
         local = f'http://127.0.0.1:{self.porta}'
         ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(local) or
                   r.request.url.startswith('data:') else r.abort())

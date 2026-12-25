@@ -382,7 +382,8 @@ class TestComando:
 
     @pytest.mark.parametrize('dias', [-1, 91])
     def test_data_fora_do_intervalo(self, app, asaas, dias):
-        r = _invoke(app, '--desde', (date.today() - timedelta(days=dias)).isoformat())
+        # o comando confere o limite em UTC
+        r = _invoke(app, '--desde', (datetime.now(timezone.utc).date() - timedelta(days=dias)).isoformat())
         assert r.exit_code == 2
 
     def test_asaas_fora_do_ar_sai_com_1(self, app, asaas):

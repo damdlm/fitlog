@@ -211,7 +211,7 @@ class TestPainel:
         resp = admin_desbloqueado.get(BASE + '/')
         corpo = resp.get_data(as_text=True)
 
-        hoje = datetime.now(timezone.utc)
+        hoje = datetime.now()   # fuso do Brasil (ver tests/conftest.py), o mesmo do painel
         assert resp.status_code == 200
         assert hoje.strftime('%Y-%m-01') in corpo       # data_inicio_padrao = dia 1
         assert hoje.strftime('%Y-%m-%d') in corpo       # data_fim_padrao = hoje
