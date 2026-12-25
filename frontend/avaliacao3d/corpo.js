@@ -52,12 +52,15 @@ export class Malha{
   _busto(mais){const {n,nb,faces:F}=this,b=this.alvos[0],B=this.alvos[mais],S=new Float32Array(n*3);let y0=1e9,y1=-1e9;for(let i=0;i<nb;i++){y0=Math.min(y0,b[n+i]);y1=Math.max(y1,b[n+i])}const H=y1-y0,s=(a,c,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(c-a)));return u*u*(3-2*u)},alt=i=>((b[n+i]-y0)/H-.7325)*H;
     const viz=new Map();for(let i=0;i<nb;i++){const x=Math.abs(b[i]),Y=alt(i);if(b[2*n+i]>.15&&x>(this.sexo==='m'?-1:.09)&&Math.max(this.aL[i],this.aR[i])<90&&((x-.74)/(this.sexo==='m'?.64:.86))**2+(Y/(Y>0?1.05:.80))**2<1)viz.set(i,new Set())}
     for(let t=0;t<this.nf*3;t+=3)for(let k=0;k<3;k++){const v=viz.get(F[t+k]);if(v){v.add(F[t+(k+1)%3]);v.add(F[t+(k+2)%3])}}
-    const L=[...viz].map(([i,v])=>[i,[...v]]),anel=new Map();
     // faixa larga em volta da região, alisada cada vez menos: se ela acabasse de repente, faria uma dobra na barriga
-    const forca=new Map();{let den=new Set(viz.keys());const FAIXAS=9;for(const i of den)forca.set(i,.6);for(let k=1;k<=FAIXAS;k++){const novo=new Set(den);for(let t=0;t<this.nf*3;t+=3)if(den.has(F[t])||den.has(F[t+1])||den.has(F[t+2]))for(let q=0;q<3;q++){const i=F[t+q];if(!novo.has(i)){novo.add(i);forca.set(i,.6*(1-k/(FAIXAS+1))**2)}}den=novo}
-      for(const i of den)if(i<nb&&Math.max(this.aL[i],this.aR[i])<150)anel.set(i,new Set());for(let t=0;t<this.nf*3;t+=3)for(let k=0;k<3;k++){const v=anel.get(F[t+k]);if(v){v.add(F[t+(k+1)%3]);v.add(F[t+(k+2)%3])}}}
-    const A=[...anel].map(([i,v])=>[i,[...v]]);for(const T of this.alvos)for(let e=0;e<3;e++){const o=e*n;if(!L.some(([i])=>T[o+i]))continue;for(let v=0;v<60;v++)for(const [i,q] of L){let m=0;for(const k of q)m+=T[o+k];T[o+i]+=1.75*(m/q.length-T[o+i])}
-      for(let v=0;v<10;v++)for(const [i,q] of A){let m=0;for(const k of q)m+=T[o+k];T[o+i]+=forca.get(i)*(m/q.length-T[o+i])}}
+    const FAIXAS=9,forca=new Map(),anel=new Map(),nivel=new Uint8Array(n);for(const i of viz.keys()){forca.set(i,.6);nivel[i]=1}
+    for(let k=1;k<=FAIXAS;k++)for(let t=0;t<this.nf*3;t+=3){const e=x=>nivel[x]&&nivel[x]<=k;if(e(F[t])||e(F[t+1])||e(F[t+2]))for(let q=0;q<3;q++){const i=F[t+q];if(!nivel[i]){nivel[i]=k+1;forca.set(i,.6*(1-k/(FAIXAS+1))**2)}}}
+    for(const i of forca.keys())if(i<nb&&Math.max(this.aL[i],this.aR[i])<150)anel.set(i,new Set());for(let t=0;t<this.nf*3;t+=3)for(let k=0;k<3;k++){const v=anel.get(F[t+k]);if(v){v.add(F[t+(k+1)%3]);v.add(F[t+(k+2)%3])}}
+    // vizinhos em vetores corridos: isto roda milhões de vezes ao abrir a página, e com Map e listas ficava 4x mais lento
+    const plano=M=>{const id=Uint16Array.from(M.keys()),ini=new Uint32Array(id.length+1),v=[];let c=0;for(const q of M.values()){for(const k of q)v.push(k);ini[++c]=v.length}return{id,ini,v:Uint16Array.from(v)}};
+    const alisar=(T,{id,ini,v},vezes,f)=>{for(;vezes--;)for(let c=0;c<id.length;c++){let m=0;const a=ini[c],z=ini[c+1];for(let q=a;q<z;q++)m+=T[v[q]];const i=id[c];T[i]+=f[c]*(m/(z-a)-T[i])}};
+    const L=plano(viz),A=plano(anel),fL=new Float64Array(L.id.length).fill(1.75),fA=Float64Array.from(A.id,i=>forca.get(i));
+    for(const T of this.alvos)for(let e=0;e<3;e++){const t=T.subarray(e*n,e*n+n);if(!L.id.some(i=>t[i]))continue;alisar(t,L,60,fL);alisar(t,A,10,fA)}
     if(this.sexo==='m')return this._peitoral(B,y0,H,s);
     for(let i=0;i<nb;i++){const x=Math.abs(b[i]),sg=b[i]<0?-1:1,Y=alt(i),r=((x-.80)/(x<.80?.70:.72))**2+((Y-.05)/(Y>.05?1.02:.68))**2;if(r>=1||b[2*n+i]<0)continue;
       // colo desce suave, embaixo é cheio; a passagem entre os dois é gradual, sem degrau

@@ -1,10 +1,9 @@
 /* ============================================================
    FitBot · Assistente virtual de treino (chat com IA)
    ============================================================
-   - Máquina de estados do robô: idle (com um vídeo de humor sorteado)
-     -> thinking (aguardando IA) -> talking ou error -> idle de novo ->
-     bye (ao abrir ou fechar o modal). Cada estado mostra um <video>
-     diferente dentro de .fitbot-avatar-frame (ver fitbot-chat.css).
+   - Máquina de estados do robô: idle -> thinking (aguardando IA) ->
+     talking ou error -> idle de novo. Só muda classes; os vídeos são
+     sorteados enquanto o chat está aberto, sem depender do estado.
    - Antes de enviar uma foto, ela é redimensionada no navegador para
      no máximo 800x800px (canvas) e comprimida em JPEG, economizando
      a cota gratuita da API de visão (Gemini).
@@ -352,7 +351,19 @@
         // crossfade o browser já tem frame pra mostrar (sem isso, o fade
         // acontece sobre um quadro preto/parado, que é outra forma de
         // "piscar").
-        bufferAlvo.addEventListener('loadedmetadata', function aoCarregar() {
+        // Se o download falhar (sem internet, por exemplo), libera o buffer
+        // e tenta outro vídeo na próxima volta; o atual segue em loop.
+        function aoFalhar() {
+            bufferAlvo.removeEventListener('error', aoFalhar);
+            bufferAlvo.removeEventListener('loadedmetadata', aoCarregar);
+            if (idleBufferEmCarregamento === bufferAlvo) idleBufferEmCarregamento = null;
+            idleAoTerminarCarregamento = null;
+            if (chatAberto && !idleRotationTimeoutId) agendarProximaRotacaoIdle();
+        }
+        bufferAlvo.addEventListener('error', aoFalhar);
+        bufferAlvo.addEventListener('loadedmetadata', aoCarregar);
+        function aoCarregar() {
+            bufferAlvo.removeEventListener('error', aoFalhar);
             bufferAlvo.removeEventListener('loadedmetadata', aoCarregar);
             if (idleBufferEmCarregamento === bufferAlvo) idleBufferEmCarregamento = null;
 
@@ -382,7 +393,7 @@
             } else {
                 marcarPronto();
             }
-        });
+        }
     }
 
     function sortearVideoIdle() {
@@ -455,6 +466,7 @@
         var duracaoComMargem = Math.max(duracaoMs - CROSSFADE_DURACAO_MS, 500);
 
         idleRotationTimeoutId = setTimeout(function conferir() {
+            idleRotationTimeoutId = null;
             if (!chatAberto) return;
             // Se o vídeo engasgou, espera ele chegar ao fim: é lá que o robô
             // está na posição igual à do próximo.
