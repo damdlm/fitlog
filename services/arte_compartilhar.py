@@ -336,7 +336,7 @@ def contexto_calendario(dados, tema):
     mes_ano = _txt(dados.get('mesAno'), 40)                     # "Novembro de 2026"
     mes, _, ano = mes_ano.partition(' de ')
     mes_idx = MESES.index(mes.lower()) if mes.lower() in MESES else None
-    selo = f'#{SIGLAS[mes_idx]}{ano}' if mes_idx is not None and ano.isdigit() else '#FITLOG'
+    selo = f'#{SIGLAS[mes_idx]}{ano}' if mes_idx is not None and ano.isdecimal() else '#FITLOG'
     titulo = mes.capitalize() if mes else 'Meu mês'
     ctx = _base(tema, 'Resumo do mês', titulo, f'Seus treinos em {mes.lower()} de {ano}' if mes and ano else '',
                 selo, _txt(dados.get('nomeUsuario'), 40))

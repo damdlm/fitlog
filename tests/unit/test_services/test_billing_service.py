@@ -37,7 +37,7 @@ def _criar_usuario(username, tipo_usuario='aluno'):
     return user
 
 
-def _preencher_dados_cobranca(usuario, cpf_cnpj='12345678900'):
+def _preencher_dados_cobranca(usuario, cpf_cnpj='12345678909'):
     """Preenche os 4 campos que o Asaas exige pra checkout de cartão
     recorrente (cpf_cnpj, telefone, endereco_cep, endereco_numero) --
     usado nos testes que precisam passar de campos_cobranca_faltando()
@@ -1208,7 +1208,7 @@ class TestCriarAssinaturaCheckout:
             assert link == 'https://sandbox.asaas.com/checkoutSession/show/chk_fake123'
 
             chamada_cliente = next(c for c in chamadas if c['url'].endswith('/customers'))
-            assert chamada_cliente['json']['cpfCnpj'] == '12345678900'
+            assert chamada_cliente['json']['cpfCnpj'] == '12345678909'
             assert chamada_cliente['json']['phone'] == '11987654321'
             assert chamada_cliente['json']['postalCode'] == '01310100'
             assert chamada_cliente['json']['addressNumber'] == '100'
@@ -1346,7 +1346,7 @@ class TestCriarAssinaturaCheckout:
             app.config['APP_BASE_URL'] = 'https://fitlog.up.railway.app'
             _, _, fit = _criar_planos_professor()
             aluno = _criar_usuario('checkout_erro_400')
-            _preencher_dados_cobranca(aluno, cpf_cnpj='11122233344')
+            _preencher_dados_cobranca(aluno, cpf_cnpj='11122233396')
             BillingService.iniciar_trial(aluno)
             db.session.commit()
 

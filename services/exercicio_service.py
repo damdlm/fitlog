@@ -17,6 +17,16 @@ logger = logging.getLogger(__name__)
 NOME_EXERCICIO_MAX = 200  # exercicios_usuario.nome
 
 
+def erro_nome_exercicio(nome):
+    """Mensagem se o nome não serve para um exercício, ou None. Editar
+    aceitava nome em branco: o exercício ficava sem nome nas fichas."""
+    if not (nome or '').strip():
+        return 'Nome do exercício é obrigatório!'
+    if len(nome.strip()) > NOME_EXERCICIO_MAX:
+        return f'Nome muito longo (máximo {NOME_EXERCICIO_MAX} caracteres).'
+    return None
+
+
 class ExercicioService(BaseService):
     """Gerencia operações relacionadas a exercícios com tabelas base compartilhadas"""
     
@@ -55,9 +65,9 @@ class ExercicioService(BaseService):
             # um 500.
             if not chave or not isinstance(chave, str):
                 continue
-            if chave.startswith('u_') and chave[2:].isdigit():
+            if chave.startswith('u_') and chave[2:].isdecimal():
                 usuario_ids.append(int(chave[2:]))
-            elif chave.startswith('b_') and chave[2:].isdigit():
+            elif chave.startswith('b_') and chave[2:].isdecimal():
                 base_ids.append(int(chave[2:]))
 
         with db.session.no_autoflush:

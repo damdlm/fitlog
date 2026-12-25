@@ -544,7 +544,7 @@ def api_progressao_forca():
     """
     chave = request.args.get('exercicio', '')
     tipo, _, id_str = chave.partition('_')
-    if tipo not in ('usuario', 'base') or not id_str.isdigit():
+    if tipo not in ('usuario', 'base') or not id_str.isdecimal():
         return jsonify({"error": "Parâmetro 'exercicio' inválido, use '<usuario|base>_<id>'"}), 400
 
     periodo, erro = _periodo_da_requisicao()

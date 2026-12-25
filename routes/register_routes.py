@@ -611,7 +611,7 @@ def salvar_registro():
     # um exercício de cardio -- validado em _extrair_cardio). Chave própria
     # permite, ex., a Esteira da ficha E mais uma Esteira avulsa.
     for chave in request.form.getlist("avulso_cardio[]")[:20]:
-        if not (chave.startswith('cardio') and chave[6:].isdigit()):
+        if not (chave.startswith('cardio') and chave[6:].isdecimal()):
             continue
         dado = _extrair_cardio(chave, None, None)
         if dado and dado.get('exercicio_id'):

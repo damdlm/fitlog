@@ -324,6 +324,8 @@
         var novaData = campoData.value;
         if (!novaData) { erro.textContent = 'Informe a data da pesagem.'; campoData.focus(); return; }
         if (novaData > hojeIso()) { erro.textContent = 'A data não pode ser depois de hoje.'; campoData.focus(); return; }
+        var duvida = editando || substituir ? '' : P.duvida(campo, v, ultimaPesagem, novaData);
+        if (duvida) { erro.textContent = duvida; return; }
         var original = editando;
         var corpo = { peso_kg: v, data: novaData };
         // Editando no mesmo dia é a própria pesagem: sem pergunta.

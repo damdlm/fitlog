@@ -26,7 +26,7 @@ def _user(username, tipo='aluno', completo=True, admin=False):
     u = User(username=username, email=f'{username}@teste.com', tipo_usuario=tipo, is_admin=admin)
     u.set_password('SenhaForte123!')
     if completo:
-        u.cpf_cnpj, u.telefone = '12345678900', '11987654321'
+        u.cpf_cnpj, u.telefone = '12345678909', '11987654321'
         u.endereco_cep, u.endereco_numero = '01310100', '100'
     db.session.add(u)
     db.session.commit()
@@ -237,7 +237,7 @@ class TestDadosDeCobranca:
         db.session.expire_all()
         return User.query.filter_by(username='aluno_sem_dados').one()
 
-    VALIDO = {'cpf_cnpj': '123.456.789-00', 'telefone': '(11) 98765-4321',
+    VALIDO = {'cpf_cnpj': '123.456.789-09', 'telefone': '(11) 98765-4321',
               'endereco_cep': '01310-100', 'endereco_numero': ' 100 '}
 
     def test_dados_validos_sao_normalizados_gravados_e_seguem_para_o_checkout(self, client, sem_dados, monkeypatch):
@@ -248,15 +248,15 @@ class TestDadosDeCobranca:
         assert resp.status_code == 302 and resp.headers['Location'] == 'https://asaas.test/pague'
         u = self._user()
         assert (u.cpf_cnpj, u.telefone, u.endereco_cep, u.endereco_numero) == \
-            ('12345678900', '11987654321', '01310100', '100')
+            ('12345678909', '11987654321', '01310100', '100')
         assert len(chamadas) == 1
 
     def test_cnpj_de_14_digitos_e_aceito(self, client, sem_dados, monkeypatch):
         _checkout(monkeypatch, 'https://asaas.test/pague')
 
-        client.post(URL, data={**self.VALIDO, 'cpf_cnpj': '12.345.678/0001-99'})
+        client.post(URL, data={**self.VALIDO, 'cpf_cnpj': '12.345.678/0001-95'})
 
-        assert self._user().cpf_cnpj == '12345678000199'
+        assert self._user().cpf_cnpj == '12345678000195'
 
     @pytest.mark.parametrize('campo,ruim', [
         ('telefone', '123'), ('telefone', ''), ('telefone', 'abc'),
@@ -273,12 +273,12 @@ class TestDadosDeCobranca:
         assert chamadas == []
         u = self._user()
         assert (u.cpf_cnpj, u.telefone, u.endereco_cep, u.endereco_numero) == (None, None, None, None)
-        assert any(c == 'warning' and 'Preencha CPF/CNPJ' in m for c, m in _flashes(client))
+        assert any(c == 'warning' and 'exigidos para gerar a cobrança' in m for c, m in _flashes(client))
 
     def test_so_pede_o_que_falta_e_preserva_o_que_ja_estava_salvo(self, client, app, monkeypatch):
         _planos()
         u = _user('aluno_parcial', completo=False)
-        u.cpf_cnpj, u.telefone = '99999999999', '11911112222'
+        u.cpf_cnpj, u.telefone = '52998224725', '11911112222'
         db.session.commit()
         _login(client, 'aluno_parcial')
         _checkout(monkeypatch, 'https://asaas.test/pague')
@@ -291,7 +291,7 @@ class TestDadosDeCobranca:
         db.session.expire_all()
         u = User.query.filter_by(username='aluno_parcial').one()
         assert (u.cpf_cnpj, u.telefone, u.endereco_cep, u.endereco_numero) == \
-            ('99999999999', '11911112222', '01310100', '7')
+            ('52998224725', '11911112222', '01310100', '7')
 
 
 # ------------------------------------------------------------------

@@ -22,6 +22,8 @@ import logging
 import secrets
 from datetime import datetime, timezone
 
+from sqlalchemy.orm import joinedload, selectinload
+
 from models import (
     db,
     ConsentimentoLGPD,
@@ -204,9 +206,16 @@ class PrivacidadeService:
                 })
 
         registros = []
-        for r in RegistroTreino.query.filter_by(user_id=user.id).all():
+        # Séries e nome do exercício carregados juntos: uma consulta por
+        # registro passava de 3 mil num aluno com 3 anos de treino.
+        consulta = RegistroTreino.query.filter_by(user_id=user.id).options(
+            selectinload(RegistroTreino.series), joinedload(RegistroTreino.exercicio),
+            joinedload(RegistroTreino.exercicio_base)).order_by(RegistroTreino.data_registro, RegistroTreino.id)
+        for r in consulta.all():
             series = [serie_para_dict(s) for s in r.series]
+            exercicio = r.exercicio or r.exercicio_base
             registros.append({
+                'exercicio': exercicio.nome if exercicio else None,
                 'periodo': r.periodo,
                 'semana': r.semana,
                 'data_registro': r.data_registro.isoformat() if r.data_registro else None,

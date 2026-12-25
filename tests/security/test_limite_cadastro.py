@@ -60,8 +60,8 @@ def test_pagina_429_em_portugues_para_navegador(client):
     assert 'Muitas tentativas' in html and 'Too Many Requests' not in html
 
 
-def test_429_de_api_mantem_a_resposta_padrao(app, client):
+def test_429_de_api_vem_em_json_com_o_motivo(app, client):
     from werkzeug.exceptions import TooManyRequests
     with app.test_request_context('/api/qualquer'):
         resposta = app.handle_user_exception(TooManyRequests())
-    assert getattr(resposta, 'code', None) == 429
+    assert resposta.status_code == 429 and 'Espere' in resposta.get_json()['erro']

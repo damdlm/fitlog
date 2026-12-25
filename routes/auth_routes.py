@@ -5,7 +5,7 @@ from extensions import limiter   # <-- importa de extensions, nunca de app
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, urljoin
 import logging
-from utils.validators import (erro_tamanho_campos, erros_senha, gerar_username, validar_email, validar_senha,
+from utils.validators import (erro_tamanho_campos, erro_telefone, erros_senha, gerar_username, validar_email, validar_senha,
                               validar_username)
 from utils.email_utils import enviar_email
 from utils.genero_utils import resolver_genero
@@ -654,6 +654,9 @@ def update_profile():
             return redirect(url_for('auth.profile'))
 
         erro_tamanho = erro_tamanho_campos(nome_completo=nome_completo, telefone=telefone, email=email)
+        # Só quando muda: telefone antigo fora do formato não impede salvar o resto.
+        if not erro_tamanho and telefone != (current_user.telefone or ''):
+            erro_tamanho = erro_telefone(telefone)
         if erro_tamanho:
             flash(erro_tamanho, 'danger')
             return redirect(url_for('auth.profile'))

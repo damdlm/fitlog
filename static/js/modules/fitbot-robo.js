@@ -30,11 +30,11 @@
     // Assunto da pergunta -> cena da resposta. Vale a primeira que bater.
     // Dor e lesão vêm antes de tudo: nada de dancinha nem beijo nessa hora.
     var ASSUNTOS = [
-        [/\b(dor|dores|doi|doendo|doeu|lesao|lesoes|lesion\w*|machuc\w*|fratur\w*|tontura|desmai\w*|hernia)\b/, ['mao']],
+        [/\b(dor|dores|dolorid\w*|doi|doem|doendo|doeu|lesao|lesoes|lesion\w*|machu[cq]\w*|fratur\w*|quebrei|torci|torceu|torcao|entorse|luxa\w*|disten\w*|estir(ei|ou|amento)|fisgad\w*|inflama\w*|tendinite|bursite|caibras?|formig\w*|tontura|tont[oa]|desmai\w*|hernia\w*|falta de ar|pass(ei|ando|o) mal|mal estar|enjo\w*|cirurgia\w*|operei|operad\w*|gravid\w*|gestante|morreu|faleceu|luto)\b/, ['mao']],
         [/\b(obrigad\w*|valeu|vlw|brigad\w*|agradec\w*)\b/, ['piscadinha', 'beijo']],
         [/\b(agach\w*|leg press|afundo)\b/, ['Agachamento']],
         [/\b(terra|stiff)\b/, ['terra']],
-        [/\b(arremesso|desenvolvimento|barra|supino)\b/, ['arremesso']],
+        [/\b(arremesso|desenvolvimento|barra(?! de (cereal|proteina|chocolate))|supino)\b/, ['arremesso']],
         [/\b(biceps|triceps|rosca|muque|braco|bracos)\b/, ['fortao']],
         [/\b(agua|hidrat\w*|sede)\b/, ['agua']],
         [/\b(descans\w*|intervalo|cronometro|quanto tempo)\b/, ['pulso']],
@@ -617,7 +617,7 @@
         if (!(desenhado === vAndar || desenhado.ended)) return;
         var livre = !pensando && !pedido && !menosMovimento() &&
             !elBalao.classList.contains('is-visible') && !elPalco.classList.contains('is-atento');
-        if (livre && !decidiu && desenhado !== vAndar) {
+        if (livre && !decidiu && !foraDoCanto && desenhado !== vAndar) {
             decidiu = true;
             if (Date.now() - ultimoPasseio > PASSEIO_INTERVALO_MS && Math.random() < PASSEIO_CHANCE) {
                 passear();

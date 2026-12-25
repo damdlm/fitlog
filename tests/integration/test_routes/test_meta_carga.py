@@ -30,7 +30,7 @@ def _ler(caminho):
 
 class TestUtil:
     @pytest.mark.parametrize('entrada, esperado', [
-        ('14', 14.0), ('14,5', 14.5), ('14.5', 14.5), (' 22.25 ', 22.3), ('9999.9', 9999.9),
+        ('14', 14.0), ('14,5', 14.5), ('14.5', 14.5), (' 22.25 ', 22.3), ('1000', 1000.0),
         ('0', None), ('-3', None), ('10000', None), ('abc', None), ('nan', None), ('', None), (None, None),
     ])
     def test_normalizar_carga(self, entrada, esperado):

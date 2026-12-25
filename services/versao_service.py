@@ -452,7 +452,7 @@ class VersaoService(BaseService):
             com_meta = {}
             for chave in metas:
                 t, _, i = chave.partition('_')
-                if i.isdigit():
+                if i.isdecimal():
                     com_meta.setdefault(t, []).append(int(i))
             cardio = set()
             for t, modelo in (('b', ExercicioSistema), ('u', ExercicioUsuario)):
@@ -564,7 +564,7 @@ class VersaoService(BaseService):
         chaves = []
         for item in exercicios_raw or []:
             item = (item or '').strip()
-            if item[:2] in ('u_', 'b_') and item[2:].isdigit() and item not in chaves:
+            if item[:2] in ('u_', 'b_') and item[2:].isdecimal() and item not in chaves:
                 chaves.append(item)
         return chaves
 

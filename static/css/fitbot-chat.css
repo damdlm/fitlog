@@ -512,6 +512,18 @@
     display: flex;
 }
 
+/* Aviso de que o campo chegou ao limite de letras */
+.fitbot-limite {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.78rem;
+    color: var(--fl-c-txt2, #555);
+}
+
+.fitbot-limite[hidden] {
+    display: none;
+}
+
 .fitbot-image-preview img {
     width: 40px;
     height: 40px;

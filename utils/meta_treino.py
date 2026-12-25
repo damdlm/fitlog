@@ -9,16 +9,18 @@ continua aceito.
 """
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from utils.validators import CARGA_TREINO_MAX, ler_numero
+
 SERIES_MAX = 10
 REPS_MAX = 100
-CARGA_MAX = 9999.9  # historico_treino.carga / versao_exercicios.meta_carga: Numeric(5, 1)
+CARGA_MAX = CARGA_TREINO_MAX  # a mesma do registro do treino
 
 
 def _inteiro(valor, minimo, maximo):
-    try:
-        n = int(str(valor).strip())
-    except (TypeError, ValueError):
+    n = ler_numero(valor)
+    if n is None or n != int(n):
         return None
+    n = int(n)
     return n if minimo <= n <= maximo else None
 
 
@@ -55,10 +57,25 @@ def normalizar_carga(valor):
     return float(n.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
 
 
+def _conferir_campo(form, campo, rotulo, maximo, inteiro):
+    """ValueError se o campo foi preenchido com algo que não serve. Vazio e
+    zero (o texto de exemplo do campo) são "sem meta"."""
+    texto = (form.get(campo) or '').strip()
+    n = ler_numero(texto)
+    if texto and (n is None or not 0 <= n <= maximo or (inteiro and n != int(n))):
+        faixa = f'um número inteiro até {maximo}' if inteiro else f'até {maximo} kg'
+        raise ValueError(f'Nada foi salvo. A meta de {rotulo} "{texto[:12]}" não vale: use {faixa}.')
+
+
 def parse_meta_form(form, chaves):
-    """{chave: (series, reps_min, reps_max, carga)} para as chaves com alguma meta."""
+    """{chave: (series, reps_min, reps_max, carga)} para as chaves com alguma
+    meta. ValueError, com o texto para a pessoa, se um valor digitado não
+    servir: antes a meta sumia em silêncio, com mensagem de sucesso."""
     metas = {}
     for chave in chaves:
+        _conferir_campo(form, f'meta_carga_{chave}', 'carga', CARGA_MAX, inteiro=False)
+        _conferir_campo(form, f'meta_reps_{chave}', 'repetições', REPS_MAX, inteiro=True)
+        _conferir_campo(form, f'meta_series_{chave}', 'séries', SERIES_MAX, inteiro=True)
         if f'meta_reps_{chave}' in form:
             reps = form.get(f'meta_reps_{chave}')
             reps_min = reps_max = reps

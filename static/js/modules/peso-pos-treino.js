@@ -75,6 +75,8 @@
             campo.focus();
             return;
         }
+        var duvida = P.duvida(campo, v, estado.resumo && estado.resumo.ultimo, estado.dia);
+        if (duvida) { erro.textContent = duvida; return; }
         var btn = el('resumoPesoSalvar');
         btn.disabled = true;
         var primeira = !(estado.resumo && estado.resumo.ultimo);

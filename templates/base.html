@@ -934,12 +934,13 @@
                             <span>Foto anexada</span>
                             <button type="button" class="btn btn-sm btn-link text-danger ms-auto" id="fitbotImageRemoveBtn">Remover</button>
                         </div>
+                        <small class="fitbot-limite" id="fitbotLimite" role="status" hidden>Chegou ao limite de 1.000 caracteres.</small>
                         <form id="fitbotForm" class="fitbot-input-row">
                             <input aria-label="Enviar imagem para o FitBot" type="file" accept="image/*" capture="environment" id="fitbotImageInput" class="d-none">
                             <button type="button" class="fitbot-btn-icon" id="fitbotImageBtn" title="Enviar foto do equipamento" aria-label="Enviar foto do equipamento">
                                 <i class="bi bi-camera" aria-hidden="true"></i>
                             </button>
-                            <textarea aria-label="Mensagem para o FitBot" id="fitbotTextarea" class="form-control" rows="2" placeholder="Pergunte sobre treino, execução de exercícios..."></textarea>
+                            <textarea aria-label="Mensagem para o FitBot" id="fitbotTextarea" class="form-control" rows="2" maxlength="1000" placeholder="Pergunte sobre treino, execução de exercícios..."></textarea>
                             <button type="submit" class="fitbot-btn-icon fitbot-btn-send" id="fitbotSendBtn" title="Enviar" aria-label="Enviar mensagem" data-fl-no-transition>
                                 <i class="bi bi-send-fill" aria-hidden="true"></i>
                             </button>

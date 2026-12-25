@@ -64,7 +64,7 @@
                     <label for="emailInput">E-mail</label>
                     <div class="login-input-group">
                         <i class="bi bi-envelope login-input-icon"></i>
-                        <input type="email" name="email" id="emailInput" autocomplete="email"
+                        <input type="email" name="email" id="emailInput" autocomplete="email" data-sugerir-email
                                autocapitalize="none" autocorrect="off" spellcheck="false"
                                placeholder="seu@email.com" required value="{{ form.get('email', '') }}">
                     </div>
@@ -251,6 +251,8 @@
         });
     });
 </script>
+
+<script src="{{ static_v('js/modules/email-sugestao.js') }}"></script>
 
 <script>
     // Regras da senha em tempo real + mostrar/esconder. É só apoio

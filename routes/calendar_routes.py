@@ -51,6 +51,9 @@ def api_eventos():
         ano = request.args.get('ano', type=int)
         mes = request.args.get('mes', type=int)
         aluno_id = request.args.get('aluno_id', type=int)
+        # Ano ou mês impossível: sem o filtro, como se não tivesse vindo.
+        ano = ano if ano and 2000 <= ano <= 2100 else None
+        mes = mes if mes and 1 <= mes <= 12 else None
 
         # get_target_user_id já valida: se aluno_id não pertencer a este
         # professor (nem for admin), cai de volta para o próprio usuário.

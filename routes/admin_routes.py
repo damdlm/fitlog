@@ -476,7 +476,7 @@ def api_monitoramento_historico():
     services/historico_metricas_service.py. Alimentada pelo comando CLI
     `flask monitoramento-capturar-snapshot`, rodado pelo Railway Cron."""
     from services.historico_metricas_service import HistoricoMetricasService
-    horas = request.args.get("horas", default=24, type=int)
+    horas = max(1, min(request.args.get("horas", default=24, type=int), 24 * 90))
     return jsonify(HistoricoMetricasService.obter_serie(horas=horas))
 
 

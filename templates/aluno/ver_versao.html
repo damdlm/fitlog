@@ -824,7 +824,7 @@
                 <h5 class="modal-title"><i class="bi bi-pencil-square me-2" id="ctModalIcone"></i><span id="ctModalTitulo">Editar treino</span> <span id="ctModalCodigo"></span></h5>
                 <button type="button" class="btn-close btn-close-white" data-etv-cancelar aria-label="Fechar"></button>
             </div>
-            <form method="post" id="formEditarTreino">
+            <form method="post" id="formEditarTreino" novalidate>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
                     {#- Aparece só se este treino estiver em andamento (registro

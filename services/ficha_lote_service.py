@@ -120,7 +120,7 @@ class FichaLoteService:
             from data.fichas_prontas import FICHAS_POR_SLUG
             if valor in FICHAS_POR_SLUG:
                 return 'modelo', valor
-        elif tipo in ('p', 'a') and valor.isdigit():
+        elif tipo in ('p', 'a') and valor.isdecimal():
             v = db.session.get(VersaoGlobal, int(valor))
             if v and tipo == 'p' and v.user_id == professor_id:
                 return 'versao', v

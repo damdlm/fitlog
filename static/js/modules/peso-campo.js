@@ -39,6 +39,20 @@
         return isFinite(v) ? arred(v) : null;
     }
 
+    // Peso muito longe do último: 90 no lugar de 80 também cai na faixa
+    // aceita, muda a média, o gráfico e o alerta do professor. Devolve o
+    // texto da pergunta, ou '' se está coerente ou se este valor já foi
+    // confirmado. Tolera 5% e mais 2% por mês entre as pesagens.
+    // "ultimo": { data: 'AAAA-MM-DD', peso } ou null.
+    function duvida(campo, v, ultimo, dia) {
+        if (!ultimo || !ultimo.peso || campo._confirmado === v) return '';
+        var dias = dia && ultimo.data ? Math.abs(new Date(dia) - new Date(ultimo.data)) / 86400000 : 0;
+        if (Math.abs(v / ultimo.peso - 1) <= Math.min(0.3, 0.05 + 0.02 * dias / 30)) return '';
+        campo._confirmado = v;
+        return 'Bem diferente do último (' + fmt(ultimo.peso) + ' kg' + (ultimo.data ? ' em ' + fmtData(ultimo.data) : '') +
+            '). Se está certo, toque em Salvar de novo.';
+    }
+
     function valido(v) { return v != null && v >= MIN && v <= MAX; }
 
     // − e +: parte do que está no campo (ou de "base", se vazio).
@@ -75,6 +89,6 @@
         MIN: MIN, MAX: MAX, PASSO: PASSO,
         MSG_FAIXA: 'Informe um peso entre 30 e 300 kg.',
         fmt: fmt, fmtVar: fmtVar, fmtData: fmtData,
-        ler: ler, valido: valido, ajustar: ajustar, ligar: ligar
+        ler: ler, valido: valido, duvida: duvida, ajustar: ajustar, ligar: ligar
     };
 })();

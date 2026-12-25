@@ -312,6 +312,10 @@ jobs:
         if: matrix.parte == '1/2'
         run: python -m tests.ux.registro_treino
 
+      - name: Avisos de digitação (meta, peso, e-mail, preço)
+        if: matrix.parte == '1/2'
+        run: python -m tests.ux.digitacao
+
       - name: Robô do chat (reações, sem internet, abrir e fechar)
         if: matrix.parte == '0/2'
         run: python -m tests.ux.fitbot

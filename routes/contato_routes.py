@@ -10,7 +10,7 @@ from flask_login import current_user, login_required
 
 from extensions import limiter
 from services.contato_service import ContatoService
-from utils.validators import corpo_json_objeto
+from utils.validators import corpo_json_objeto, texto_de
 
 contato_bp = Blueprint("contato", __name__)
 logger = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ def transcrever():
 def enviar():
     """Envia a mensagem de contato (texto digitado ou transcrito) por e-mail."""
     dados = corpo_json_objeto()
-    mensagem = (dados.get("mensagem") or "").strip()
+    mensagem = texto_de(dados, "mensagem")
 
     resultado = ContatoService.enviar_mensagem(current_user, mensagem)
     status = 200 if resultado.get("ok") else 400
@@ -78,9 +78,9 @@ def publico_enviar():
     rotas sem usuário logado, ex: esqueci minha senha)."""
     dados = corpo_json_objeto()
     resultado = ContatoService.enviar_mensagem_publica(
-        nome=dados.get("nome"),
-        email=dados.get("email"),
-        mensagem=dados.get("mensagem"),
+        nome=texto_de(dados, "nome"),
+        email=texto_de(dados, "email"),
+        mensagem=texto_de(dados, "mensagem"),
         honeypot=dados.get("empresa_website"),  # campo-isca, ver template
     )
     status = 200 if resultado.get("ok") else 400

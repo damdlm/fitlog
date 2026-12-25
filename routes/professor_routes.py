@@ -1,10 +1,10 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, session, make_response
-from utils.validators import erro_tamanho_campos, erros_senha, validar_email
+from utils.validators import erro_tamanho_campos, erro_telefone, erros_senha, validar_email, validar_username
 from flask_login import login_required, current_user
 from models import db, User, AlunoProfessor, RegistroTreino, SolicitacaoVinculo, VersaoGlobal, HistoricoTreino, TreinoVersao
 from services.base_service import BaseService
 from services.treino_service import TreinoService
-from services.exercicio_service import ExercicioService
+from services.exercicio_service import ExercicioService, erro_nome_exercicio
 from services.versao_service import VersaoService
 from services.estatistica_service import EstatisticaService
 from routes.api_routes import _api_progresso_agregado, _periodo_da_requisicao
@@ -267,7 +267,9 @@ def novo_aluno():
             return redirect(url_for('billing.minha_assinatura'))
 
     if request.method == 'POST':
-        username = request.form.get('username')
+        # Mesma regra do perfil. Com espaço no fim ou "@" no nome, o aluno era
+        # criado e não conseguia entrar com o usuário que recebeu.
+        username = (request.form.get('username') or '').strip().lower()
         email = request.form.get('email')
         password = request.form.get('password')
         nome_completo = request.form.get('nome_completo')
@@ -276,18 +278,16 @@ def novo_aluno():
         if not username or not email or not password:
             return _voltar_ao_novo_aluno('Todos os campos são obrigatórios')
         
-        if len(username) < 3:
-            return _voltar_ao_novo_aluno('Usuário deve ter pelo menos 3 caracteres')
-
-        if len(username) > 80:
-            return _voltar_ao_novo_aluno('Usuário muito longo (máximo 80 caracteres)')
+        ok_username, msg_username = validar_username(username)
+        if not ok_username:
+            return _voltar_ao_novo_aluno(msg_username)
 
         email = email.strip()
         ok_email, msg_email = validar_email(email)
         if not ok_email:
             return _voltar_ao_novo_aluno(msg_email)
 
-        erro_tamanho = erro_tamanho_campos(nome_completo=nome_completo, telefone=telefone)
+        erro_tamanho = erro_tamanho_campos(nome_completo=nome_completo, telefone=telefone) or erro_telefone(telefone)
         if erro_tamanho:
             return _voltar_ao_novo_aluno(erro_tamanho)
         
@@ -466,6 +466,8 @@ def editar_aluno(aluno_id):
 
         ok_email, msg_email = validar_email(email)
         erro_tamanho = None if not ok_email else erro_tamanho_campos(nome_completo=nome_completo, telefone=telefone)
+        if ok_email and not erro_tamanho and (telefone or '') != (aluno.telefone or ''):
+            erro_tamanho = erro_telefone(telefone)
         if not ok_email or erro_tamanho:
             flash(msg_email if not ok_email else erro_tamanho, 'danger')
             return redirect(url_for('professor.editar_aluno', aluno_id=aluno.id))
@@ -648,12 +650,13 @@ def novo_exercicio_aluno(aluno_id):
         return redirect(url_for('professor.listar_alunos'))
     
     if request.method == 'POST':
-        nome = request.form.get('nome')
+        nome = (request.form.get('nome') or '').strip()
         musculo = request.form.get('musculo')
         descricao = request.form.get('descricao', '')
-        
-        if not nome:
-            flash('Nome do exercício é obrigatório!', 'danger')
+
+        erro = erro_nome_exercicio(nome)
+        if erro:
+            flash(erro, 'danger')
             return redirect(url_for('professor.novo_exercicio_aluno', aluno_id=aluno.id))
         
         exercicio = ExercicioService.criar_exercicio_customizado(
@@ -701,10 +704,15 @@ def editar_exercicio_aluno(aluno_id, exercicio_id):
         return redirect(url_for('professor.exercicios_aluno', aluno_id=aluno.id))
     
     if request.method == 'POST':
-        nome = request.form.get('nome')
+        nome = (request.form.get('nome') or '').strip()
         musculo = request.form.get('musculo')
         descricao = request.form.get('descricao', '')
-        
+
+        erro = erro_nome_exercicio(nome)
+        if erro:
+            flash(erro, 'danger')
+            return redirect(url_for('professor.editar_exercicio_aluno', aluno_id=aluno.id, exercicio_id=exercicio_id))
+
         musculo_obj = MusculoService.get_or_create(musculo)
         exercicio_atualizado = ExercicioService.update_exercicio_customizado(
             exercicio_custom_id=exercicio_id,
@@ -828,7 +836,7 @@ def estatisticas_aluno(aluno_id):
     versao_todas = versao_arg == 'todas'
     versao_sel = None
     if not versao_todas:
-        if versao_arg.isdigit() and int(versao_arg) in versoes_por_id:
+        if versao_arg.isdecimal() and int(versao_arg) in versoes_por_id:
             versao_sel = versoes_por_id[int(versao_arg)]
         else:
             versao_sel = versao_ativa or (versoes[0] if versoes else None)
@@ -1332,8 +1340,8 @@ def versao_adicionar_treino_aluno(aluno_id, versao_id):
         chave: request.form.get(f'observacao_{chave}', '').strip()[:60]
         for chave in exercicios_raw if chave and chave.strip()
     }
-    metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
     try:
+        metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
         VersaoService.adicionar_treino_livre(
             versao_id, nome_treino, descricao_treino,
             user_id=aluno.id, permitir_finalizada=False,
@@ -1376,7 +1384,6 @@ def versao_salvar_treino_aluno(aluno_id, versao_id, treino_versao_id):
         chave: request.form.get(f'observacao_{chave}', '').strip()[:60]
         for chave in exercicios_raw if chave and chave.strip()
     }
-    metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
 
     # Nomes ANTES de salvar -- usados só pra montar um diff legível na
     # notificação pro aluno (ver NotificacaoService.montar_diff_exercicios).
@@ -1391,6 +1398,7 @@ def versao_salvar_treino_aluno(aluno_id, versao_id, treino_versao_id):
         logger.exception("Falha ao capturar exercícios antes de salvar (diff de notificação)")
 
     try:
+        metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
         VersaoService.salvar_treino_livre(
             versao_id, treino_versao_id, nome_treino, descricao_treino,
             exercicios_raw, user_id=aluno.id, observacoes=observacoes, metas=metas,

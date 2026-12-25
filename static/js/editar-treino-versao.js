@@ -483,7 +483,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const campos = document.createElement('div');
         campos.className = 'etv-meta-campos';
         campos.appendChild(caixa('Carga', numero('etv-meta-carga', 'meta_carga_',
-            { min: '0', max: '9999', step: '0.5', inputmode: 'decimal' }, 'Carga da meta em quilos')));
+            { min: '0', max: '1000', step: '0.5', inputmode: 'decimal' }, 'Carga da meta em quilos')));
         campos.appendChild(caixa('Repetições', numero('etv-meta-reps', 'meta_reps_',
             { min: '1', max: '100', inputmode: 'numeric' }, 'Repetições da meta')));
         campos.appendChild(caixa('Séries', series));
@@ -677,7 +677,39 @@ document.addEventListener('DOMContentLoaded', function () {
     // -----------------------------------------------------
     // Envio do formulário
     // -----------------------------------------------------
+    // O formulário é novalidate: a checagem do navegador travava o "Salvar
+    // treino" sem aviso quando o valor recusado estava num card fechado
+    // (14,3 kg não é múltiplo de 0,5). Mesmos limites do servidor
+    // (utils/meta_treino.py). Devolve {campo, texto} do primeiro erro.
+    function etvErro() {
+        const nome = document.getElementById('ctInputNome');
+        if (nome && !nome.value.trim()) return { campo: nome, texto: 'Dê um nome ao treino.' };
+        for (const campo of grid ? grid.querySelectorAll('.etv-meta-carga, .etv-meta-reps') : []) {
+            if (campo.disabled) continue;
+            const reps = campo.classList.contains('etv-meta-reps');
+            const n = Number(campo.value || 0);
+            const vale = !campo.validity.badInput && n >= 0 && (reps ? n <= 100 && n === Math.floor(n) : n <= 1000);
+            if (vale) continue;
+            const card = campo.closest('.etv-card');
+            const titulo = card?.querySelector('.etv-card-title, .etv-card-nome, h6')?.textContent.trim() || 'Exercício';
+            const valor = campo.value ? ' ' + campo.value.replace('.', ',') : '';
+            return { campo: campo, texto: titulo + ': a meta de ' + (reps
+                ? 'repetições' + valor + ' não vale (use um número inteiro até 100).'
+                : 'carga' + valor + ' não vale (use até 1000 kg).') };
+        }
+        return null;
+    }
+
     form.addEventListener('submit', function (e) {
+        const erro = etvErro();
+        if (erro) {
+            e.preventDefault();
+            erro.campo.closest('.etv-card')?.classList.add('etv-obs-open');
+            window.FitLogUtils?.showToast ? window.FitLogUtils.showToast(erro.texto, 'warning') : alert(erro.texto);
+            erro.campo.scrollIntoView({ block: 'center' });
+            erro.campo.focus();
+            return false;
+        }
         const marcados = checkboxes().filter(cb => cb.checked).length;
         if (marcados === 0) {
             e.preventDefault();

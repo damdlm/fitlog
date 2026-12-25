@@ -15,7 +15,7 @@ from services.billing_service import BillingService, AssinaturaAtualizadaError, 
 from services.configuracao_service import ConfiguracaoService
 from utils.decorators import tela_assinatura_ativa_required
 from utils.format_utils import formatar_datahora_br
-from utils.validators import corpo_json_objeto
+from utils.validators import corpo_json_objeto, validar_cep, validar_cpf_cnpj, validar_telefone_br
 
 billing_bp = Blueprint('billing', __name__)
 logger = logging.getLogger(__name__)
@@ -84,15 +84,13 @@ def minha_assinatura():
         return redirect(url_for('main.index'))
 
     assinatura = current_user.assinatura
+    faltando = BillingService.campos_cobranca_faltando(current_user)
     contexto = dict(
         perfil='professor' if current_user.is_professor() else 'aluno',
         assinatura=assinatura,
         acesso_premium=assinatura.acesso_premium_ativo() if assinatura else False,
         cobranca_ativa=ConfiguracaoService.cobranca_ativa(),
-        cpf_cnpj=current_user.cpf_cnpj,
-        telefone=current_user.telefone,
-        endereco_cep=current_user.endereco_cep,
-        endereco_numero=current_user.endereco_numero,
+        cobranca_falta=faltando,
     )
 
     if current_user.is_professor():
@@ -177,36 +175,26 @@ def api_minha_assinatura():
     return jsonify(resultado)
 
 
-def _cpf_cnpj_valido(valor: str) -> str | None:
-    """Valida o formato mínimo (só quantidade de dígitos -- 11 pra CPF,
-    14 pra CNPJ) e devolve só os dígitos, sem pontuação. None se
-    inválido. Não faz validação de dígito verificador -- se o número
-    não existir de verdade, o próprio Asaas rejeita na hora de criar o
-    cliente, e a mensagem de erro específica dele é melhor do que a
-    gente tentar adivinhar a regra de validação por conta própria."""
-    if not valor:
-        return None
-    digitos = re.sub(r'\D', '', valor)
-    if len(digitos) in (11, 14):
-        return digitos
-    return None
-
-
-def _cep_valido(valor: str) -> str | None:
-    """8 dígitos, sem hífen. None se inválido."""
-    if not valor:
-        return None
-    digitos = re.sub(r'\D', '', valor)
-    return digitos if len(digitos) == 8 else None
-
-
-def _telefone_valido(valor: str) -> str | None:
-    """10 ou 11 dígitos (fixo ou celular, com DDD), sem pontuação.
-    None se inválido."""
-    if not valor:
-        return None
-    digitos = re.sub(r'\D', '', valor)
-    return digitos if len(digitos) in (10, 11) else None
+def _dados_recusados(erro):
+    """O que o Asaas respondeu ao recusar um dado da pessoa (erro 400), ou ''
+    se o problema for outro, que ela não tem como corrigir. Se ele
+    apontar o CPF/CNPJ ou o CEP, apaga o campo do cadastro para a tela pedir
+    de novo: sem isso a pessoa ficava presa ao número errado."""
+    if erro.response is None or erro.response.status_code != 400:
+        return ''
+    try:
+        textos = [str(e.get('description') or '') for e in erro.response.json().get('errors') or []]
+    except (ValueError, AttributeError, TypeError):
+        return ''
+    motivo = ' '.join(t for t in textos if t)[:200]
+    if not re.search(r'cpf|cnpj|\bcep\b|telefone|celular|endere[cç]o|e-?mail|\bnome\b', motivo, re.I):
+        return ''
+    if re.search(r'\b(cpf|cnpj)', motivo, re.I):
+        current_user.cpf_cnpj = None
+    if re.search(r'\bcep\b', motivo, re.I):
+        current_user.endereco_cep = None
+    db.session.commit()
+    return motivo
 
 
 @billing_bp.route('/assinar', methods=['POST'])
@@ -242,13 +230,15 @@ def assinar():
 
     campos_faltando = BillingService.campos_cobranca_faltando(current_user)
     if campos_faltando:
-        cpf_cnpj = _cpf_cnpj_valido(request.form.get('cpf_cnpj', '')) if 'cpf_cnpj' in campos_faltando else current_user.cpf_cnpj
-        telefone = _telefone_valido(request.form.get('telefone', '')) if 'telefone' in campos_faltando else current_user.telefone
-        cep = _cep_valido(request.form.get('endereco_cep', '')) if 'endereco_cep' in campos_faltando else current_user.endereco_cep
-        numero = request.form.get('endereco_numero', '').strip() if 'endereco_numero' in campos_faltando else current_user.endereco_numero
+        cpf_cnpj = validar_cpf_cnpj(request.form.get('cpf_cnpj', '')) if 'cpf_cnpj' in campos_faltando else current_user.cpf_cnpj
+        telefone = validar_telefone_br(request.form.get('telefone', '')) if 'telefone' in campos_faltando else current_user.telefone
+        cep = validar_cep(request.form.get('endereco_cep', '')) if 'endereco_cep' in campos_faltando else current_user.endereco_cep
+        numero = request.form.get('endereco_numero', '').strip()[:20] if 'endereco_numero' in campos_faltando else current_user.endereco_numero
 
-        if not (cpf_cnpj and telefone and cep and numero):
-            flash('Preencha CPF/CNPJ, telefone, CEP e número do endereço para continuar -- são exigidos para gerar a cobrança.', 'warning')
+        errados = [nome for nome, valor in (('CPF/CNPJ', cpf_cnpj), ('telefone com DDD', telefone),
+                                            ('CEP', cep), ('número do endereço', numero)) if not valor]
+        if errados:
+            flash(f'Confira: {", ".join(errados)}. São exigidos para gerar a cobrança.', 'warning')
             return redirect(url_for('billing.minha_assinatura'))
 
         current_user.cpf_cnpj = cpf_cnpj
@@ -332,8 +322,12 @@ def assinar():
         # usuário. Já logado dentro de BillingService.
         flash('Cobrança ainda não está disponível. Tente novamente mais tarde.', 'danger')
         return redirect(url_for('billing.minha_assinatura'))
-    except requests.RequestException:
+    except requests.RequestException as e:
         logger.exception('Falha ao criar checkout Asaas para usuário %s', current_user.id)
+        motivo = _dados_recusados(e)
+        if motivo:
+            flash(f'O sistema de pagamento não aceitou os dados: {motivo} Corrija e tente de novo.', 'danger')
+            return redirect(url_for('billing.minha_assinatura'))
         flash('Não foi possível conectar ao sistema de pagamento agora. Tente novamente.', 'danger')
         return redirect(url_for('billing.minha_assinatura'))
 

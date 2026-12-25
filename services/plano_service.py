@@ -14,6 +14,12 @@ from models import db, Plano
 CODIGOS_EDITAVEIS = ('aluno_fit', 'professor_pro', 'professor_premium')
 
 
+# Fora disso é erro de digitação: sem a vírgula, 10,90 virava R$ 1.090,00
+# e valia na hora para quem fosse assinar.
+PRECO_MIN_CENTAVOS = 100
+PRECO_MAX_CENTAVOS = 50_000
+
+
 @dataclass
 class ResultadoAtualizacaoPrecos:
     erros: list = field(default_factory=list)
@@ -75,7 +81,13 @@ class PlanoService:
         for plano in planos:
             valor_str = form.get(f'preco_{plano.codigo}')
             centavos = PlanoService._parse_valor_para_centavos(valor_str)
-            if centavos is None or centavos <= 0:
+            if centavos is not None and not PRECO_MIN_CENTAVOS <= centavos <= PRECO_MAX_CENTAVOS:
+                resultado.erros.append(
+                    f'{plano.nome}: R$ {centavos / 100:.2f} por mês'.replace('.', ',')
+                    + f' parece engano (use de R$ {PRECO_MIN_CENTAVOS // 100} a R$ {PRECO_MAX_CENTAVOS // 100}). '
+                    'Nenhum preço foi alterado.')
+                continue
+            if centavos is None:
                 resultado.erros.append(f'Valor inválido para {plano.nome}: "{valor_str}".')
                 continue
             novos_valores[plano.id] = centavos

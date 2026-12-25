@@ -2,7 +2,7 @@ from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from . import aluno_bp
 from models import db, ExercicioCustomizado, ExercicioSistema
-from services.exercicio_service import ExercicioService
+from services.exercicio_service import ExercicioService, erro_nome_exercicio
 from services.musculo_service import MusculoService
 from sqlalchemy.orm import joinedload
 import logging
@@ -47,12 +47,13 @@ def novo_exercicio():
         return redirect(url_for('main.index'))
     
     if request.method == 'POST':
-        nome = request.form.get('nome')
+        nome = (request.form.get('nome') or '').strip()
         musculo = request.form.get('musculo')
         descricao = request.form.get('descricao', '')
-        
-        if not nome:
-            flash('Nome do exercício é obrigatório!', 'danger')
+
+        erro = erro_nome_exercicio(nome)
+        if erro:
+            flash(erro, 'danger')
             return redirect(url_for('aluno.novo_exercicio'))
         
         exercicio = ExercicioService.criar_exercicio_customizado(
@@ -123,10 +124,15 @@ def editar_exercicio(exercicio_id):
         return redirect(url_for('aluno.exercicios'))
     
     if request.method == 'POST':
-        nome = request.form.get('nome')
+        nome = (request.form.get('nome') or '').strip()
         musculo = request.form.get('musculo')
         descricao = request.form.get('descricao', '')
-        
+
+        erro = erro_nome_exercicio(nome)
+        if erro:
+            flash(erro, 'danger')
+            return redirect(url_for('aluno.editar_exercicio', exercicio_id=exercicio_id))
+
         musculo_obj = MusculoService.get_or_create(musculo)
         exercicio_atualizado = ExercicioService.update_exercicio_customizado(
             exercicio_custom_id=exercicio_id,

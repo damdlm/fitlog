@@ -22,6 +22,7 @@
 
     var form = $('iniPesoForm'), campo = $('iniPesoValor'), erro = $('iniPesoErro'), btn = $('iniPesoBtn');
     var atual = card.dataset.ultimo ? parseFloat(card.dataset.ultimo) : null;
+    var ultimo = atual != null ? { peso: atual, data: card.dataset.ultimoData } : null;
 
     function abrir() {
         form.hidden = false;
@@ -61,6 +62,8 @@
             campo.focus();
             return;
         }
+        var duvida = P.duvida(campo, v, ultimo, card.dataset.hoje);
+        if (duvida) { erro.textContent = duvida; return; }
         var salvarBtn = $('iniPesoSalvar');
         salvarBtn.disabled = true;
         fetch('/api/pesagens', {
@@ -73,6 +76,7 @@
             salvarBtn.disabled = false;
             if (!res[0]) { erro.textContent = res[1].erro || 'Não foi possível salvar.'; return; }
             atual = res[1].salvo.peso;
+            ultimo = res[1].salvo;
             mostrarSalvo(atual, res[1].tendencia);
             fechar();
             btn.focus();

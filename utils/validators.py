@@ -305,13 +305,83 @@ def gerar_username(nome, email, existe):
     return f'{base}{secrets.randbelow(10**6)}'
 
 
+# Texto que o Postgres recusa: o caractere nulo e metades soltas de emoji.
+_TEXTO_PROIBIDO = re.compile('[\x00\ud800-\udfff]')
+
+
+def _limpar_textos(valor):
+    if isinstance(valor, str):
+        return _TEXTO_PROIBIDO.sub('', valor)
+    if isinstance(valor, list):
+        return [_limpar_textos(v) for v in valor]
+    if isinstance(valor, dict):
+        return {_limpar_textos(k): _limpar_textos(v) for k, v in valor.items()}
+    return valor
+
+
 def corpo_json_objeto():
     """Corpo JSON da requisição como dict -- {} quando ausente, inválido ou
     de outro tipo (ex.: uma lista). Evita 500 (AttributeError em .get) com
-    requisições malformadas; a rota responde 400 pela validação normal."""
+    requisições malformadas; a rota responde 400 pela validação normal.
+    Textos vêm sem os caracteres que o banco recusa."""
     from flask import request
     try:
         dados = request.get_json(silent=True)
+        return _limpar_textos(dados) if isinstance(dados, dict) else {}
     except RecursionError:  # JSON com milhares de níveis: "[[[[..."
         return {}
-    return dados if isinstance(dados, dict) else {}
+
+
+def texto_de(dados, campo):
+    """dados[campo] como texto sem espaços nas pontas; '' se faltar ou se
+    vier outro tipo (número, lista...)."""
+    valor = dados.get(campo)
+    return valor.strip() if isinstance(valor, str) else ''
+
+
+# ---------------------------------------------------------------------------
+# Dados de cobrança e contato
+# ---------------------------------------------------------------------------
+
+def _so_digitos(valor):
+    return re.sub(r'[^0-9]', '', valor or '')
+
+
+def validar_cpf_cnpj(valor):
+    """Só os dígitos do CPF (11) ou CNPJ (14), ou None se o tamanho ou os
+    dígitos verificadores não baterem. Um número digitado errado era salvo,
+    o Asaas recusava e a tela não pedia o campo de novo."""
+    d = _so_digitos(valor)
+    if len(d) not in (11, 14) or len(set(d)) == 1:
+        return None
+    for fim in (len(d) - 2, len(d) - 1):
+        # CPF: pesos 2, 3, 4... da direita para a esquerda; CNPJ volta ao 2 depois do 9.
+        soma = sum(int(n) * (2 + (i if len(d) == 11 else i % 8)) for i, n in enumerate(reversed(d[:fim])))
+        if int(d[fim]) != (soma * 10 % 11) % 10:
+            return None
+    return d
+
+
+def validar_telefone_br(valor):
+    """DDD + número (10 ou 11 dígitos), sem pontuação nem o 55 do país, ou
+    None. Celular começa com 9; fixo, de 2 a 5."""
+    d = _so_digitos(valor)
+    if len(d) in (12, 13) and d.startswith('55'):
+        d = d[2:]
+    return d if re.fullmatch(r'[1-9][1-9](9[0-9]{8}|[2-5][0-9]{7})', d) and len(set(d[2:])) > 1 else None
+
+
+def validar_cep(valor):
+    """8 dígitos, sem hífen, ou None. Os CEPs começam em 01000-000."""
+    d = _so_digitos(valor)
+    return d if len(d) == 8 and int(d) >= 1_000_000 else None
+
+
+def erro_telefone(valor):
+    """Mensagem se o telefone (opcional) não parece um telefone. Aceita
+    número de fora do Brasil; por isso só confere a quantidade de dígitos."""
+    if not (valor or '').strip():
+        return None
+    if re.search(r'[^0-9()+.\s-]', valor) or not 10 <= len(_so_digitos(valor)) <= 15:
+        return 'Confira o telefone: use o DDD e o número, por exemplo (11) 99999-9999.'
+    return None

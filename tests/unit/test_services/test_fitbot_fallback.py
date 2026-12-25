@@ -488,9 +488,8 @@ class TestFallbackDePontaAPonta:
         monkeypatch.setattr(svc, 'enviar_email', lambda *a, **kw: None)
 
         with app.app_context():
-            # base64 válido de "imagem" (só precisa decodificar, não
-            # precisa ser um JPEG de verdade -- ver base64.b64decode)
-            resultado = FitBotService._responder_com_imagem("o que é isso?", "aW1hZ2Vt")
+            # base64 do começo de um JPEG (outro arquivo é recusado antes)
+            resultado = FitBotService._responder_com_imagem("o que é isso?", "/9j/4AAQSkZJRg==")
 
         assert resultado['ok'] is True
         assert resultado['resposta'] == "É um halter de 10kg"

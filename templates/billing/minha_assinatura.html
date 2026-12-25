@@ -63,23 +63,23 @@
 {% endmacro %}
 
 {% macro campos_cobranca(prefixo) %}
-{% if not cpf_cnpj or not telefone or not endereco_cep or not endereco_numero %}
+{% if cobranca_falta %}
 <div class="ma-dados-cobranca text-start" id="{{ prefixo }}-dados-cobranca">
     <label class="form-label" style="font-size: 0.85rem;">Dados para cobrança <span class="text-danger">*</span></label>
     <small class="text-muted d-block mb-2">Exigidos pela operadora de pagamento pra gerar a cobrança. Pedimos só uma vez.</small>
-    {% if not cpf_cnpj %}
+    {% if 'cpf_cnpj' in cobranca_falta %}
     <input type="text" name="cpf_cnpj" class="form-control mb-2" placeholder="CPF ou CNPJ (só números)" required
            inputmode="numeric" maxlength="18">
     {% endif %}
-    {% if not telefone %}
+    {% if 'telefone' in cobranca_falta %}
     <input type="text" name="telefone" class="form-control mb-2" placeholder="Telefone com DDD (só números)" required
            inputmode="numeric" maxlength="15">
     {% endif %}
-    {% if not endereco_cep %}
+    {% if 'endereco_cep' in cobranca_falta %}
     <input type="text" name="endereco_cep" class="form-control mb-2" placeholder="CEP (só números)" required
            inputmode="numeric" maxlength="9">
     {% endif %}
-    {% if not endereco_numero %}
+    {% if 'endereco_numero' in cobranca_falta %}
     <input type="text" name="endereco_numero" class="form-control mb-2" placeholder="Número do endereço" required maxlength="20">
     {% endif %}
 </div>

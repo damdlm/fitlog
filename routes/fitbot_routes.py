@@ -12,7 +12,7 @@ from services.fitbot_limite_service import FitBotLimiteService
 from services.fitbot_service import FitBotService
 from services.privacidade_service import PrivacidadeService
 from services.tela_controlada_service import TelaControladaService
-from utils.validators import corpo_json_objeto
+from utils.validators import corpo_json_objeto, texto_de
 
 fitbot_bp = Blueprint("fitbot", __name__)
 logger = logging.getLogger(__name__)
@@ -21,6 +21,25 @@ logger = logging.getLogger(__name__)
 # A imagem já chega comprimida (~800x800) do front-end; isso aqui é
 # só uma trava de segurança contra payloads fora do esperado.
 MAX_IMAGEM_BASE64_CHARS = 2_000_000
+
+# Mesmo limite do campo no chat (maxlength em templates/base.html).
+MAX_MENSAGEM_CHARS = 1000
+
+# Cada mensagem anterior reenviada como contexto é cortada aqui: ela conta
+# como texto pago na IA, e o corpo da requisição aceita até 16 MB.
+MAX_HISTORICO_CHARS = 2000
+
+
+def _historico_valido(historico):
+    """Só os itens no formato esperado ({"papel", "texto"}), com o texto
+    limitado."""
+    if not isinstance(historico, list):
+        return []
+    return [
+        {"papel": item.get("papel"), "texto": texto_de(item, "texto")[:MAX_HISTORICO_CHARS]}
+        for item in historico[-20:] if isinstance(item, dict) and texto_de(item, "texto")
+    ]
+
 
 # O Gemini free só libera 15 requisições por minuto NO TOTAL da chave
 # de API — ou seja, dividido entre todos os usuários do app ao mesmo
@@ -99,27 +118,25 @@ def chat():
 
     dados = corpo_json_objeto()
 
-    mensagem = (dados.get("mensagem") or "").strip()
-    imagem_base64 = dados.get("imagem_base64")
-    historico = dados.get("historico") or []
+    mensagem = texto_de(dados, "mensagem")
+    imagem_base64 = texto_de(dados, "imagem_base64")
 
     aluno_id = dados.get("aluno_id")
     try:
         aluno_id = int(aluno_id) if aluno_id is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         aluno_id = None
 
     if not mensagem and not imagem_base64:
         return jsonify({"ok": False, "resposta": "Digite uma pergunta ou envie uma foto do equipamento."}), 400
 
-    if len(mensagem) > 1000:
+    if len(mensagem) > MAX_MENSAGEM_CHARS:
         return jsonify({"ok": False, "resposta": "Mensagem muito longa. Tenta resumir sua dúvida."}), 400
 
     if imagem_base64 and len(imagem_base64) > MAX_IMAGEM_BASE64_CHARS:
         return jsonify({"ok": False, "resposta": "Essa imagem ficou grande demais. Tenta novamente."}), 400
 
-    if not isinstance(historico, list):
-        historico = []
+    historico = _historico_valido(dados.get("historico"))
 
     # Cota diária por usuário e teto mensal do app (Admin > FitBot). Checado
     # só depois das validações acima, para mensagem inválida não contar, e

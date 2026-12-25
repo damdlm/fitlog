@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from models import db, AlunoProfessor, Assinatura, EventoWebhookAsaas, PagamentoRecebido, Plano, User
 from services.analytics_service import AnalyticsService
 from utils.format_utils import FUSO_BRASIL, formatar_datahora_br
+from utils.validators import validar_cep, validar_cpf_cnpj, validar_telefone_br
 
 logger = logging.getLogger(__name__)
 
@@ -255,6 +256,10 @@ class AssinaturaAtualizadaError(Exception):
         super().__init__(f'Assinatura atualizada para o plano {plano.codigo}, sem checkout novo')
 
 
+# Data de fim além disso é ano digitado errado (2206 no lugar de 2026).
+CORTESIA_MAX_ANOS = 5
+
+
 class CortesiaInvalidaError(Exception):
     """Pedido de cortesia que não pode ser atendido (data no passado,
     conta que não é de aluno/professor, revogar quem não tem cortesia).
@@ -280,16 +285,16 @@ class BillingService:
 
     @staticmethod
     def campos_cobranca_faltando(usuario: User) -> list[str]:
-        """Lista os campos ainda não preenchidos que o Asaas exige pra
-        gerar uma cobrança de cartão recorrente: cpf_cnpj, telefone,
-        endereco_cep, endereco_numero. Lista vazia = pode prosseguir
-        pro checkout."""
+        """Lista os campos que o Asaas exige pra gerar uma cobrança e que
+        estão vazios OU errados no cadastro (CPF com dígito trocado,
+        telefone sem DDD): cpf_cnpj, telefone, endereco_cep,
+        endereco_numero. Lista vazia = pode prosseguir pro checkout."""
         campos = []
-        if not usuario.cpf_cnpj:
+        if not validar_cpf_cnpj(usuario.cpf_cnpj):
             campos.append('cpf_cnpj')
-        if not usuario.telefone:
+        if not validar_telefone_br(usuario.telefone):
             campos.append('telefone')
-        if not usuario.endereco_cep:
+        if not validar_cep(usuario.endereco_cep):
             campos.append('endereco_cep')
         if not usuario.endereco_numero:
             campos.append('endereco_numero')
@@ -825,7 +830,7 @@ class BillingService:
             'name': usuario.nome_completo or usuario.username,
             'email': usuario.email,
             'cpfCnpj': usuario.cpf_cnpj,
-            'phone': re.sub(r'\D', '', usuario.telefone),
+            'phone': validar_telefone_br(usuario.telefone),
             'postalCode': usuario.endereco_cep,
             'addressNumber': usuario.endereco_numero,
         }
@@ -1348,6 +1353,9 @@ class BillingService:
             raise CortesiaInvalidaError('Cortesia é só para contas de aluno ou professor.')
         fim = None
         if ate is not None:
+            if ate.year > (agora.year + CORTESIA_MAX_ANOS):
+                raise CortesiaInvalidaError(f'Confira o ano da data de fim ({ate.year}). '
+                                            'Para uma cortesia sem prazo, deixe a data em branco.')
             fim = (datetime(ate.year, ate.month, ate.day, tzinfo=FUSO_BRASIL) + timedelta(days=1)).astimezone(timezone.utc)
             if fim <= agora:
                 raise CortesiaInvalidaError('A data de fim da cortesia precisa ser hoje ou uma data futura.')

@@ -76,7 +76,7 @@ def usuario_com_assinatura(app):
     u = User(username='cliente1', email='cliente1@teste.com', tipo_usuario='aluno',
              nome_completo='Cliente Um')
     u.set_password('SenhaForte123!')
-    u.cpf_cnpj = '12345678900'
+    u.cpf_cnpj = '12345678909'
     u.telefone = '(11) 98765-4321'
     u.endereco_cep = '01310100'
     u.endereco_numero = '100'
@@ -117,7 +117,7 @@ class TestSemClienteGravado:
         assert asaas.chamadas[0]['json'] == {
             'name': 'Cliente Um',
             'email': 'cliente1@teste.com',
-            'cpfCnpj': '12345678900',
+            'cpfCnpj': '12345678909',
             'phone': '11987654321',            # "(11) 98765-4321" -> só dígitos
             'postalCode': '01310100',
             'addressNumber': '100',
@@ -258,7 +258,7 @@ class TestAutoCuraCliente404:
 
         put, post = asaas.chamadas
         assert post['json'] == put['json']
-        assert post['json']['cpfCnpj'] == '12345678900'
+        assert post['json']['cpfCnpj'] == '12345678909'
 
     def test_segunda_chamada_depois_da_cura_nao_cai_mais_no_404(self, com_id_de_sandbox, asaas):
         """Depois de curar, o id novo é o gravado: o próximo checkout faz só

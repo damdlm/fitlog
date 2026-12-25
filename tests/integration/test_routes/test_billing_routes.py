@@ -17,7 +17,7 @@ def _criar_usuario(username, tipo_usuario='aluno'):
     return user
 
 
-def _preencher_dados_cobranca(usuario, cpf_cnpj='12345678900'):
+def _preencher_dados_cobranca(usuario, cpf_cnpj='12345678909'):
     """Preenche os 4 campos que o Asaas exige pra checkout de cartão
     recorrente -- usado nos testes que só querem testar o fluxo de
     /billing/assinar em si, sem estarem testando a validação desses
@@ -428,7 +428,7 @@ class TestDadosCobrancaObrigatorios:
         with app.app_context():
             _criar_planos()
             aluno = _criar_usuario('assinar_cep_invalido')
-            aluno.cpf_cnpj = '12345678900'
+            aluno.cpf_cnpj = '12345678909'
             aluno.telefone = '11987654321'
             aluno.endereco_numero = '100'
             BillingService.iniciar_trial(aluno)
@@ -460,7 +460,7 @@ class TestDadosCobrancaObrigatorios:
         _login(client, aluno_ref)
         # Com pontuação de propósito -- o backend deve limpar antes de salvar.
         resp = client.post('/billing/assinar', data={
-            'cpf_cnpj': '123.456.789-00',
+            'cpf_cnpj': '123.456.789-09',
             'telefone': '(11) 98765-4321',
             'endereco_cep': '01310-100',
             'endereco_numero': '100',
@@ -470,7 +470,7 @@ class TestDadosCobrancaObrigatorios:
 
         with app.app_context():
             aluno_ref = User.query.get(aluno_ref.id)
-            assert aluno_ref.cpf_cnpj == '12345678900'
+            assert aluno_ref.cpf_cnpj == '12345678909'
             assert aluno_ref.telefone == '11987654321'
             assert aluno_ref.endereco_cep == '01310100'
             assert aluno_ref.endereco_numero == '100'
@@ -486,7 +486,7 @@ class TestDadosCobrancaObrigatorios:
         with app.app_context():
             _criar_planos()
             aluno = _criar_usuario('assinar_so_falta_endereco')
-            aluno.cpf_cnpj = '12345678900'
+            aluno.cpf_cnpj = '12345678909'
             aluno.telefone = '11987654321'
             BillingService.iniciar_trial(aluno)
             db.session.commit()

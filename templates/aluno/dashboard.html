@@ -153,7 +153,7 @@
         {% set pr = peso_resumo %}
         {% macro kg(v) %}{{ ('%.3f'|format(v)).replace('.', ',') }}{% endmacro %}
         <section class="ini-card ini-peso" id="iniPeso" data-hoje="{{ pr.hoje }}"
-                 data-ultimo="{{ pr.ultimo.peso if pr.ultimo else '' }}">
+                 data-ultimo="{{ pr.ultimo.peso if pr.ultimo else '' }}" data-ultimo-data="{{ pr.ultimo.data if pr.ultimo else '' }}">
             <div class="ini-peso-linha">
                 <span class="ini-peso-icone" aria-hidden="true"><i class="bi bi-speedometer2"></i></span>
                 <{{ 'a' if estatisticas_liberadas else 'div' }} class="ini-peso-texto"{% if estatisticas_liberadas %} href="{{ url_for('aluno.estatisticas') }}#pesoCorporal" title="Ver a evolução do peso"{% endif %}>

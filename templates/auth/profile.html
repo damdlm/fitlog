@@ -100,7 +100,7 @@
                                     
                                     <div class="mb-3">
                                         <label class="form-label fw-bold">E-mail</label>
-                                        <input type="email" name="email" id="perfil-email" class="form-control" value="{{ user.email }}" data-original="{{ user.email }}" required>
+                                        <input type="email" name="email" id="perfil-email" class="form-control" data-sugerir-email value="{{ user.email }}" data-original="{{ user.email }}" required>
                                     </div>
 
                                     <div class="mb-3 d-none" id="grupo-senha-atual">
@@ -111,7 +111,7 @@
                                     
                                     <div class="mb-3">
                                         <label class="form-label fw-bold">Telefone</label>
-                                        <input type="text" name="telefone" class="form-control" value="{{ user.telefone or '' }}">
+                                        <input type="tel" name="telefone" class="form-control" maxlength="20" placeholder="(11) 99999-9999" value="{{ user.telefone or '' }}">
                                     </div>
 
                                     <div class="mb-3">
@@ -193,6 +193,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ static_v('js/modules/email-sugestao.js') }}"></script>
 <script>
 (function () {
     // A senha atual só é pedida (e exigida) quando o e-mail é editado.

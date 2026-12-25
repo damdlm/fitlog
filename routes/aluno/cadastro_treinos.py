@@ -160,8 +160,8 @@ def cadastrar_treinos_adicionar_treino(versao_id):
         chave: request.form.get(f'observacao_{chave}', '').strip()[:60]
         for chave in exercicios_raw if chave and chave.strip()
     }
-    metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
     try:
+        metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
         VersaoService.adicionar_treino_livre(
             versao_id, nome_treino, descricao_treino, user_id=current_user.id,
             exercicios_raw=exercicios_raw, observacoes=observacoes, metas=metas
@@ -203,7 +203,6 @@ def cadastrar_treinos_salvar_treino(versao_id, treino_versao_id):
         chave: request.form.get(f'observacao_{chave}', '').strip()[:60]
         for chave in exercicios_raw if chave and chave.strip()
     }
-    metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
 
     # Nomes ANTES de salvar -- usados só pra montar um diff legível na
     # notificação pro professor (ver NotificacaoService.montar_diff_exercicios).
@@ -218,6 +217,7 @@ def cadastrar_treinos_salvar_treino(versao_id, treino_versao_id):
         logger.exception("Falha ao capturar exercícios antes de salvar (diff de notificação)")
 
     try:
+        metas = parse_meta_form(request.form, [c for c in exercicios_raw if c and c.strip()])  # T4
         VersaoService.salvar_treino_livre(
             versao_id, treino_versao_id, nome_treino, descricao_treino,
             exercicios_raw, user_id=current_user.id, observacoes=observacoes, metas=metas

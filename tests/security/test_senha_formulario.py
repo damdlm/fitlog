@@ -118,7 +118,7 @@ class TestFormulariosDoProfessor:
         aluno_id = _professor_e_aluno(app)
         client.post('/auth/login', data={'username': 'adm_sf', 'password': '123456'})
         resp = client.post(f'/professor/aluno/editar/{aluno_id}', data={
-            'nome_completo': 'Nome Novo', 'email': 'alu_sf@teste.com', 'telefone': '1',
+            'nome_completo': 'Nome Novo', 'email': 'alu_sf@teste.com', 'telefone': '11987654321',
             'nova_senha': '1234567'}, follow_redirects=True)
         assert 'a senha NÃO foi alterada' in resp.get_data(as_text=True)
         with app.app_context():

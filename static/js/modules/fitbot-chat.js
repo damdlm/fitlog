@@ -19,6 +19,9 @@
     var MAX_HISTORICO = 10;
     var DURACAO_ESTADO_TALKING_MS = 2500;
     var DURACAO_ESTADO_ERROR_MS = 3000;
+    // O servidor espera até 20 s por IA (principal e reserva). Depois disso a
+    // resposta não vem mais, e sem este limite o chat ficava preso pensando.
+    var ESPERA_MAXIMA_MS = 60000;
 
     // Recepção: o que aparece no chat enquanto não há conversa. Uma frase
     // curta é sorteada a cada vez.
@@ -72,6 +75,7 @@
     // Gemini). Guarda a última mensagem que ficou pendente de aceite,
     // pra poder reenviá-la assim que o usuário confirmar.
     var mensagemPendenteConsentimento = null;
+    var elPerguntaConsentimento = null;   // o balão com os botões, um por vez
 
     function byId(id) {
         return document.getElementById(id);
@@ -116,7 +120,10 @@
             }
         });
 
-        elTextarea.addEventListener('input', function () { robo.digitando(); });
+        elTextarea.addEventListener('input', function () {
+            robo.digitando();
+            avisarLimite();
+        });
         acompanharTeclado();
 
         elImageBtn.addEventListener('click', function () {
@@ -392,7 +399,15 @@
         if (!enviarPergunta(texto, imagem)) return;
 
         elTextarea.value = '';
+        avisarLimite();
         limparImagemSelecionada();
+    }
+
+    // O campo para de aceitar letras no limite (maxlength): sem o aviso, um
+    // texto colado era cortado sem a pessoa perceber.
+    function avisarLimite() {
+        var el = byId('fitbotLimite');
+        if (el) el.hidden = elTextarea.value.length < elTextarea.maxLength;
     }
 
     // Devolve false se já há uma pergunta em andamento.
@@ -404,35 +419,73 @@
         historico.push({ papel: 'usuario', texto: texto || '(usuário enviou uma foto de um equipamento)' });
         historico = historico.slice(-MAX_HISTORICO);
 
-        enviarAoServidor(texto, imagem ? imagem.split(',')[1] : null);
+        enviarAoServidor(texto, imagem);
         return true;
     }
 
-    function enviarAoServidor(texto, imagemBase64) {
+    // A pergunta não foi respondida: sai do histórico (senão ia repetida na
+    // tentativa seguinte). Com `devolver`, volta para o campo, para mandar de
+    // novo com um toque.
+    function falhou(aviso, texto, imagem, devolver) {
+        if (historico.length && historico[historico.length - 1].papel === 'usuario') historico.pop();
+        adicionarMensagem('error', aviso);
+        if (devolver && !elTextarea.value && !imagemSelecionadaDataUrl) {
+            elTextarea.value = texto;
+            if (imagem) anexarImagem(imagem);
+        }
+        setState('error');
+        robo.erro();
+    }
+
+    // Resposta que não é do chat: tela de login, erro do servidor...
+    function lerResposta(resp) {
+        return resp.text().then(function (corpo) {
+            var dados = null;
+            try { dados = JSON.parse(corpo); } catch (e) { /* tratado abaixo */ }
+            if (dados && typeof dados === 'object') return dados;
+            return {
+                transitorio: true,
+                resposta: resp.status === 401 || resp.redirected ? 'Sua sessão expirou. Entre de novo para continuar.'
+                    : resp.status === 400 ? 'A página ficou aberta tempo demais. Recarregue e tente de novo.'
+                    : 'O FitBot está fora do ar. Tente de novo daqui a pouco.',
+            };
+        });
+    }
+
+    function enviarAoServidor(texto, imagem) {
         setState('thinking');
         robo.pensar();
 
+        var controle = window.AbortController ? new AbortController() : null;
+        var demorou = false;
+        var limite = setTimeout(function () {
+            demorou = true;
+            if (controle) controle.abort();
+        }, ESPERA_MAXIMA_MS);
+
         fetch('/fitbot/chat', {
             method: 'POST',
+            signal: controle ? controle.signal : undefined,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 mensagem: texto,
-                imagem_base64: imagemBase64,
+                imagem_base64: imagem ? imagem.split(',')[1] : null,
                 // Sem a última entrada: é a própria mensagem atual, que já
                 // vai em "mensagem" (antes ela chegava duas vezes ao modelo).
                 historico: historico.slice(0, -1),
             }),
         })
             .then(function (resp) {
-                return resp.json().then(function (dados) {
-                    return { status: resp.status, dados: dados };
+                return lerResposta(resp).then(function (dados) {
+                    // Muitas perguntas no mesmo minuto ou IA fora: vale tentar de novo.
+                    if (resp.status === 503 || (resp.status === 429 && !dados.limite_atingido)) dados.transitorio = true;
+                    return dados;
                 });
             })
-            .then(function (resultado) {
-                var dados = resultado.dados || {};
-
+            .then(function (dados) {
+                clearTimeout(limite);
                 if (dados.consentimento_necessario) {
-                    mensagemPendenteConsentimento = { texto: texto, imagemBase64: imagemBase64 };
+                    mensagemPendenteConsentimento = { texto: texto, imagem: imagem };
                     setState('idle');
                     robo.parar();
                     perguntarConsentimentoFitbot(dados.resposta);
@@ -455,15 +508,13 @@
                     setState('talking');
                     robo.responder(texto);
                 } else {
-                    adicionarMensagem('error', dados.resposta || 'Não consegui responder agora.');
-                    setState('error');
-                    robo.erro();
+                    falhou(dados.resposta || 'Não consegui responder agora.', texto, imagem, dados.transitorio);
                 }
             })
             .catch(function () {
-                adicionarMensagem('error', 'Não consegui falar com o FitBot. Verifica sua conexão.');
-                setState('error');
-                robo.erro();
+                clearTimeout(limite);
+                falhou(demorou ? 'O FitBot demorou demais para responder. Tente de novo.'
+                    : 'Não consegui falar com o FitBot. Confira sua conexão.', texto, imagem, true);
             });
     }
 
@@ -471,6 +522,9 @@
        Consentimento LGPD (uso de IA de terceiros pelo FitBot)
        ------------------------------------------------------------ */
     function perguntarConsentimentoFitbot(texto) {
+        // Perguntou outra coisa sem responder à primeira: fica só a última,
+        // que é a pergunta que será enviada.
+        if (elPerguntaConsentimento) elPerguntaConsentimento.remove();
         var bolha = document.createElement('div');
         bolha.className = 'fitbot-msg from-bot';
         bolha.textContent = texto;
@@ -492,32 +546,35 @@
 
         btnAceitar.addEventListener('click', function () {
             botoes.remove();
-            responderConsentimentoFitbot(true);
+            responderConsentimentoFitbot(true, texto);
         });
         btnRecusar.addEventListener('click', function () {
             botoes.remove();
-            responderConsentimentoFitbot(false);
+            responderConsentimentoFitbot(false, texto);
         });
 
         botoes.appendChild(btnAceitar);
         botoes.appendChild(btnRecusar);
         bolha.appendChild(botoes);
+        elPerguntaConsentimento = bolha;
 
         elMessages.appendChild(bolha);
         elMessages.scrollTop = elMessages.scrollHeight;
     }
 
-    function responderConsentimentoFitbot(concedido) {
+    function responderConsentimentoFitbot(concedido, pergunta) {
         fetch('/privacidade/fitbot-consentimento', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
             body: JSON.stringify({ concedido: concedido }),
         })
-            .then(function () {
+            .then(function (resp) {
+                if (!resp.ok || resp.redirected) throw new Error('não salvou');
+                elPerguntaConsentimento = null;
                 if (concedido && mensagemPendenteConsentimento) {
                     var pendente = mensagemPendenteConsentimento;
                     mensagemPendenteConsentimento = null;
-                    enviarAoServidor(pendente.texto, pendente.imagemBase64);
+                    enviarAoServidor(pendente.texto, pendente.imagem);
                 } else {
                     mensagemPendenteConsentimento = null;
                     adicionarMensagem('bot', 'Tudo bem, sem problemas. Se mudar de ideia, é só perguntar de novo.');
@@ -526,6 +583,7 @@
             .catch(function () {
                 adicionarMensagem('error', 'Não consegui salvar sua resposta agora. Tente de novo.');
                 setState('error');
+                perguntarConsentimentoFitbot(pergunta);   // os botões já tinham saído da tela
             });
     }
 
@@ -538,14 +596,16 @@
         if (!arquivo) return;
 
         comprimirImagem(arquivo)
-            .then(function (dataUrl) {
-                imagemSelecionadaDataUrl = dataUrl;
-                elImagePreviewThumb.src = dataUrl;
-                elImagePreview.classList.add('is-visible');
-            })
+            .then(anexarImagem)
             .catch(function () {
                 adicionarMensagem('error', 'Não consegui processar essa imagem. Tenta outra foto.');
             });
+    }
+
+    function anexarImagem(dataUrl) {
+        imagemSelecionadaDataUrl = dataUrl;
+        elImagePreviewThumb.src = dataUrl;
+        elImagePreview.classList.add('is-visible');
     }
 
     function limparImagemSelecionada() {
@@ -578,6 +638,8 @@
                     canvas.width = largura;
                     canvas.height = altura;
                     var ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#fff';   // JPEG não tem transparência: viraria preto
+                    ctx.fillRect(0, 0, largura, altura);
                     ctx.drawImage(img, 0, 0, largura, altura);
 
                     resolve(canvas.toDataURL('image/jpeg', QUALIDADE_JPEG));

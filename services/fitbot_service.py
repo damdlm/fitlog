@@ -63,6 +63,7 @@ import binascii
 import json
 import logging
 import random
+import threading
 import time
 
 import requests
@@ -113,11 +114,20 @@ BACKOFF_BASE_SEGUNDOS = 0.5
 ALERTA_DEBOUNCE_SEGUNDOS = 60 * 60  # 1 hora
 
 
+# Perguntas ao mesmo tempo, por processo. O site tem 2 processos com 4
+# linhas de atendimento cada; uma pergunta ocupa a linha até a IA responder.
+# Sem este teto, 8 perguntas com a IA muda paravam o site inteiro por 80 s.
+VAGAS_IA = 2
+ESPERA_POR_VAGA_SEGUNDOS = 3
+_vagas_ia = threading.BoundedSemaphore(VAGAS_IA)
+
+
 def _post_llm_com_retry(url, **kwargs):
     """
-    POST com até MAX_RETRIES_LLM tentativas extras, só para timeout,
-    erro de rede/conexão ou status 502/503/504 (transitórios). Backoff
-    curto com jitter entre tentativas -- nada de retry imediato em loop.
+    POST com até MAX_RETRIES_LLM tentativas extras, só para erro de
+    rede/conexão ou status 502/503/504 (transitórios). Quem já esperou o
+    tempo todo sem resposta não tenta de novo: vai direto para a reserva.
+    Backoff curto com jitter entre tentativas -- nada de retry imediato em loop.
 
     Retorna a Response (mesmo se ainda vier com erro após as tentativas)
     ou levanta requests.exceptions.RequestException se toda tentativa
@@ -132,6 +142,8 @@ def _post_llm_com_retry(url, **kwargs):
     for tentativa in range(MAX_RETRIES_LLM + 1):
         try:
             resp = _SESSION.post(url, **kwargs)
+        except requests.exceptions.Timeout:
+            raise
         except requests.exceptions.RequestException as e:
             ultima_excecao = e
             resp = None
@@ -296,7 +308,7 @@ def _chamar_openai_reserva(system_instruction, mensagens_usuario, imagem_base64=
         texto_resposta = dados["choices"][0]["message"]["content"].strip()
         if not texto_resposta:
             raise KeyError("resposta vazia")
-    except (KeyError, IndexError, ValueError) as e:
+    except (KeyError, IndexError, ValueError, AttributeError, TypeError) as e:
         logger.error("FitBot: resposta inesperada da reserva OpenAI: %s", e)
         _registrar_uso_fitbot("openai_reserva", tempo_inicio, {"ok": False, "detalhe": f"resposta inesperada: {e}"})
         return False, None
@@ -407,10 +419,15 @@ class FitBotService:
         """
         historico = (historico or [])[-MAX_HISTORICO_MENSAGENS:]
 
-        if imagem_base64:
-            return FitBotService._responder_com_imagem(mensagem, imagem_base64)
-
-        return FitBotService._responder_com_texto(mensagem, historico, aluno_id=aluno_id)
+        if not _vagas_ia.acquire(timeout=ESPERA_POR_VAGA_SEGUNDOS):
+            logger.warning("FitBot: todas as vagas de IA ocupadas; pergunta recusada na hora")
+            return {"ok": False, "resposta": MENSAGEM_LIMITE_ATINGIDO, "modo": "imagem" if imagem_base64 else "texto"}
+        try:
+            if imagem_base64:
+                return FitBotService._responder_com_imagem(mensagem, imagem_base64)
+            return FitBotService._responder_com_texto(mensagem, historico, aluno_id=aluno_id)
+        finally:
+            _vagas_ia.release()
 
     # ------------------------------------------------------------------
     # Contexto do usuário logado (treino atual)
@@ -677,8 +694,12 @@ class FitBotService:
 
         try:
             # valida se é base64 de verdade antes de gastar uma requisição
-            base64.b64decode(imagem_base64, validate=True)
+            imagem = base64.b64decode(imagem_base64, validate=True)
         except (binascii.Error, ValueError):
+            imagem = b''
+        # O chat manda JPEG; PNG e WEBP também são aceitos pelas IAs. Outro
+        # arquivo gastaria uma chamada para voltar com erro.
+        if not (imagem.startswith((b'\xff\xd8\xff', b'\x89PNG\r\n')) or imagem[8:12] == b'WEBP'):
             return {
                 "ok": False,
                 "resposta": "Não consegui ler essa imagem. Tenta enviar a foto de novo.",
@@ -785,7 +806,7 @@ class FitBotService:
             texto_resposta = "".join(p.get("text", "") for p in partes).strip()
             if not texto_resposta:
                 raise KeyError("resposta vazia")
-        except (KeyError, IndexError, ValueError) as e:
+        except (KeyError, IndexError, ValueError, AttributeError, TypeError) as e:
             logger.error("FitBot: resposta inesperada do Gemini: %s", e)
             return _registrar_uso_fitbot("gemini", tempo_inicio, {
                 "ok": False, "resposta": MENSAGEM_ERRO_GENERICO,

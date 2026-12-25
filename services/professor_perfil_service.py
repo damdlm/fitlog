@@ -3,11 +3,13 @@ especialidades, foto, Instagram) e o slug estável da URL. A avaliação
 por estrelas fica em AvaliacaoProfessorService (services/avaliacao_professor_service.py)."""
 import logging
 import os
+import re
 import time
 
 from models import db, User
 from services.storage_service import StorageService
 from utils.slug_utils import slugify
+from utils.validators import validar_cep
 from .base_service import BaseService
 
 logger = logging.getLogger(__name__)
@@ -209,6 +211,12 @@ class ProfessorPerfilService(BaseService):
             return False, 'CREF inválido.'
         if len(instagram) > INSTAGRAM_TAMANHO_MAXIMO:
             return False, 'Instagram inválido.'
+        if instagram and not re.fullmatch(r'[A-Za-z0-9._]{1,30}', instagram):
+            return False, 'Confira o Instagram: só o nome do perfil, sem espaços (ex.: fulano.personal).'
+        # CEP errado virava vazio, com "Página atualizada": o anterior sumia
+        # e o professor saía do mapa sem saber.
+        if cep_bruto and not validar_cep(cep_bruto):
+            return False, 'Confira o CEP: são 8 números.'
 
         especialidades = [e for e in form.getlist('especialidades') if e in ESPECIALIDADES_VALIDAS]
 

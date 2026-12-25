@@ -508,6 +508,16 @@ def create_app(config_class=None):
         # "resposta"/"ok" para o chat do FitBot exibir a mensagem.
         return flask_jsonify({'erro': mensagem, 'resposta': mensagem, 'ok': False}), 403
 
+    @app.before_request
+    def _recusar_caractere_nulo():
+        """Texto com o caractere nulo só chega de robô procurando falha, e o
+        Postgres não grava. Recusa aqui, para todo formulário e busca (JSON:
+        utils.validators.corpo_json_objeto)."""
+        from flask import abort, request as flask_request
+        if '%00' in flask_request.query_string.decode('latin-1') or any(
+                '\x00' in v for _, v in flask_request.form.items(multi=True)):
+            abort(400)
+
     @app.context_processor
     def _aviso_erro_carregamento():
         """Faixa "não foi possível carregar" quando algum serviço tratou
@@ -1199,9 +1209,14 @@ def create_app(config_class=None):
         # resposta padrão (os clientes delas só olham o status).
         from flask import request as _request
         caminho = _request.path
-        if caminho.startswith(
-            ("/api/", "/fitbot/", "/billing/", "/contato/", "/exercicios-media/", "/professores-media/")
-        ) or _request.is_json:
+        if caminho.startswith(("/api/", "/aluno/api/", "/fitbot/", "/contato/")) or _request.is_json:
+            # Em JSON, com o motivo: a tela lê "erro" (ou "resposta", no
+            # FitBot). Com o texto cru, ela dizia que faltava conexão.
+            aviso = 'Muitos pedidos em pouco tempo. Espere um pouco e tente de novo.'
+            resposta = jsonify({'ok': False, 'erro': aviso, 'resposta': aviso})
+            resposta.status_code = 429
+            return resposta
+        if caminho.startswith(("/billing/", "/exercicios-media/", "/professores-media/")):
             return e
         return render_template("errors/429.html"), 429
 

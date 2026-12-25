@@ -100,6 +100,9 @@ def assuntos():
             'devo beber água no treino?': ['agua'], 'Oi': ['alo'], 'bati meu recorde': ['danca', 'fortao'],
             'obrigado, mas tenho uma lesão': ['mao'], 'meu professor falou que sim': ['saudacao', 'mao'],
             '': ['saudacao', 'mao'], 'monta minha ficha': ['prancheta'],
+            'Machuquei o ombro no supino': ['mao'], 'joelho dolorido no agachamento': ['mao'], 'tendinite no braço, faço rosca?': ['mao'],
+            'fisgada nas costas no terra': ['mao'], 'passei mal no treino, bebi água': ['mao'], 'meu avô morreu, valeu pela força': ['mao'],
+            'barra de proteína engorda?': ['saudacao', 'mao'], 'treino na barra': ['arremesso'],
         }.items():
             for _ in range(6):
                 r = c.pg.evaluate('t => FitBotRobo.cenaDoAssunto(t)', texto)
@@ -384,7 +387,75 @@ def teclado():
         c.conferir()
 
 
-SITUACOES = [conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
+def falhas_do_servidor():
+    """Limite, sessão expirada, servidor fora ou mudo: diz o motivo, devolve a pergunta e deixa tentar de novo"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.pg.add_init_script("const st = window.setTimeout; window.setTimeout = (f, t, ...a) => st(f, t === 60000 ? 1500 : t, ...a);")
+        c.pg.goto(s.url('/aluno/dashboard'))
+        c.abrir()
+        html = {'content_type': 'text/html', 'body': '<h1>x</h1>'}
+        for resposta, motivo, volta in (
+                ({'status': 429, 'json': {'ok': False, 'resposta': 'Muitos pedidos.'}}, 'Muitos pedidos', True),
+                ({'status': 429, 'json': {'ok': False, 'limite_atingido': 'diario', 'resposta': 'Acabou por hoje.'}}, 'Acabou por hoje', False),
+                ({'status': 401, **html}, 'sessão expirou', True),
+                ({'status': 502, **html}, 'fora do ar', True),
+                (None, 'demorou demais', True)):
+            c.perguntar('como treinar costas?')
+            pedido = c.pendentes.pop(0)
+            assert pedido.request.post_data_json['historico'] == [], 'pergunta sem resposta foi repetida no histórico'
+            if resposta:
+                pedido.fulfill(**resposta)
+            c.pg.wait_for_function("t => { const m = [...document.querySelectorAll('.fitbot-msg')].pop(); return m && m.innerText.includes(t); }", arg=motivo, timeout=8000)
+            assert not c.pg.evaluate("document.getElementById('fitbotWidget').classList.contains('is-thinking')")
+            assert c.pg.input_value('#fitbotTextarea') == ('como treinar costas?' if volta else ''), motivo
+        c.perguntar('oi')
+        c.responder()
+        c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
+
+
+def limite_de_letras():
+    """Texto colado acima do limite: corta em 1.000 e avisa"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.abrir()
+        c.pg.locator('#fitbotTextarea').focus()
+        assert not c.pg.locator('#fitbotLimite').is_visible()
+        c.pg.keyboard.insert_text('x' * 1500)
+        assert len(c.pg.input_value('#fitbotTextarea')) == 1000 and c.pg.locator('#fitbotLimite').is_visible()
+        c.pg.keyboard.press('Backspace')
+        assert not c.pg.locator('#fitbotLimite').is_visible()
+        c.conferir()
+
+
+def consentimento():
+    """Autorização da IA: uma pergunta por vez, e erro ao salvar deixa tentar de novo"""
+    pede = {'ok': False, 'consentimento_necessario': True, 'resposta': 'Concorda?'}
+    with Sessao('cel') as s:
+        c = Chat(s)
+        situacao = {'status': 500}
+        c.pg.context.route('**/privacidade/fitbot-consentimento', lambda r: r.fulfill(json={'ok': True}, **situacao))
+        c.abrir()
+        concordo = c.pg.get_by_text('Concordo, continuar')
+        for texto in ('primeira', 'segunda'):
+            c.perguntar(texto)
+            c.responder(pede)
+            concordo.wait_for()
+        assert concordo.count() == 1
+        concordo.click()
+        c.pg.wait_for_selector('.fitbot-msg.from-error >> text=Não consegui salvar')
+        assert concordo.count() == 1 and not c.pendentes
+        situacao['status'] = 200
+        concordo.click()
+        c.pg.wait_for_function("() => document.getElementById('fitbotWidget').classList.contains('is-thinking')")
+        c.pg.wait_for_timeout(300)
+        assert [p.request.post_data_json['mensagem'] for p in c.pendentes] == ['segunda']
+        c.responder()
+        c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
+        assert not concordo.count()
+
+
+SITUACOES = [falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
 
 
 if __name__ == '__main__':

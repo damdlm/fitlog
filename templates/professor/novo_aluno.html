@@ -26,19 +26,20 @@
                     <div class="mb-3">
                         <label class="form-label fw-bold">Usuário</label>
                         <input type="text" name="username" class="form-control" 
-                               placeholder="Escolha um nome de usuário" required minlength="3" value="{{ form.get('username', '') }}">
-                        <small class="text-muted">Mínimo 3 caracteres</small>
+                               placeholder="Escolha um nome de usuário" required minlength="3" maxlength="30"
+                               autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ form.get('username', '') }}">
+                        <small class="text-muted">De 3 a 30 letras minúsculas sem acento, números, ponto ou sublinhado (ex.: maria.souza)</small>
                     </div>
                     
                     <div class="mb-3">
                         <label class="form-label fw-bold">E-mail</label>
-                        <input type="email" name="email" class="form-control" 
+                        <input type="email" name="email" class="form-control" data-sugerir-email
                                placeholder="Digite o e-mail" required value="{{ form.get('email', '') }}">
                     </div>
                     
                     <div class="mb-3">
                         <label class="form-label fw-bold">Telefone</label>
-                        <input type="text" name="telefone" class="form-control" 
+                        <input type="tel" name="telefone" class="form-control" maxlength="20"
                                placeholder="(11) 99999-9999" value="{{ form.get('telefone', '') }}">
                     </div>
                     
@@ -68,4 +69,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_v('js/modules/email-sugestao.js') }}"></script>
 {% endblock %}
