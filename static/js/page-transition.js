@@ -56,7 +56,7 @@
     }
 
     function addRipple(el, evt) {
-        if (!el || el.disabled) return;
+        if (!el || el.disabled || el.dataset.flSemOnda !== undefined) return;
         var rect = el.getBoundingClientRect();
         var size = Math.max(rect.width, rect.height);
         var ripple = document.createElement('span');

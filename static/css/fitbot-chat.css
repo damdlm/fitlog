@@ -153,6 +153,75 @@
     aspect-ratio: 2 / 3; /* mesma proporção dos vídeos (768x1152) — sem sobra de fundo nas laterais */
     border-radius: 16px;
     overflow: hidden;
+    display: block;
+    padding: 0;
+    background: #fff; /* igual ao fundo dos vídeos: o robô entra e sai de um quadro fixo */
+    cursor: pointer;
+    touch-action: manipulation; /* tocar várias vezes não dá zoom */
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fitbot-avatar-frame:focus-visible {
+    outline: 2px solid #F28C33;
+    outline-offset: 2px;
+}
+
+/* É o palco que se move (fitbot-robo.js); o quadro fica parado. Começa
+   fora, até o primeiro vídeo carregar. */
+.fitbot-palco {
+    position: absolute;
+    inset: 0;
+    display: block;
+    transform: translateX(115%);
+    transform-origin: 50% 100%;
+}
+
+/* Quem escreve tem a atenção dele: chega mais perto. */
+.fitbot-palco video {
+    transform-origin: 50% 100%;
+}
+
+.fitbot-palco.is-atento video {
+    transform: scale(1.06) rotate(-2deg);
+}
+
+.fitbot-palco.sem-fade video {
+    transition: none;
+}
+
+/* ---- Balão de fala, à esquerda do robô ---- */
+.fitbot-balao {
+    position: absolute;
+    top: 30px;
+    right: 112px;
+    z-index: 5;
+    max-width: min(210px, calc(100% - 128px));
+    padding: 8px 12px;
+    border-radius: 14px;
+    border-bottom-right-radius: 4px;
+    background: var(--fl-c-sup2, #f4f1ea);
+    color: var(--fl-c-txt, #2D2D2D);
+    font-size: 0.85rem;
+    line-height: 1.35;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(8px) scale(0.94);
+    transform-origin: 100% 80%;
+    transition: opacity .18s ease, transform .18s ease, visibility 0s .18s;
+    pointer-events: none;
+}
+
+.fitbot-balao.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity .18s ease, transform .18s ease;
+}
+
+/* A janela some um pouco mais devagar, para dar tempo de ele sair. */
+#fitbotModal.fade {
+    transition-duration: .3s;
 }
 
 /* Isolado no cantinho superior direito, flutuando por cima das
@@ -171,17 +240,6 @@
     transition: opacity .4s ease;
 }
 
-.fitbot-widget.is-talking .fitbot-avatar-corner {
-    animation: none;
-    box-shadow: none;
-}
-
-.fitbot-widget.is-error .fitbot-avatar-corner {
-    animation: none;
-    box-shadow: none;
-    opacity: 0.7;
-}
-
 .fitbot-avatar-frame video {
     position: absolute;
     inset: 0;
@@ -189,8 +247,8 @@
     height: 100%;
     object-fit: cover;
     opacity: 0;
-    /* Precisa bater com CROSSFADE_DURACAO_MS no fitbot-chat.js. */
-    transition: opacity .3s ease-in-out;
+    /* Precisa bater com FADE_MS no fitbot-robo.js. */
+    transition: opacity .3s ease-in-out, transform .25s ease-out;
 }
 
 /* O vídeo novo (.is-active) aparece por cima do antigo (.is-leaving), que
@@ -441,6 +499,11 @@
         width: 95px;
     }
 
+    .fitbot-balao {
+        right: 124px;
+        top: 36px;
+    }
+
     .fitbot-messages {
         padding: 20px 20px 16px;
         padding-top: 122px;
@@ -458,6 +521,11 @@
         top: 22px;
         right: 28px;
         width: 145px;
+    }
+
+    .fitbot-balao {
+        right: 188px;
+        top: 60px;
     }
 
     .fitbot-messages {
@@ -490,6 +558,11 @@
         right: 40px;
     }
 
+    .fitbot-balao {
+        right: 214px;
+        top: 66px;
+    }
+
     .fitbot-messages {
         padding-top: 212px;
     }
@@ -497,9 +570,11 @@
 
 @media (prefers-reduced-motion: reduce) {
     .fitbot-typing span,
-    .fitbot-avatar-corner,
-    .fitbot-widget.is-thinking .fitbot-avatar-corner,
     .fitbot-msg {
         animation: none;
+    }
+
+    .fitbot-palco.is-atento video {
+        transform: none;
     }
 }

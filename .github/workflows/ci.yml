@@ -312,6 +312,10 @@ jobs:
         if: matrix.parte == '1/2'
         run: python -m tests.ux.registro_treino
 
+      - name: Robô do chat (reações, sem internet, abrir e fechar)
+        if: matrix.parte == '0/2'
+        run: python -m tests.ux.fitbot
+
   varredura:
     # Varredura das telas no navegador (tests/ux/varredura.py): entra como
     # aluno, professor e admin na base de exemplo (tests/ux/seed.py), abre

@@ -1,9 +1,9 @@
 /* ============================================================
    FitBot · Assistente virtual de treino (chat com IA)
    ============================================================
-   - Máquina de estados do robô: idle -> thinking (aguardando IA) ->
-     talking ou error -> idle de novo. Só muda classes; os vídeos são
-     sorteados enquanto o chat está aberto, sem depender do estado.
+   - Estado do chat: idle -> thinking (aguardando IA) -> talking ou
+     error -> idle de novo. Só muda classes. O robô (vídeos e reações)
+     fica em fitbot-robo.js; aqui só o avisamos do que acontece.
    - Antes de enviar uma foto, ela é redimensionada no navegador para
      no máximo 800x800px (canvas) e comprimida em JPEG, economizando
      a cota gratuita da API de visão (Gemini).
@@ -19,27 +19,6 @@
     var MAX_HISTORICO = 10;
     var DURACAO_ESTADO_TALKING_MS = 2500;
     var DURACAO_ESTADO_ERROR_MS = 3000;
-
-    // Vídeos do FitBot: enquanto o chat está aberto, um é sorteado do
-    // pool a cada vez, sem nenhuma outra regra (só não repete o mesmo
-    // vídeo duas vezes seguidas).
-    var VIDEOS_POOL_IDLE = [
-        'Agachamento.mp4', 'agua.mp4', 'alo.mp4', 'arremesso.mp4', 'beijo.mp4',
-        'bracos.mp4', 'celular.mp4', 'danca.mp4', 'dancando.mp4', 'dancando2.mp4',
-        'duvida.mp4', 'fortao.mp4', 'mao.mp4', 'padrao.mp4', 'pensando.mp4',
-        'piscadinha.mp4', 'prancheta.mp4', 'pulso.mp4', 'saudacao.mp4', 'tchau.mp4',
-        'terra.mp4',
-    ];
-    var PASTA_VIDEOS = '/static/videos/fitbot/';
-    // Todos começam e terminam na mesma posição (8 s), para a troca não
-    // aparecer. Ao trocar os arquivos, aumente a versão: o navegador guarda
-    // os vídeos pelo endereço.
-    var VERSAO_VIDEOS = '5';
-    // Duração da troca: o vídeo novo aparece por cima do antigo, que
-    // continua opaco embaixo até o fim. Se os dois ficassem transparentes
-    // ao mesmo tempo, o fundo do chat apareceria como uma piscada.
-    // Precisa bater com o CSS (.fitbot-avatar-frame video).
-    var CROSSFADE_DURACAO_MS = 300;
 
     // Saudações iniciais do FitBot -- uma é sorteada e mostrada só na
     // primeira vez que o chat é aberto (ver onModalShown / primeiraVez).
@@ -95,19 +74,14 @@
 
     var elWidget, elModal, elMessages, elForm, elTextarea, elSendBtn,
         elImageInput, elImageBtn, elImagePreview, elImagePreviewThumb,
-        elImageRemoveBtn, elTyping, elIdleVideoA, elIdleVideoB, elCloseBtn;
+        elImageRemoveBtn, elTyping;
 
-    // elIdleAtivo é o buffer visível agora; elIdleInativo é onde o
-    // próximo vídeo é pré-carregado antes do crossfade (double buffer).
-    var elIdleAtivo = null;
-    var elIdleInativo = null;
-    var ultimoVideoAleatorioIdle = null;
-    var chatAberto = false; // a rotação de vídeos só roda com o chat aberto
-    var idleRotationTimeoutId = null;
-    var idleBufferPreparado = null; // buffer (A ou B) já carregado/decodificado, pronto pra ativar sem espera de rede
-    var idleBufferEmCarregamento = null; // buffer que está no meio de um load() ainda sem loadedmetadata (evita 2 loads concorrentes no mesmo buffer)
-    var idleAoTerminarCarregamento = null; // callback de quem pediu o vídeo idle enquanto um load já estava em andamento (ver sortearVideoIdle)
-    var DURACAO_ROTACAO_IDLE_FALLBACK_MS = 8000; // usado só se não der pra ler a duração do vídeo
+    // Se o arquivo do robô não carregar, o chat funciona sem ele.
+    var SEM_ROBO = {};
+    ['iniciar', 'abrir', 'sair', 'fechar', 'digitando', 'pensar', 'responder', 'erro', 'parar'].forEach(function (f) {
+        SEM_ROBO[f] = function () {};
+    });
+    var robo = window.FitBotRobo || SEM_ROBO;
 
     var historico = [];               // [{papel: 'usuario'|'bot', texto: '...'}]
     var mensagensNaTela = [];         // [{papel: 'user'|'bot'|'error', texto}] -- para restaurar a conversa
@@ -145,15 +119,13 @@
         elImagePreviewThumb = byId('fitbotImagePreviewThumb');
         elImageRemoveBtn = byId('fitbotImageRemoveBtn');
         elTyping = byId('fitbotTyping');
-        elIdleVideoA = byId('fitbotIdleVideoA');
-        elIdleVideoB = byId('fitbotIdleVideoB');
-        elIdleAtivo = elIdleVideoA;
-        elIdleInativo = elIdleVideoB;
+        robo.iniciar();
 
         setState('idle');
 
         elModal.addEventListener('show.bs.modal', onModalShown);
-        elModal.addEventListener('hidden.bs.modal', onModalHidden);
+        elModal.addEventListener('hide.bs.modal', function () { robo.sair(); });
+        elModal.addEventListener('hidden.bs.modal', function () { robo.fechar(); });
 
         elForm.addEventListener('submit', onSubmit);
 
@@ -163,6 +135,8 @@
                 elForm.requestSubmit ? elForm.requestSubmit() : onSubmit(evt);
             }
         });
+
+        elTextarea.addEventListener('input', function () { robo.digitando(); });
 
         elImageBtn.addEventListener('click', function () {
             elImageInput.click();
@@ -176,40 +150,19 @@
         var primeiraVez = !conversaIniciada;
         conversaIniciada = true;
 
-        chatAberto = true;
         setState('idle');
-        if (elIdleAtivo && elIdleAtivo.classList.contains('is-active')) {
-            // Reabriu: recomeça o vídeo que tinha parado no meio. Trocar
-            // agora mostraria um salto de posição.
-            voltarAoInicio(elIdleAtivo, function () {
-                if (!chatAberto) return;
-                var retomada = elIdleAtivo.play();
-                if (retomada && retomada.catch) retomada.catch(function () {});
-                agendarProximaRotacaoIdle();
-                if (idleBufferPreparado !== elIdleInativo) carregarVideoIdleNoBuffer(elIdleInativo, null);
-            });
-        } else {
-            sortearVideoIdle();
-        }
+        robo.abrir();
 
         if (primeiraVez && !restaurarConversa()) {
             adicionarMensagem('bot', sortearSaudacaoInicial());
         }
     }
 
-    // Chat fechado: para de sortear/baixar vídeos e pausa os dois buffers.
-    function onModalHidden() {
-        chatAberto = false;
-        pararRotacaoIdle();
-        if (elIdleVideoA) elIdleVideoA.pause();
-        if (elIdleVideoB) elIdleVideoB.pause();
-    }
-
     /* ------------------------------------------------------------
-       Máquina de estados do robô
+       Estado do chat
        ------------------------------------------------------------ */
     // O estado só controla o visual do widget (classes is-*, indicador
-    // "digitando..."). Os vídeos não dependem do estado.
+    // "digitando...").
     function setState(novoEstado) {
         if (estadoTimeoutId) {
             clearTimeout(estadoTimeoutId);
@@ -227,263 +180,6 @@
             estadoTimeoutId = setTimeout(function () { setState('idle'); }, DURACAO_ESTADO_TALKING_MS);
         } else if (novoEstado === 'error') {
             estadoTimeoutId = setTimeout(function () { setState('idle'); }, DURACAO_ESTADO_ERROR_MS);
-        }
-    }
-
-    // Sorteia o próximo vídeo do pool, sem repetir o anterior.
-    function escolherProximoVideoIdle() {
-        var opcoes = VIDEOS_POOL_IDLE;
-        if (opcoes.length > 1 && ultimoVideoAleatorioIdle) {
-            opcoes = opcoes.filter(function (nome) { return nome !== ultimoVideoAleatorioIdle; });
-        }
-        var escolhido = opcoes[Math.floor(Math.random() * opcoes.length)];
-        ultimoVideoAleatorioIdle = escolhido;
-        return escolhido;
-    }
-
-    // Espera um evento do vídeo, com limite de tempo para nunca travar a troca.
-    function aguardarEvento(video, evento, limiteMs, continuar) {
-        var feito = false;
-        function seguir() {
-            if (feito) return;
-            feito = true;
-            clearTimeout(limite);
-            video.removeEventListener(evento, seguir);
-            continuar();
-        }
-        var limite = setTimeout(seguir, limiteMs);
-        video.addEventListener(evento, seguir);
-    }
-
-    // Deixa o vídeo escondido parado no primeiro quadro. Só depois de o
-    // navegador chegar lá é que ele pode aparecer; antes, surgia por um
-    // instante no meio do movimento.
-    function voltarAoInicio(video, continuar) {
-        video.pause();
-        if (video.currentTime < 0.02 && !video.seeking) {
-            continuar();
-            return;
-        }
-        aguardarEvento(video, 'seeked', 600, continuar);
-        try {
-            video.currentTime = 0;
-        } catch (e) { /* o limite de tempo segue sem o seek */ }
-    }
-
-    var trocaEmAndamento = false;
-
-    function iniciarCrossfadeIdle(bufferNovo) {
-        if (trocaEmAndamento) return;
-        trocaEmAndamento = true;
-        voltarAoInicio(bufferNovo, function () {
-            aguardarEvento(bufferNovo, 'playing', 400, function () {
-                trocaEmAndamento = false;
-                if (!chatAberto) {
-                    bufferNovo.pause();
-                    idleBufferPreparado = bufferNovo;
-                    return;
-                }
-                mostrarBuffer(bufferNovo);
-            });
-            var tocar = bufferNovo.play();
-            if (tocar && tocar.catch) tocar.catch(function () {});
-        });
-    }
-
-    // Mostra o vídeo novo por cima do antigo.
-    function mostrarBuffer(bufferNovo) {
-        var bufferAnterior = elIdleAtivo;
-        elIdleAtivo = bufferNovo;
-        elIdleInativo = bufferAnterior;
-
-        if (bufferAnterior !== bufferNovo && bufferAnterior.classList.contains('is-active')) {
-            bufferAnterior.classList.add('is-leaving');
-            bufferAnterior.classList.remove('is-active');
-            setTimeout(function () {
-                bufferAnterior.classList.remove('is-leaving');
-                if (bufferAnterior !== elIdleAtivo) bufferAnterior.pause();
-            }, CROSSFADE_DURACAO_MS + 50);
-        }
-        bufferNovo.classList.add('is-active');
-
-        // Só agenda a próxima rotação AGORA, com o vídeo já reiniciado e
-        // realmente visível -- contar a partir de antes (como acontecia
-        // antes dessa correção) media a duração a partir de um instante
-        // em que o vídeo podia já estar adiantado, cortando ele antes de
-        // terminar.
-        agendarProximaRotacaoIdle();
-
-        // Pré-carrega o PRÓXIMO vídeo no buffer que acabou de sair de cena,
-        // enquanto o atual ainda toca. Sem isso, o download só começava na
-        // hora da troca: o vídeo atual (que tem "loop") reiniciava do zero
-        // e ficava repetindo até o próximo chegar, o que parecia travar.
-        // Espera o fim do fade para não trocar o src do buffer que ainda
-        // está esmaecendo.
-        setTimeout(function () {
-            if (chatAberto && elIdleInativo === bufferAnterior && bufferAnterior &&
-                !bufferAnterior.classList.contains('is-active')) {
-                carregarVideoIdleNoBuffer(bufferAnterior, null);
-            }
-        }, CROSSFADE_DURACAO_MS + 400);
-    }
-
-    // Carrega um vídeo idle num buffer específico e decodifica o primeiro
-    // frame, SEM ativar/crossfade ainda. Único caminho de carregamento de
-    // vídeo idle (usado tanto pelo preload inicial da página em init()
-    // quanto pela troca normal ao entrar em idle -- sortearVideoIdle) --
-    // o guard de idleBufferEmCarregamento abaixo evita dois carregamentos
-    // concorrentes no MESMO buffer, o que acontecia se o chat fosse
-    // aberto (e sortearVideoIdle chamado de novo) antes do preload
-    // inicial da página terminar de carregar (comum em conexão lenta).
-    function carregarVideoIdleNoBuffer(bufferAlvo, aoPronto) {
-        if (idleBufferPreparado === bufferAlvo) {
-            if (aoPronto) aoPronto();
-            return;
-        }
-        if (idleBufferEmCarregamento === bufferAlvo) return; // já tem um load() em andamento pra esse buffer -- não duplica
-
-        idleBufferEmCarregamento = bufferAlvo;
-        var proximoNome = escolherProximoVideoIdle();
-        bufferAlvo.src = PASTA_VIDEOS + proximoNome + '?v=' + VERSAO_VIDEOS;
-        bufferAlvo.load();
-
-        // Assim que os metadados chegarem, dá play no buffer invisível
-        // para decodificar o primeiro frame -- assim quando começarmos o
-        // crossfade o browser já tem frame pra mostrar (sem isso, o fade
-        // acontece sobre um quadro preto/parado, que é outra forma de
-        // "piscar").
-        // Se o download falhar (sem internet, por exemplo), libera o buffer
-        // e tenta outro vídeo na próxima volta; o atual segue em loop.
-        function aoFalhar() {
-            bufferAlvo.removeEventListener('error', aoFalhar);
-            bufferAlvo.removeEventListener('loadedmetadata', aoCarregar);
-            if (idleBufferEmCarregamento === bufferAlvo) idleBufferEmCarregamento = null;
-            idleAoTerminarCarregamento = null;
-            if (chatAberto && !idleRotationTimeoutId) agendarProximaRotacaoIdle();
-        }
-        bufferAlvo.addEventListener('error', aoFalhar);
-        bufferAlvo.addEventListener('loadedmetadata', aoCarregar);
-        function aoCarregar() {
-            bufferAlvo.removeEventListener('error', aoFalhar);
-            bufferAlvo.removeEventListener('loadedmetadata', aoCarregar);
-            if (idleBufferEmCarregamento === bufferAlvo) idleBufferEmCarregamento = null;
-
-            var promessaPreload = bufferAlvo.play();
-            function marcarPronto() {
-                idleBufferPreparado = bufferAlvo;
-                // Já fica parado no primeiro quadro, esperando a vez.
-                voltarAoInicio(bufferAlvo, function () {});
-                // Só um dos dois interessados é avisado -- os dois fariam
-                // exatamente a mesma coisa (ativar esse mesmo buffer), e
-                // como cada "ativarAgora" só aplica a classe depois de 2
-                // requestAnimationFrame, chamar os dois deixava as duas
-                // agendadas sem que uma visse o resultado da outra a
-                // tempo, duplicando a ativação. Prioriza quem pediu por
-                // último (idleAoTerminarCarregamento), por ser o pedido
-                // mais recente/relevante.
-                if (idleAoTerminarCarregamento) {
-                    var cb = idleAoTerminarCarregamento;
-                    idleAoTerminarCarregamento = null;
-                    cb();
-                } else if (aoPronto) {
-                    aoPronto();
-                }
-            }
-            if (promessaPreload && promessaPreload.then) {
-                promessaPreload.then(marcarPronto).catch(marcarPronto);
-            } else {
-                marcarPronto();
-            }
-        }
-    }
-
-    function sortearVideoIdle() {
-        if (!elIdleInativo || !chatAberto) return;
-
-        var bufferAlvo = elIdleInativo;
-
-        function ativarAgora() {
-            // Idempotente: se esse buffer já é o idle ativo agora, não há
-            // nada a fazer (pode acontecer se dois pedidos pelo mesmo
-            // vídeo terminarem de carregar quase juntos -- ex.: o preload
-            // inicial de init() e uma chamada de sortearVideoIdle logo
-            // depois, ambos esperando o mesmo buffer).
-            if (elIdleAtivo === bufferAlvo && bufferAlvo.classList.contains('is-active')) {
-                return;
-            }
-
-            idleBufferPreparado = null;
-
-            // Se o estado do robô mudou enquanto esse vídeo carregava (ex.:
-            // usuário já fechou o chat, ou já entrou em "thinking"/"bye"
-            // antes do load terminar -- comum em conexão lenta), NÃO ativa
-            // por cima do que está na tela agora. Só marca como pronto:
-            // na próxima vez que o idle realmente entrar de verdade, o
-            // fast-path abaixo (idleBufferPreparado === bufferAlvo) usa
-            // esse mesmo vídeo já carregado, sem gastar rede de novo.
-            if (!chatAberto) {
-                idleBufferPreparado = bufferAlvo;
-                return;
-            }
-
-            // Consome o vídeo pré-carregado: se ele ainda for o buffer
-            // "escondido" atual, ativa com crossfade. Aguarda dois frames
-            // pintados antes do fade, garantindo que o primeiro frame já
-            // está decodificado e visível assim que a opacidade começar
-            // a subir. iniciarCrossfadeIdle é quem agenda a próxima
-            // rotação, já com o vídeo reiniciado e de fato visível.
-            requestAnimationFrame(function () {
-                requestAnimationFrame(function () {
-                    iniciarCrossfadeIdle(bufferAlvo);
-                });
-            });
-        }
-
-        if (idleBufferPreparado === bufferAlvo) {
-            ativarAgora();
-            return;
-        }
-
-        if (idleBufferEmCarregamento === bufferAlvo) {
-            // Já tem um load em andamento pra esse buffer (ex.: o preload
-            // inicial de init() ainda rodando) -- espera ele terminar em
-            // vez de disparar um load() concorrente por cima (era essa
-            // disputa que corrompia o carregamento e travava a troca).
-            idleAoTerminarCarregamento = ativarAgora;
-            return;
-        }
-
-        carregarVideoIdleNoBuffer(bufferAlvo, ativarAgora);
-    }
-
-    function agendarProximaRotacaoIdle() {
-        pararRotacaoIdle();
-        var duracaoMs = (elIdleAtivo && elIdleAtivo.duration && isFinite(elIdleAtivo.duration) && elIdleAtivo.duration > 0)
-            ? elIdleAtivo.duration * 1000
-            : DURACAO_ROTACAO_IDLE_FALLBACK_MS;
-
-        // Antecipa a troca em CROSSFADE_DURACAO_MS para que o crossfade
-        // termine bem no fim do loop do vídeo atual, sem cortar ele no meio.
-        var duracaoComMargem = Math.max(duracaoMs - CROSSFADE_DURACAO_MS, 500);
-
-        idleRotationTimeoutId = setTimeout(function conferir() {
-            idleRotationTimeoutId = null;
-            if (!chatAberto) return;
-            // Se o vídeo engasgou, espera ele chegar ao fim: é lá que o robô
-            // está na posição igual à do próximo.
-            var faltaMs = elIdleAtivo ? duracaoMs - elIdleAtivo.currentTime * 1000 : 0;
-            if (faltaMs < duracaoMs - 1000 && faltaMs > CROSSFADE_DURACAO_MS + 80) {
-                idleRotationTimeoutId = setTimeout(conferir, faltaMs - CROSSFADE_DURACAO_MS);
-                return;
-            }
-            sortearVideoIdle();
-        }, duracaoComMargem);
-    }
-
-    function pararRotacaoIdle() {
-        if (idleRotationTimeoutId) {
-            clearTimeout(idleRotationTimeoutId);
-            idleRotationTimeoutId = null;
         }
     }
 
@@ -648,6 +344,7 @@
 
     function enviarAoServidor(texto, imagemBase64) {
         setState('thinking');
+        robo.pensar();
 
         fetch('/fitbot/chat', {
             method: 'POST',
@@ -671,6 +368,7 @@
                 if (dados.consentimento_necessario) {
                     mensagemPendenteConsentimento = { texto: texto, imagemBase64: imagemBase64 };
                     setState('idle');
+                    robo.parar();
                     perguntarConsentimentoFitbot(dados.resposta);
                     return;
                 }
@@ -689,14 +387,17 @@
                             null, { restaurando: true });
                     }
                     setState('talking');
+                    robo.responder(texto);
                 } else {
                     adicionarMensagem('error', dados.resposta || 'Não consegui responder agora.');
                     setState('error');
+                    robo.erro();
                 }
             })
             .catch(function () {
                 adicionarMensagem('error', 'Não consegui falar com o FitBot. Verifica sua conexão.');
                 setState('error');
+                robo.erro();
             });
     }
 

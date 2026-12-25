@@ -899,15 +899,15 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <!-- Animação do robô, flutuando isolada no cantinho -- sem
-                         texto/status ao lado, só o vídeo mesmo. -->
-                    <div class="fitbot-avatar-frame fitbot-avatar-corner">
-                        <!-- Dois buffers para o idle: enquanto um toca, o outro já carrega o
-                             próximo vídeo por baixo -- permite o crossfade suave em vez de
-                             cortar a tela pra preto ao trocar o src de um único <video>. -->
-                        <video data-state="idle" id="fitbotIdleVideoA" muted loop playsinline autoplay></video>
-                        <video data-state="idle" id="fitbotIdleVideoB" muted loop playsinline autoplay></video>
-                    </div>
+                    <!-- Robô do chat (ver fitbot-robo.js). Dois vídeos: enquanto um
+                         aparece, o outro carrega a próxima cena. -->
+                    <button type="button" class="fitbot-avatar-frame fitbot-avatar-corner" id="fitbotRobo" aria-label="Brincar com o FitBot" data-fl-sem-onda>
+                        <span class="fitbot-palco" id="fitbotPalco">
+                            <video id="fitbotIdleVideoA" muted loop playsinline tabindex="-1" aria-hidden="true"></video>
+                            <video id="fitbotIdleVideoB" muted loop playsinline tabindex="-1" aria-hidden="true"></video>
+                        </span>
+                    </button>
+                    <div class="fitbot-balao" id="fitbotBalao" role="status"></div>
 
                     <!-- Mensagens -->
                     <div class="fitbot-messages" id="fitbotMessages">
@@ -996,6 +996,7 @@
 
     <!-- Modal de imagens do exercício -->
     <script src="{{ static_v('js/modules/exercicio-imagens.js') }}"></script>
+    <script src="{{ static_v('js/modules/fitbot-robo.js') }}"></script>
     <script src="{{ static_v('js/modules/fitbot-chat.js') }}"></script>
 
     <!-- Instalação do PWA (banner Android/Desktop + tutorial iOS) --
