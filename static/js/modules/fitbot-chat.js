@@ -117,6 +117,7 @@
         });
 
         elTextarea.addEventListener('input', function () { robo.digitando(); });
+        acompanharTeclado();
 
         elImageBtn.addEventListener('click', function () {
             elImageInput.click();
@@ -134,6 +135,54 @@
         setState('idle');
         if (!mensagensNaTela.length) mostrarRecepcao();
         robo.abrir();
+    }
+
+    /* ------------------------------------------------------------
+       Teclado do celular
+       ------------------------------------------------------------
+       O teclado cobre a página sem encolhê-la, e o iPhone empurra tudo
+       para cima até o campo aparecer: o robô saía da tela. Aqui o chat
+       passa a ocupar só a parte visível, acima do teclado. */
+    function acompanharTeclado() {
+        var vv = window.visualViewport;
+        if (!vv) return;
+        var alturaTeclado = 0;   // do último teclado aberto
+        var espera = null;
+
+        function caber(altura, topo) {
+            var aberto = altura > 0, mudou = aberto !== elWidget.classList.contains('is-teclado');
+            elModal.style.top = aberto ? topo + 'px' : '';
+            elModal.style.height = aberto ? altura + 'px' : '';
+            elWidget.style.setProperty('--fitbot-visivel', aberto ? altura + 'px' : '');
+            elWidget.classList.toggle('is-teclado', aberto);
+            if (mudou && mensagensNaTela.length) elMessages.scrollTop = elMessages.scrollHeight;
+        }
+
+        function ajustar() {
+            var total = document.documentElement.clientHeight;
+            var coberto = total - vv.height;
+            // Menos que isso é a barra do navegador; com zoom, a conta não vale.
+            var teclado = coberto > 120 && Math.abs(vv.scale - 1) < 0.05 && document.activeElement === elTextarea;
+            if (teclado) { alturaTeclado = coberto; clearTimeout(espera); }
+            caber(teclado ? vv.height : 0, vv.offsetTop);
+        }
+
+        vv.addEventListener('resize', ajustar);
+        vv.addEventListener('scroll', ajustar);
+        // Da segunda vez em diante já abre espaço antes de o teclado subir,
+        // e a página nem chega a ser empurrada.
+        elTextarea.addEventListener('focus', function () {
+            if (!alturaTeclado) return;
+            caber(document.documentElement.clientHeight - alturaTeclado, vv.offsetTop);
+            clearTimeout(espera);
+            espera = setTimeout(ajustar, 800);
+        });
+        elTextarea.addEventListener('blur', function () {
+            clearTimeout(espera);
+            espera = setTimeout(ajustar, 100);
+        });
+        window.addEventListener('orientationchange', function () { alturaTeclado = 0; });
+        elModal.addEventListener('hidden.bs.modal', function () { clearTimeout(espera); caber(0, 0); });
     }
 
     /* ------------------------------------------------------------

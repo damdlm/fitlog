@@ -325,7 +325,66 @@ def menos_movimento():
         c.conferir()
 
 
-SITUACOES = [conversa, assuntos, toque, arrastar, recepcao, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
+TECLADO_FALSO = """
+    const vv = new EventTarget();
+    Object.assign(vv, { scale: 1, offsetTop: 0, height: innerHeight });
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    window.teclado = (altura, empurrao) => {   // como no iPhone: cobre e empurra, sem encolher a página
+        vv.height = innerHeight - altura; vv.offsetTop = empurrao;
+        vv.dispatchEvent(new Event('resize')); vv.dispatchEvent(new Event('scroll'));
+    };
+"""
+
+
+def teclado():
+    """Com o teclado aberto, o robô, a conversa e o campo ficam na parte visível da tela"""
+    def visivel(c, topo, base):
+        c.pg.wait_for_timeout(700)
+        r, i = (c.pg.locator(q).bounding_box() for q in ('#fitbotRobo', '.fitbot-input-area'))
+        assert r['y'] >= topo and r['height'] > 90, ('o robô saiu da tela', r, topo)
+        assert abs(i['y'] + i['height'] - base) < 2, ('o campo devia ficar logo acima do teclado', i, base)
+        assert i['y'] - (r['y'] + r['height']) > 40, ('sem espaço para a conversa', r, i)
+
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.pg.add_init_script(TECLADO_FALSO)
+        c.pg.goto(s.url('/aluno/dashboard'))
+        c.abrir()
+        tela = c.pg.evaluate('innerHeight')
+        antes = c.pg.locator('#fitbotRobo').bounding_box()['height']
+        for conversando in (False, True):
+            if conversando:
+                c.perguntar('oi')
+                c.responder()
+                c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
+                c.pg.locator('#fitbotTextarea').blur()
+                c.pg.wait_for_timeout(300)
+            c.pg.locator('#fitbotTextarea').focus()
+            c.pg.evaluate('teclado(300, 180)')
+            visivel(c, 180, 180 + tela - 300)
+            c.pg.evaluate('teclado(300, 0)')
+            visivel(c, 0, tela - 300)
+            c.pg.locator('#fitbotTextarea').blur()
+            c.pg.evaluate('teclado(0, 0)')
+            c.pg.wait_for_timeout(700)
+            assert not c.pg.evaluate("document.getElementById('fitbotModal').style.height"), 'devia voltar à tela inteira'
+            if not conversando:
+                assert abs(c.pg.locator('#fitbotRobo').bounding_box()['height'] - antes) < 2
+        # Já sabe a altura do teclado: abre espaço antes de ele subir...
+        c.pg.locator('#fitbotTextarea').focus()
+        assert c.pg.evaluate("document.getElementById('fitbotModal').style.height") == f'{tela - 300}px'
+        # ...e desfaz se ele não vier (teclado físico).
+        c.pg.wait_for_timeout(1000)
+        assert not c.pg.evaluate("document.getElementById('fitbotModal').style.height")
+        # Fechar com o teclado aberto não deixa resto.
+        c.pg.evaluate('teclado(300, 100)')
+        c.fechar()
+        c.pg.wait_for_selector('#fitbotModal', state='hidden')
+        c.pg.wait_for_function("() => !document.getElementById('fitbotModal').style.height")
+        c.conferir()
+
+
+SITUACOES = [conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
 
 
 if __name__ == '__main__':

@@ -696,6 +696,17 @@
     }
 }
 
+/* Teclado aberto: o robô divide com a conversa o que sobrou da tela
+   (--fitbot-visivel vem do fitbot-chat.js). */
+.fitbot-widget.is-teclado,
+.fitbot-widget.is-teclado.is-recepcao {
+    --robo-alt: min(168px, calc(var(--fitbot-visivel) * 0.36));
+}
+
+.fitbot-widget.is-teclado .fitbot-input-area {
+    padding-bottom: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .fitbot-cena,
     .fitbot-robo,
