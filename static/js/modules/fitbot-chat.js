@@ -20,85 +20,39 @@
     var DURACAO_ESTADO_TALKING_MS = 2500;
     var DURACAO_ESTADO_ERROR_MS = 3000;
 
-    // Saudações iniciais do FitBot -- uma é sorteada e mostrada só na
-    // primeira vez que o chat é aberto (ver onModalShown / primeiraVez).
-    var SAUDACOES_INICIAIS = [
-        '🤖 Olá! Eu sou o FitBot, seu parceiro de treino.\n\n' +
-        'Prometo uma coisa: nunca vou dizer "só mais uma" quando ainda faltarem cinco. 😅\n\n' +
-        'Posso explicar exercícios, sugerir treinos, identificar equipamentos por foto e tirar suas dúvidas para você treinar com mais segurança.\n\n' +
-        'Então... qual vai ser o desafio de hoje? 💪',
-
-        '👋 Olá! Eu sou o FitBot.\n\n' +
-        'Não substituo seu personal... mas também não fico olhando o celular entre uma série e outra. 😏\n\n' +
-        'Pergunte sobre exercícios, técnicas, treinos ou envie uma foto de um equipamento da academia.',
-
-        '🤖 Bem-vindo! Eu sou o FitBot.\n\n' +
-        'Pode perguntar qualquer coisa sobre treino. Só não me peça para fazer burpees... 😂\n\n' +
-        'Também posso analisar fotos de equipamentos e explicar como utilizá-los.',
-
-        '💪 Oi! Eu sou o FitBot.\n\n' +
-        'Seu treino pode até falhar... eu não. 😎\n\n' +
-        'Estou pronto para responder dúvidas, explicar exercícios e mostrar como usar os equipamentos da academia.',
-
-        '🤖 E aí! Eu sou o FitBot.\n\n' +
-        'Prometo que não vou pedir 100 flexões como aquecimento. 😅\n\n' +
-        'Posso ajudar com exercícios, treinos, equipamentos da academia e até analisar uma foto para explicar como usar um aparelho.\n\n' +
-        'Bora treinar? 💪',
-
-        '🏋️ Olá! Eu sou o FitBot, seu personal trainer virtual com inteligência artificial.\n\n' +
-        'Posso explicar a execução correta dos exercícios, sugerir treinos, esclarecer dúvidas sobre musculação e cardio, além de identificar equipamentos por foto e mostrar como utilizá-los com segurança.\n\n' +
-        'Como posso ajudar você hoje?',
-
-        '🤖 Bem-vindo! Eu sou o FitBot.\n\n' +
-        'Estou aqui para deixar seus treinos mais fáceis e eficientes.\n\n' +
-        'Pergunte sobre qualquer exercício, peça sugestões de treino, tire dúvidas ou envie uma foto de um equipamento da academia para que eu explique como usá-lo.',
-
-        '👋 Olá! Eu sou o FitBot, seu assistente no FitLog.\n\n' +
-        '💪 Posso ajudar com:\n' +
-        '• Exercícios e execução correta\n' +
-        '• Treinos de musculação e cardio\n' +
-        '• Dúvidas sobre equipamentos da academia\n' +
-        '• Dicas para melhorar seus resultados\n\n' +
-        '📸 Você também pode enviar uma foto de um equipamento ou exercício que eu explico como utilizá-lo.',
-
-        'Oi! Eu sou o FitBot 🤖\n' +
-        'Seu personal trainer virtual aqui no FitLog.\n' +
-        'Pode me perguntar sobre musculação, aeróbico, execução de exercícios ' +
-        'ou me mandar uma foto de um equipamento que eu explico como usar.'
+    // Recepção: o que aparece no chat enquanto não há conversa. Uma frase
+    // curta é sorteada a cada vez.
+    var FRASES_RECEPCAO = [
+        'Nunca vou dizer "só mais uma" quando ainda faltarem cinco. 😅',
+        'Não substituo seu personal, mas também não olho o celular entre as séries. 😏',
+        'Pergunte o que quiser. Só não me peça burpees. 😂',
+        'Seu treino pode até falhar. Eu, não. 😎',
+        'Prometo não pedir 100 flexões de aquecimento. 😅',
+        'Bora deixar o treino de hoje melhor que o de ontem? 💪',
     ];
 
     // Para quem abre e não sabe o que perguntar. Só o que o FitBot consegue
     // responder (ver services/fitbot_context_service.py).
     var SUGESTOES = {
-        aluno: ['Qual é o meu treino de hoje?', 'Como foi meu último treino?', 'Como fazer agachamento certo?',
-            'Quanto descansar entre as séries?', 'O que comer antes do treino?', 'Como melhorar o supino?'],
-        professor: ['Quais alunos precisam de atenção?', 'Ideias de treino para iniciante', 'Quanto descansar entre as séries?',
-            'Como variar o agachamento?', 'Como corrigir a postura no terra?'],
+        aluno: [
+            ['calendar-check', 'Qual é o meu treino de hoje?'], ['graph-up-arrow', 'Como foi meu último treino?'],
+            ['person-arms-up', 'Como fazer agachamento certo?'], ['stopwatch', 'Quanto descansar entre as séries?'],
+            ['egg-fried', 'O que comer antes do treino?'], ['trophy', 'Como melhorar o supino?'],
+        ],
+        professor: [
+            ['people', 'Quais alunos precisam de atenção?'], ['clipboard-plus', 'Ideias de treino para iniciante'],
+            ['stopwatch', 'Quanto descansar entre as séries?'], ['shuffle', 'Como variar o agachamento?'],
+            ['person-arms-up', 'Como corrigir a postura no terra?'],
+        ],
     };
-
-    function sugerirAssunto() {
-        var cena = byId('fitbotCena');
-        var lista = (SUGESTOES[cena && cena.getAttribute('data-papel')] || SUGESTOES.aluno).slice();
-        while (lista.length > 3) lista.splice(Math.floor(Math.random() * lista.length), 1);
-        robo.sugerir('Sobre o que vamos falar?', lista, function (texto) {
-            if (elWidget.classList.contains('is-thinking')) return;
-            elTextarea.value = texto;
-            onSubmit(new Event('submit', { cancelable: true }));
-        });
-    }
-
-    function sortearSaudacaoInicial() {
-        var indice = Math.floor(Math.random() * SAUDACOES_INICIAIS.length);
-        return SAUDACOES_INICIAIS[indice];
-    }
 
     var elWidget, elModal, elMessages, elForm, elTextarea, elSendBtn,
         elImageInput, elImageBtn, elImagePreview, elImagePreviewThumb,
-        elImageRemoveBtn, elTyping;
+        elImageRemoveBtn, elTyping, elRecepcao;
 
     // Se o arquivo do robô não carregar, o chat funciona sem ele.
     var SEM_ROBO = {};
-    ['iniciar', 'abrir', 'sair', 'fechar', 'digitando', 'pensar', 'responder', 'erro', 'parar', 'sugerir'].forEach(function (f) {
+    ['iniciar', 'abrir', 'sair', 'fechar', 'digitando', 'pensar', 'responder', 'erro', 'parar', 'receber'].forEach(function (f) {
         SEM_ROBO[f] = function () {};
     });
     var robo = window.FitBotRobo || SEM_ROBO;
@@ -139,6 +93,7 @@
         elImagePreviewThumb = byId('fitbotImagePreviewThumb');
         elImageRemoveBtn = byId('fitbotImageRemoveBtn');
         elTyping = byId('fitbotTyping');
+        elRecepcao = byId('fitbotRecepcao');
         robo.iniciar();
 
         setState('idle');
@@ -172,16 +127,45 @@
     }
 
     function onModalShown() {
-        var primeiraVez = !conversaIniciada;
-        conversaIniciada = true;
-
-        setState('idle');
-        robo.abrir();
-
-        if (primeiraVez && !restaurarConversa()) {
-            adicionarMensagem('bot', sortearSaudacaoInicial());
+        if (!conversaIniciada) {
+            conversaIniciada = true;
+            restaurarConversa();
         }
-        if (!historico.length) sugerirAssunto();
+        setState('idle');
+        if (!mensagensNaTela.length) mostrarRecepcao();
+        robo.abrir();
+    }
+
+    /* ------------------------------------------------------------
+       Recepção
+       ------------------------------------------------------------ */
+    function mostrarRecepcao() {
+        if (!elRecepcao) return;
+        byId('fitbotRecepcaoFrase').textContent = FRASES_RECEPCAO[Math.floor(Math.random() * FRASES_RECEPCAO.length)];
+        var lista = (SUGESTOES[elRecepcao.getAttribute('data-papel')] || SUGESTOES.aluno).slice();
+        while (lista.length > 3) lista.splice(Math.floor(Math.random() * lista.length), 1);
+        var opcoes = byId('fitbotSugestoes');
+        opcoes.textContent = '';
+        lista.forEach(function (item) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'fitbot-sugestao';
+            var icone = document.createElement('i');
+            icone.className = 'bi bi-' + item[0];
+            icone.setAttribute('aria-hidden', 'true');
+            b.appendChild(icone);
+            b.appendChild(document.createTextNode(item[1]));
+            b.addEventListener('click', function () { enviarPergunta(item[1], null); });
+            opcoes.appendChild(b);
+        });
+        elWidget.classList.add('is-recepcao');
+        robo.receber(true);
+    }
+
+    function encerrarRecepcao() {
+        if (!elWidget.classList.contains('is-recepcao')) return;
+        elWidget.classList.remove('is-recepcao');
+        robo.receber(false);
     }
 
     /* ------------------------------------------------------------
@@ -213,6 +197,7 @@
        Mensagens na tela
        ------------------------------------------------------------ */
     function adicionarMensagem(papel, texto, imagemDataUrl, opcoes) {
+        encerrarRecepcao();
         var bolha = document.createElement('div');
         bolha.className = 'fitbot-msg from-' + papel;
         if (papel === 'bot') {
@@ -325,6 +310,8 @@
         try {
             var salvo = JSON.parse(sessionStorage.getItem(chaveConversa()) || 'null');
             if (!salvo || !Array.isArray(salvo.mensagens) || !salvo.mensagens.length) return false;
+            // Só a saudação de versões antigas, sem nenhuma pergunta: não é conversa.
+            if (!salvo.mensagens.some(function (m) { return m && m.papel === 'user'; })) return false;
             historico = Array.isArray(salvo.historico) ? salvo.historico.slice(-MAX_HISTORICO) : [];
             mensagensNaTela = salvo.mensagens.slice(-MAX_MENSAGENS_SALVAS);
             mensagensNaTela.forEach(function (m) {
@@ -353,19 +340,23 @@
         var imagem = imagemSelecionadaDataUrl;
 
         if (!texto && !imagem) return;
-        if (elWidget.classList.contains('is-thinking')) return; // já tem uma pergunta em andamento
+        if (!enviarPergunta(texto, imagem)) return;
+
+        elTextarea.value = '';
+        limparImagemSelecionada();
+    }
+
+    // Devolve false se já há uma pergunta em andamento.
+    function enviarPergunta(texto, imagem) {
+        if (elWidget.classList.contains('is-thinking')) return false;
 
         adicionarMensagem('user', texto || '(foto enviada)', imagem);
 
         historico.push({ papel: 'usuario', texto: texto || '(usuário enviou uma foto de um equipamento)' });
         historico = historico.slice(-MAX_HISTORICO);
 
-        var imagemBase64 = imagem ? imagem.split(',')[1] : null;
-
-        elTextarea.value = '';
-        limparImagemSelecionada();
-
-        enviarAoServidor(texto, imagemBase64);
+        enviarAoServidor(texto, imagem ? imagem.split(',')[1] : null);
+        return true;
     }
 
     function enviarAoServidor(texto, imagemBase64) {

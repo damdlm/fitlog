@@ -5,7 +5,7 @@
    volta pelo outro, dá para pegar e arrastar. O chat (fitbot-chat.js) avisa
    o que está acontecendo e ele reage:
      abrir / sair / fechar        entra andando, sai e para tudo
-     sugerir                      puxa assunto num balão com sugestões
+     receber                      na recepção fica no centro; na conversa, no canto
      digitando                    presta atenção em quem escreve
      pensar / responder / erro    acompanha a pergunta
 
@@ -75,7 +75,7 @@
     var aberto = false, presente = false;
     var ordem = 0;           // muda quando o que estava em andamento deixa de valer
     var ocupado = false;     // andando, na pirueta, no ar...
-    var pensando = false, sugerindo = false, decidiu = false;
+    var pensando = false, recebendo = false, foraDoCanto = false, decidiu = false;
     var pedido = null;       // cena pedida por uma reação
     var caminhada = null, voo = null, arrasto = null, movimento = null;
     var jaAbriu = false, ultimaCena = null, ultimoQuadro = 0;
@@ -172,11 +172,30 @@
         altura = elRobo.offsetHeight;
     }
 
-    // A figura ocupa o meio do quadro: ele pode encostar na beirada sem que
-    // sobre um vão transparente.
-    function minX() { return -largura * 0.1; }
-    function maxX() { return larguraTotal - largura * 0.88; }
-    function casa() { return maxX(); }
+    // O quadro inteiro cabe na tela: a barra e os braços abertos usam toda a largura.
+    function minX() { return 0; }
+    function maxX() { return Math.max(0, larguraTotal - largura); }
+    // O corpo fica um pouco à esquerda do meio do quadro.
+    function casa() { return recebendo ? larguraTotal / 2 - largura * 0.46 : maxX(); }
+
+    // O palco muda de altura entre a recepção e a conversa: acompanha sem
+    // sair do lugar em que está.
+    function aoMudarTamanho() {
+        if (!aberto || !presente) return;
+        var meio = x + largura * 0.46, antes = largura, noCanto = Math.abs(x - maxX()) < 2;
+        medir();
+        if (!largura) return;
+        if (largura !== antes) {
+            var novo = noCanto && !recebendo ? maxX() : meio - largura * 0.46;
+            if (caminhada) caminhada.de += novo - x;
+            x = novo;
+        }
+        if (!caminhada && !voo && !arrasto) {
+            x = limitar(x, minX(), maxX());
+            posicionar(0);
+        }
+        encostarBalao();
+    }
 
     function posicionar(giro) {
         elRobo.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) rotate(' + (giro || 0).toFixed(1) + 'deg)';
@@ -388,9 +407,9 @@
                 if (parou) { liberar(); return; }
                 x = direita ? -largura - 8 : larguraTotal + 8;
                 posicionar(0);
-                andar(minX() + (maxX() - minX()) * (0.25 + Math.random() * 0.5));
+                andar(recebendo ? casa() : minX() + (maxX() - minX()) * (0.25 + Math.random() * 0.5));
             });
-        } else if (sorte < 0.45) {     // sai, espia pela beirada e volta
+        } else if (sorte < 0.45 || recebendo) {   // sai, espia pela beirada e volta
             andar(larguraTotal + 8, function (parou) {
                 if (parou) { liberar(); return; }
                 setTimeout(function () { if (o === ordem) espiar(); }, 700);
@@ -471,7 +490,7 @@
             tocar(vAndar);
             if (ativo) ativo.pause();
             elRobo.classList.add('is-segurado');
-            if (!sugerindo) falar(sortear(FRASES_NO_AR));
+            falar(sortear(FRASES_NO_AR));
         }
         arrasto.giro = limitar(arrasto.giro * 0.7 + (e.clientX - arrasto.ux) * 1.1, -24, 24);
         arrasto.ux = e.clientX;
@@ -491,7 +510,7 @@
         function pousou() {
             voltarAoInicio(vAndar, function () {});
             if (o !== ordem) return;
-            if (!sugerindo) falar(sortear(FRASES_POUSO));
+            falar(sortear(FRASES_POUSO));
             reserva._cena || preparar();
             liberar();
         }
@@ -514,7 +533,6 @@
     }
 
     function falar(texto) {
-        sugerindo = false;
         elBalao.textContent = texto;
         encostarBalao();
         elBalao.classList.add('is-visible');
@@ -524,7 +542,6 @@
 
     function calar() {
         clearTimeout(balaoTimeout);
-        sugerindo = false;
         elBalao.classList.remove('is-visible');
     }
 
@@ -598,7 +615,7 @@
             return;
         }
         if (!(desenhado === vAndar || desenhado.ended)) return;
-        var livre = !pensando && !pedido && !sugerindo && !menosMovimento() &&
+        var livre = !pensando && !pedido && !menosMovimento() &&
             !elBalao.classList.contains('is-visible') && !elPalco.classList.contains('is-atento');
         if (livre && !decidiu && desenhado !== vAndar) {
             decidiu = true;
@@ -606,6 +623,12 @@
                 passear();
                 return;
             }
+        }
+        // A conversa começou e ele ainda está no meio: vai para o canto.
+        if (!recebendo && foraDoCanto && !pedido && !menosMovimento()) {
+            foraDoCanto = false;
+            andar(casa());
+            return;
         }
         if (reserva._pronto) trocar();
     }
@@ -643,21 +666,10 @@
             elRobo.addEventListener('pointermove', aoPuxar);
             elRobo.addEventListener('pointerup', aoSoltar);
             elRobo.addEventListener('pointercancel', aoSoltar);
-            // Tocou na conversa: tira as sugestões da frente.
-            elPalcoTodo.parentNode.addEventListener('pointerdown', function (e) {
-                if (sugerindo && !elPalcoTodo.contains(e.target)) calar();
-            });
             // O iPhone pausa os vídeos quando o app vai para segundo plano.
             document.addEventListener('visibilitychange', acordar);
-            window.addEventListener('resize', function () {
-                if (!aberto || !presente) return;
-                medir();
-                if (!caminhada && !voo && !arrasto) {
-                    x = limitar(x, minX(), maxX());
-                    posicionar(0);
-                }
-                encostarBalao();
-            });
+            window.addEventListener('resize', aoMudarTamanho);
+            if (window.ResizeObserver) new ResizeObserver(aoMudarTamanho).observe(elRobo);
         },
         abrir: function () {
             if (!elPalcoTodo) return;
@@ -672,7 +684,7 @@
                 vAndar.loop = true;
             }
             aberto = true;
-            presente = ocupado = decidiu = false;
+            presente = ocupado = decidiu = foraDoCanto = false;
             ordem++;
             desenhado = null;
             ultimoPasseio = Date.now();
@@ -691,36 +703,18 @@
                 }
             }, 2500);
         },
-        // Puxa assunto: sugestões para tocar, ao lado dele.
-        sugerir: function (frase, opcoes, aoEscolher) {
-            if (!elPalcoTodo) return;
-            var o = ordem, tentativas = 0;
-            (function esperar() {
-                if (o !== ordem || !aberto || pensando) return;
-                if (!presente || ocupado) {   // só depois que ele chegar
-                    if (tentativas++ < 40) setTimeout(esperar, 250);
-                    return;
-                }
-                elBalao.textContent = '';
-                var titulo = document.createElement('span');
-                titulo.textContent = frase;
-                elBalao.appendChild(titulo);
-                opcoes.forEach(function (texto) {
-                    var b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = 'fitbot-sugestao';
-                    b.textContent = texto;
-                    b.addEventListener('click', function () {
-                        calar();
-                        aoEscolher(texto);
-                    });
-                    elBalao.appendChild(b);
-                });
-                encostarBalao();
-                clearTimeout(balaoTimeout);
-                sugerindo = true;
-                elBalao.classList.add('is-visible');
-            })();
+        // Recepção (chat sem conversa): fica no centro do palco. Ao começar a
+        // conversa, vai para o canto.
+        receber: function (sim) {
+            if (recebendo && !sim) foraDoCanto = true;
+            recebendo = !!sim;
+            if (!aberto || !presente || !foraDoCanto) return;
+            if (menosMovimento()) {
+                foraDoCanto = false;
+                medir();
+                x = casa();
+                posicionar(0);
+            }
         },
         // O chat começou a fechar: sai correndo enquanto a janela some.
         sair: function () {
@@ -752,7 +746,6 @@
         },
         digitando: function () {
             if (!aberto || pensando) return;
-            if (sugerindo) calar();
             elPalco.classList.add('is-atento');
             clearTimeout(digitandoTimeout);
             digitandoTimeout = setTimeout(function () { elPalco.classList.remove('is-atento'); }, 2500);

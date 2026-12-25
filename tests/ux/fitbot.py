@@ -173,7 +173,7 @@ def passeio():
     with Sessao('escuro') as s:
         c = Chat(s)
         c.pg.evaluate("sessionStorage.setItem('fitbot:conversa:' + document.querySelector('meta[name=fitlog-user-id]').content, JSON.stringify("
-                      "{historico: [{papel: 'usuario', texto: 'oi'}], mensagens: [{papel: 'user', texto: 'oi'}]}))")   # sem sugestões
+                      "{historico: [{papel: 'usuario', texto: 'oi'}], mensagens: [{papel: 'user', texto: 'oi'}]}))")   # fora da recepção
         for sorte in (.1, .4, .9):   # atravessa; espia pela beirada; vai a outro ponto
             c.pg.goto(s.url('/aluno/dashboard'))
             c.pg.evaluate("s => { const d = Date.now; let mais = 0; Date.now = () => d() + mais; window._ir = () => { mais += 60000; Math.random = () => s; }; }", sorte)
@@ -219,32 +219,41 @@ def arrastar():
         c.conferir()
 
 
-def sugestoes():
-    """Chat novo puxa assunto; tocar envia a pergunta; escrever dispensa"""
-    with Sessao('cel') as s:
-        c = Chat(s)
-        c.abrir()
-        c.pg.wait_for_selector('.fitbot-sugestao')
-        b = c.pg.locator('#fitbotBalao').bounding_box()
-        assert b['x'] >= 0 and b['x'] + b['width'] <= 390, b
-        assert c.pg.locator('.fitbot-sugestao').count() == 3
-        texto = c.pg.locator('.fitbot-sugestao').first.inner_text()
-        c.pg.locator('.fitbot-sugestao').first.click()
-        c.cena('pensando')
-        assert c.pendentes[0].request.post_data_json['mensagem'] == texto
-        c.responder()
-        c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
-        c.pg.goto(s.url('/aluno/dashboard'))   # conversa em andamento: não puxa assunto
-        c.abrir()
-        c.pg.wait_for_timeout(1500)
-        assert not c.pg.locator('.fitbot-sugestao').count()
-        c.conferir()
-    with Sessao('cel') as s:
-        c = Chat(s)
-        c.abrir()
-        c.pg.wait_for_selector('.fitbot-sugestao')
-        c.pg.locator('#fitbotTextarea').press_sequentially('oi')
-        c.pg.wait_for_selector('.fitbot-sugestao', state='hidden')
+def recepcao():
+    """Sem conversa: robô no centro, nome e sugestões; a primeira pergunta leva ao chat e ao canto"""
+    vazio = "document.getElementById('fitbotWidget').classList.contains('is-recepcao')"
+    for cenario in ('cel', 'desk'):
+        with Sessao(cenario) as s:
+            c = Chat(s)
+            c.abrir()
+            c.pg.wait_for_timeout(600)
+            e = c.estado()
+            assert abs(e['x'] + e['largura'] * .46 - e['total'] / 2) < 3, ('devia estar no centro', e)
+            grande = e['largura']
+            assert 'Ana' in s.texto(c.pg, '.fitbot-recepcao-titulo'), s.texto(c.pg, '.fitbot-recepcao-titulo')
+            assert not c.pg.locator('.fitbot-msg').count()
+            assert c.pg.locator('.fitbot-sugestao').count() == 3
+            assert c.pg.evaluate("(() => { const m = document.getElementById('fitbotMessages'); return m.scrollWidth <= m.clientWidth; })()")
+            c.fechar()   # reabrir sem conversar: continua na recepção
+            c.pg.wait_for_selector('#fitbotModal', state='hidden')
+            c.abrir()
+            assert c.pg.evaluate(vazio)
+            c.pg.fill('#fitbotTextarea', 'rascunho')   # tocar na sugestão não apaga o que estava escrito
+            texto = c.pg.locator('.fitbot-sugestao').first.inner_text().strip()
+            c.pg.locator('.fitbot-sugestao').first.click()
+            c.cena('pensando')
+            assert c.pg.input_value('#fitbotTextarea') == 'rascunho'
+            assert c.pendentes[0].request.post_data_json['mensagem'] == texto
+            assert not c.pg.evaluate(vazio) and not c.pg.locator('.fitbot-sugestao').first.is_visible()
+            c.responder()
+            c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
+            c.pg.wait_for_function('() => { const e = FitBotRobo.estado(); return !e.ocupado && Math.abs(e.x - e.maxX) < 2; }', timeout=20000)
+            assert c.estado()['largura'] < grande
+            c.pg.goto(s.url('/aluno/dashboard'))   # conversa em andamento: sem recepção
+            c.abrir()
+            assert not c.pg.evaluate(vazio)
+            assert c.pg.locator('.fitbot-msg').count() >= 2
+            c.conferir()
 
 
 def desenho():
@@ -305,15 +314,18 @@ def menos_movimento():
     with Sessao('cel') as s:
         c = Chat(s, reduzido=True)
         c.abrir()
+        e = c.estado()
+        assert abs(e['x'] + e['largura'] * .46 - e['total'] / 2) < 3, ('devia já aparecer no lugar', e)
         c.perguntar('oi')
-        assert c.estado()['x'] == c.estado()['maxX'], 'devia já aparecer no lugar'
+        e = c.estado()
+        assert abs(e['x'] - e['maxX']) < 2, ('devia já estar no canto', e)
         assert c.pg.evaluate("document.getElementById('fitbotPalco').getAnimations().length") == 0
         c.cena('pensando')
         c.responder()
         c.conferir()
 
 
-SITUACOES = [conversa, assuntos, toque, arrastar, sugestoes, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
+SITUACOES = [conversa, assuntos, toque, arrastar, recepcao, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
 
 
 if __name__ == '__main__':

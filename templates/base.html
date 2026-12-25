@@ -901,7 +901,7 @@
                 <div class="modal-body">
                     <!-- Palco do robô (ver fitbot-robo.js). Os vídeos ficam escondidos:
                          ele é desenhado, recortado, no canvas. -->
-                    <div class="fitbot-cena" id="fitbotCena" data-papel="{{ 'professor' if current_user.is_authenticated and current_user.is_professor() else 'aluno' }}">
+                    <div class="fitbot-cena" id="fitbotCena">
                         <img class="fitbot-marca-ia" src="{{ url_for('static', filename='images/fitbot_marca_ia.png') }}" alt="Animação feita com MiniMax Hailuo AI" width="109" height="18" loading="lazy">
                         <span class="fitbot-sombra" id="fitbotSombra"></span>
                         <div class="fitbot-balao" id="fitbotBalao" role="status"></div>
@@ -915,6 +915,13 @@
 
                     <!-- Mensagens -->
                     <div class="fitbot-messages" id="fitbotMessages">
+                        {% set fitbot_nome = ((current_user.nome_completo or current_user.username or '').split() or [''])[0] if current_user.is_authenticated else '' %}
+                        <div class="fitbot-recepcao" id="fitbotRecepcao" data-papel="{{ 'professor' if current_user.is_authenticated and current_user.is_professor() else 'aluno' }}">
+                            <h2 class="fitbot-recepcao-titulo">Oi{% if fitbot_nome %}, {{ fitbot_nome }}{% endif %}! Eu sou o FitBot</h2>
+                            <p class="fitbot-recepcao-frase" id="fitbotRecepcaoFrase"></p>
+                            <div class="fitbot-sugestoes" id="fitbotSugestoes"></div>
+                            <p class="fitbot-recepcao-dica"><i class="bi bi-camera" aria-hidden="true"></i> Mande a foto de um aparelho e eu explico como usar</p>
+                        </div>
                         <div class="fitbot-typing" id="fitbotTyping">
                             <span></span><span></span><span></span>
                         </div>
