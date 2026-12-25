@@ -162,6 +162,24 @@ class FitBotContextService:
             contexto.update(dados)
         return contexto
 
+    @staticmethod
+    def dados_disponiveis(usuario):
+        """{'ficha', 'treino', 'alunos'}: True para o que há de verdade."""
+        from models import db, AlunoProfessor, RegistroTreino, TreinoVersao, VersaoExercicio
+
+        def existe(consulta):
+            return bool(db.session.query(consulta.exists()).scalar())
+
+        versao = VersaoService.get_ativa(user_id=usuario.id)
+        return {
+            "ficha": versao is not None and existe(
+                VersaoExercicio.query.join(TreinoVersao, VersaoExercicio.treino_versao_id == TreinoVersao.id)
+                .filter(TreinoVersao.versao_id == versao.id)),
+            "treino": existe(RegistroTreino.query.filter_by(user_id=usuario.id)),
+            "alunos": usuario.is_professor() and existe(
+                AlunoProfessor.query.filter_by(professor_id=usuario.id, ativo=True)),
+        }
+
     # ------------------------------------------------------------------
     # Classificação de intenção
     # ------------------------------------------------------------------

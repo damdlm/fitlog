@@ -332,6 +332,16 @@ def test_filtro_impossivel_nao_quebra(client, app, url):
     assert client.get(url).status_code in (200, 400)
 
 
+def test_fitbot_diz_quais_dados_existem(client, ficha):
+    assert client.get('/fitbot/dados').get_json() == {'ficha': True, 'treino': False, 'alunos': False}
+
+
+def test_fitbot_de_quem_nao_tem_nada(client, app):
+    _user('novo', 'professor')
+    _entrar(client, 'novo')
+    assert client.get('/fitbot/dados').get_json() == {'ficha': False, 'treino': False, 'alunos': False}
+
+
 # ------------------------------------------------------------------
 # Desempenho
 # ------------------------------------------------------------------

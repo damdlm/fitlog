@@ -8,6 +8,7 @@ from flask_login import current_user, login_required
 from extensions import limiter
 from flask import current_app
 from services.billing_service import BillingService
+from services.fitbot_context_service import FitBotContextService
 from services.fitbot_limite_service import FitBotLimiteService
 from services.fitbot_service import FitBotService
 from services.privacidade_service import PrivacidadeService
@@ -58,6 +59,14 @@ def _chave_global_fitbot():
 # resposta).
 def _chave_por_usuario_fitbot():
     return f"fitbot-chat-user-{current_user.id}"
+
+
+@fitbot_bp.route("/dados")
+@login_required
+def dados_para_sugestoes():
+    """O que existe para o FitBot consultar: o chat só sugere pergunta sobre
+    a ficha, o último treino ou os alunos de quem tem esse dado."""
+    return jsonify(FitBotContextService.dados_disponiveis(current_user))
 
 
 @fitbot_bp.route("/chat", methods=["POST"])

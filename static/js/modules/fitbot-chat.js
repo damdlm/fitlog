@@ -22,6 +22,7 @@
     // O servidor espera até 20 s por IA (principal e reserva). Depois disso a
     // resposta não vem mais, e sem este limite o chat ficava preso pensando.
     var ESPERA_MAXIMA_MS = 60000;
+    var ESPERA_DADOS_MS = 1500;
 
     // Recepção: o que aparece no chat enquanto não há conversa. Uma frase
     // curta é sorteada a cada vez.
@@ -34,16 +35,19 @@
         'Bora deixar o treino de hoje melhor que o de ontem? 💪',
     ];
 
-    // Para quem abre e não sabe o que perguntar. Só o que o FitBot consegue
-    // responder (ver services/fitbot_context_service.py).
+    // Para quem abre e não sabe o que perguntar. Só o que o FitBot responde:
+    // treino, execução e motivação (SYSTEM_INSTRUCTION_TEXTO, em
+    // services/fitbot_service.py). Nada de comida, dieta ou suplemento, que
+    // ele recusa. O terceiro item diz de que dado a pergunta depende: sem
+    // ele (GET /fitbot/dados), a pergunta não aparece.
     var SUGESTOES = {
         aluno: [
-            ['calendar-check', 'Qual é o meu treino de hoje?'], ['graph-up-arrow', 'Como foi meu último treino?'],
+            ['calendar-check', 'Qual é o meu treino de hoje?', 'ficha'], ['graph-up-arrow', 'Como foi meu último treino?', 'treino'],
             ['person-arms-up', 'Como fazer agachamento certo?'], ['stopwatch', 'Quanto descansar entre as séries?'],
-            ['egg-fried', 'O que comer antes do treino?'], ['trophy', 'Como melhorar o supino?'],
+            ['fire', 'Como aquecer antes do treino?'], ['trophy', 'Como melhorar o supino?'],
         ],
         professor: [
-            ['people', 'Quais alunos precisam de atenção?'], ['clipboard-plus', 'Ideias de treino para iniciante'],
+            ['people', 'Quais alunos precisam de atenção?', 'alunos'], ['clipboard-plus', 'Ideias de treino para iniciante'],
             ['stopwatch', 'Quanto descansar entre as séries?'], ['shuffle', 'Como variar o agachamento?'],
             ['person-arms-up', 'Como corrigir a postura no terra?'],
         ],
@@ -198,7 +202,26 @@
     function mostrarRecepcao() {
         if (!elRecepcao) return;
         byId('fitbotRecepcaoFrase').textContent = FRASES_RECEPCAO[Math.floor(Math.random() * FRASES_RECEPCAO.length)];
-        var lista = (SUGESTOES[elRecepcao.getAttribute('data-papel')] || SUGESTOES.aluno).slice();
+        byId('fitbotSugestoes').textContent = '';
+        elWidget.classList.add('is-recepcao');
+        robo.receber(true);
+        // Sem resposta logo (ou sem internet), só as que não dependem de dados.
+        var pronto = false;
+        function mostrar(dados) {
+            if (pronto) return;
+            pronto = true;
+            mostrarSugestoes(dados || {});
+        }
+        setTimeout(mostrar, ESPERA_DADOS_MS);
+        fetch('/fitbot/dados', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok && !r.redirected ? r.json() : null; })
+            .then(mostrar, function () { mostrar(); });
+    }
+
+    function mostrarSugestoes(dados) {
+        var lista = (SUGESTOES[elRecepcao.getAttribute('data-papel')] || SUGESTOES.aluno).filter(function (item) {
+            return !item[2] || dados[item[2]] === true;
+        });
         while (lista.length > 3) lista.splice(Math.floor(Math.random() * lista.length), 1);
         var opcoes = byId('fitbotSugestoes');
         opcoes.textContent = '';
@@ -214,8 +237,6 @@
             b.addEventListener('click', function () { enviarPergunta(item[1], null); });
             opcoes.appendChild(b);
         });
-        elWidget.classList.add('is-recepcao');
-        robo.receber(true);
     }
 
     function encerrarRecepcao() {

@@ -387,6 +387,30 @@ def teclado():
         c.conferir()
 
 
+def sugestoes():
+    """Só sugere o que o FitBot responde: nada de comida, e pergunta pessoal só para quem tem o dado"""
+    ficha, treino, alunos = 'Qual é o meu treino de hoje?', 'Como foi meu último treino?', 'Quais alunos precisam de atenção?'
+    with Sessao('cel') as s:
+        for usuario, pode, nao_pode in (('ana', {ficha, treino}, {alunos}), ('dani', {ficha}, {treino, alunos}),
+                                        ('novo', set(), {ficha, treino, alunos}), ('prof', {alunos}, {ficha, treino})):
+            for sem_dados in (False, True):
+                pg = s.entrar(usuario)
+                if sem_dados:   # sem internet: só as gerais
+                    pg.context.route('**/fitbot/dados', lambda r: r.abort())
+                vistas = set()
+                pg.goto(s.url('/'))
+                for _ in range(1 if sem_dados else 12):
+                    pg.evaluate("bootstrap.Modal.getOrCreateInstance(document.getElementById('fitbotModal')).show()")
+                    pg.wait_for_function("() => document.querySelectorAll('.fitbot-sugestao').length === 3")
+                    vistas |= {t.strip() for t in pg.locator('.fitbot-sugestao').all_inner_texts()}
+                    pg.wait_for_timeout(700)
+                    pg.evaluate("bootstrap.Modal.getOrCreateInstance(document.getElementById('fitbotModal')).hide()")
+                    pg.wait_for_selector('#fitbotModal', state='hidden')
+                assert not vistas & (nao_pode | (pode if sem_dados else set())), (usuario, vistas)
+                assert sem_dados or pode <= vistas, (usuario, vistas)
+                assert not [v for v in vistas if any(p in v.lower() for p in ('comer', 'dieta', 'suplement', 'aliment'))], vistas
+
+
 def falhas_do_servidor():
     """Limite, sessão expirada, servidor fora ou mudo: diz o motivo, devolve a pergunta e deixa tentar de novo"""
     with Sessao('cel') as s:
@@ -455,7 +479,7 @@ def consentimento():
         assert not concordo.count()
 
 
-SITUACOES = [falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
+SITUACOES = [sugestoes, falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
 
 
 if __name__ == '__main__':
