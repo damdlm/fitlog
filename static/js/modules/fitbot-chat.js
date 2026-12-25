@@ -25,19 +25,20 @@
     // pool a cada vez, sem nenhuma outra regra (só não repete o mesmo
     // vídeo duas vezes seguidas).
     var VIDEOS_POOL_IDLE = [
-        'Agachamento.mp4', 'agua.mp4', 'alo.mp4', 'arremesso.mp4', 'beijo.mp4',
-        'bracos.mp4', 'celular.mp4', 'dancando.mp4', 'dancando2.mp4', 'duvida.mp4',
-        'fortao.mp4', 'mao.mp4', 'padrao.mp4', 'pensando.mp4', 'prancheta.mp4',
-        'pulso.mp4', 'saudacao.mp4', 'stiff.mp4', 'tchau.mp4',
+        'Agachamento.mp4', 'agua.mp4', 'alo.mp4', 'batimentos.mp4', 'contagem.mp4',
+        'coracao.mp4', 'danca.mp4', 'duvida.mp4', 'feito.mp4', 'fortao.mp4',
+        'halter.mp4', 'padrao.mp4', 'pensando.mp4', 'piscadinha.mp4', 'prancheta.mp4',
+        'pulso.mp4',
     ];
     var PASTA_VIDEOS = '/static/videos/fitbot/';
     // Todos começam e terminam na mesma posição (8 s), para a troca não
     // aparecer. Ao trocar os arquivos, aumente a versão: o navegador guarda
     // os vídeos pelo endereço.
-    var VERSAO_VIDEOS = '3';
-    // Duração do esmaecimento entre um vídeo e outro (crossfade simultâneo:
-    // o antigo esmaece enquanto o novo já vai aparecendo). Precisa bater
-    // com o CSS (.fitbot-avatar-frame video).
+    var VERSAO_VIDEOS = '4';
+    // Duração da troca: o vídeo novo aparece por cima do antigo, que
+    // continua opaco embaixo até o fim. Se os dois ficassem transparentes
+    // ao mesmo tempo, o fundo do chat apareceria como uma piscada.
+    // Precisa bater com o CSS (.fitbot-avatar-frame video).
     var CROSSFADE_DURACAO_MS = 300;
 
     // Saudações iniciais do FitBot -- uma é sorteada e mostrada só na
@@ -177,12 +178,19 @@
 
         chatAberto = true;
         setState('idle');
-        // Retoma o vídeo que ficou pausado ao fechar e já sorteia o próximo.
-        if (elIdleAtivo && elIdleAtivo.paused && elIdleAtivo.classList.contains('is-active')) {
-            var retomada = elIdleAtivo.play();
-            if (retomada && retomada.catch) retomada.catch(function () {});
+        if (elIdleAtivo && elIdleAtivo.classList.contains('is-active')) {
+            // Reabriu: recomeça o vídeo que tinha parado no meio. Trocar
+            // agora mostraria um salto de posição.
+            voltarAoInicio(elIdleAtivo, function () {
+                if (!chatAberto) return;
+                var retomada = elIdleAtivo.play();
+                if (retomada && retomada.catch) retomada.catch(function () {});
+                agendarProximaRotacaoIdle();
+                if (idleBufferPreparado !== elIdleInativo) carregarVideoIdleNoBuffer(elIdleInativo, null);
+            });
+        } else {
+            sortearVideoIdle();
         }
-        sortearVideoIdle();
 
         if (primeiraVez && !restaurarConversa()) {
             adicionarMensagem('bot', sortearSaudacaoInicial());
@@ -233,41 +241,70 @@
         return escolhido;
     }
 
-    // Crossfade simultâneo entre os dois buffers de idle: o novo aparece
-    // enquanto o antigo ainda está esmaecendo (opacidade > 0 nos dois por
-    // CROSSFADE_DURACAO_MS).
-    function iniciarCrossfadeIdle(bufferNovo) {
-        var bufferAnterior = elIdleAtivo;
-        var bufferAnteriorEstavaAtivo = !!(bufferAnterior && bufferAnterior !== bufferNovo && bufferAnterior.classList.contains('is-active'));
+    // Espera um evento do vídeo, com limite de tempo para nunca travar a troca.
+    function aguardarEvento(video, evento, limiteMs, continuar) {
+        var feito = false;
+        function seguir() {
+            if (feito) return;
+            feito = true;
+            clearTimeout(limite);
+            video.removeEventListener(evento, seguir);
+            continuar();
+        }
+        var limite = setTimeout(seguir, limiteMs);
+        video.addEventListener(evento, seguir);
+    }
 
+    // Deixa o vídeo escondido parado no primeiro quadro. Só depois de o
+    // navegador chegar lá é que ele pode aparecer; antes, surgia por um
+    // instante no meio do movimento.
+    function voltarAoInicio(video, continuar) {
+        video.pause();
+        if (video.currentTime < 0.02 && !video.seeking) {
+            continuar();
+            return;
+        }
+        aguardarEvento(video, 'seeked', 600, continuar);
+        try {
+            video.currentTime = 0;
+        } catch (e) { /* o limite de tempo segue sem o seek */ }
+    }
+
+    var trocaEmAndamento = false;
+
+    function iniciarCrossfadeIdle(bufferNovo) {
+        if (trocaEmAndamento) return;
+        trocaEmAndamento = true;
+        voltarAoInicio(bufferNovo, function () {
+            aguardarEvento(bufferNovo, 'playing', 400, function () {
+                trocaEmAndamento = false;
+                if (!chatAberto) {
+                    bufferNovo.pause();
+                    idleBufferPreparado = bufferNovo;
+                    return;
+                }
+                mostrarBuffer(bufferNovo);
+            });
+            var tocar = bufferNovo.play();
+            if (tocar && tocar.catch) tocar.catch(function () {});
+        });
+    }
+
+    // Mostra o vídeo novo por cima do antigo.
+    function mostrarBuffer(bufferNovo) {
+        var bufferAnterior = elIdleAtivo;
         elIdleAtivo = bufferNovo;
         elIdleInativo = bufferAnterior;
 
-        if (bufferAnteriorEstavaAtivo) {
+        if (bufferAnterior !== bufferNovo && bufferAnterior.classList.contains('is-active')) {
+            bufferAnterior.classList.add('is-leaving');
             bufferAnterior.classList.remove('is-active');
             setTimeout(function () {
-                if (bufferAnterior !== elIdleAtivo) {
-                    bufferAnterior.pause();
-                }
-            }, CROSSFADE_DURACAO_MS);
-        }
-
-        // O buffer pode já estar tocando escondido há um tempo (o preload
-        // dá play assim que termina de carregar, pra decodificar o primeiro
-        // frame -- ver carregarVideoIdleNoBuffer), então sem resetar aqui
-        // ele ficaria visível "no meio" do próprio loop. Volta pro início
-        // exatamente no instante em que fica visível, garantindo que ele
-        // é mostrado por inteiro, do começo ao fim.
-        try {
-            bufferNovo.currentTime = 0;
-        } catch (e) {
-            // Alguns navegadores lançam se o seek ainda não é permitido
-            // nesse readyState -- inofensivo, o vídeo só não reinicia
-            // exatamente do zero dessa vez.
+                bufferAnterior.classList.remove('is-leaving');
+                if (bufferAnterior !== elIdleAtivo) bufferAnterior.pause();
+            }, CROSSFADE_DURACAO_MS + 50);
         }
         bufferNovo.classList.add('is-active');
-        var tocar = bufferNovo.play();
-        if (tocar && tocar.catch) tocar.catch(function () {});
 
         // Só agenda a próxima rotação AGORA, com o vídeo já reiniciado e
         // realmente visível -- contar a partir de antes (como acontecia
@@ -287,7 +324,7 @@
                 !bufferAnterior.classList.contains('is-active')) {
                 carregarVideoIdleNoBuffer(bufferAnterior, null);
             }
-        }, CROSSFADE_DURACAO_MS + 100);
+        }, CROSSFADE_DURACAO_MS + 400);
     }
 
     // Carrega um vídeo idle num buffer específico e decodifica o primeiro
@@ -322,11 +359,8 @@
             var promessaPreload = bufferAlvo.play();
             function marcarPronto() {
                 idleBufferPreparado = bufferAlvo;
-                // Se o chat fechou enquanto este vídeo carregava, não deixa
-                // o buffer escondido tocando.
-                if (!chatAberto) {
-                    try { bufferAlvo.pause(); } catch (e) { /* inofensivo */ }
-                }
+                // Já fica parado no primeiro quadro, esperando a vez.
+                voltarAoInicio(bufferAlvo, function () {});
                 // Só um dos dois interessados é avisado -- os dois fariam
                 // exatamente a mesma coisa (ativar esse mesmo buffer), e
                 // como cada "ativarAgora" só aplica a classe depois de 2
@@ -420,10 +454,16 @@
         // termine bem no fim do loop do vídeo atual, sem cortar ele no meio.
         var duracaoComMargem = Math.max(duracaoMs - CROSSFADE_DURACAO_MS, 500);
 
-        idleRotationTimeoutId = setTimeout(function () {
-            if (chatAberto) {
-                sortearVideoIdle();
+        idleRotationTimeoutId = setTimeout(function conferir() {
+            if (!chatAberto) return;
+            // Se o vídeo engasgou, espera ele chegar ao fim: é lá que o robô
+            // está na posição igual à do próximo.
+            var faltaMs = elIdleAtivo ? duracaoMs - elIdleAtivo.currentTime * 1000 : 0;
+            if (faltaMs < duracaoMs - 1000 && faltaMs > CROSSFADE_DURACAO_MS + 80) {
+                idleRotationTimeoutId = setTimeout(conferir, faltaMs - CROSSFADE_DURACAO_MS);
+                return;
             }
+            sortearVideoIdle();
         }, duracaoComMargem);
     }
 

@@ -193,15 +193,18 @@
     transition: opacity .3s ease-in-out;
 }
 
-/* Máquina de estados: o vídeo ativo (marcado via JS com .is-active) fica
-   visível, com um crossfade suave de 0,3s -- o vídeo antigo esmaece
-   enquanto o novo já vai aparecendo (opacity: transition em ambos).
-   O vídeo nunca fica com display:none — só opacity:0 — para que a troca
-   não pegue um frame preto/parado no meio da transição. Para o estado
-   "idle" há dois vídeos com data-state="idle" (buffers A/B); só um deles
-   tem .is-active por vez -- ver sortearVideoIdle() no JS. */
+/* O vídeo novo (.is-active) aparece por cima do antigo (.is-leaving), que
+   segue opaco até a troca acabar: assim o fundo do chat nunca aparece
+   entre os dois. Nunca usar display:none, para não pegar quadro preto. */
 .fitbot-avatar-frame video.is-active {
     opacity: 1;
+    z-index: 2;
+}
+
+.fitbot-avatar-frame video.is-leaving {
+    opacity: 1;
+    z-index: 1;
+    transition: none;
 }
 
 /* ---- Área de mensagens ---- */
