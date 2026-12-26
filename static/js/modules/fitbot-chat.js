@@ -136,6 +136,23 @@
         }
 
         elImageInput.addEventListener('change', onImageSelected);
+
+        // Robô fora da tela enquanto a câmera ou a galeria está aberta. Volta
+        // com a foto escolhida, ao cancelar ou, em aparelho que não avisa o
+        // cancelamento, no próximo toque na página.
+        var comCamera = false;
+        function voltarDaCamera() {
+            if (!comCamera) return;
+            comCamera = false;
+            if (elModal.classList.contains('show')) robo.voltar();
+        }
+        elImageInput.addEventListener('click', function () {
+            comCamera = true;
+            robo.soltarTudo();
+        });
+        elImageInput.addEventListener('change', voltarDaCamera);
+        elImageInput.addEventListener('cancel', voltarDaCamera);
+        document.addEventListener('pointerdown', voltarDaCamera, true);
         elImageRemoveBtn.addEventListener('click', limparImagemSelecionada);
     }
 

@@ -81,6 +81,7 @@
     var jaAbriu = false, ultimaCena = null, ultimoQuadro = 0;
     var ultimaFalha = 0, ultimoPasseio = 0, ultimoDigitando = 0, irritadoAte = 0;
     var toques = [];
+    var placa = null;        // placa de vídeo solta enquanto a câmera está aberta
     var balaoTimeout = null, digitandoTimeout = null;
 
     function sortear(lista, evitar) {
@@ -743,6 +744,27 @@
             // A caminhada continua carregada para a próxima vez.
             if (vAndar._pronto) voltarAoInicio(vAndar, function () {});
             else esvaziar(vAndar);
+        },
+        // A câmera do celular vai abrir por cima do chat: além de parar, solta
+        // os vídeos e a placa de vídeo, que ela pode precisar. "voltar" traz
+        // o robô de novo.
+        soltarTudo: function () {
+            if (!aberto) return;
+            robo.fechar();
+            [ativo, reserva, vAndar].forEach(function (v) {
+                esvaziar(v);
+                v.removeAttribute('src');
+                v.load();
+            });
+            var gl = elTela.getContext('webgl');
+            placa = gl && !gl.isContextLost() && gl.getExtension('WEBGL_lose_context');
+            if (placa) placa.loseContext();
+        },
+        voltar: function () {
+            if (aberto || !pintor) return;
+            if (placa) placa.restoreContext();
+            placa = null;
+            robo.abrir();
         },
         digitando: function () {
             if (!aberto || pensando) return;

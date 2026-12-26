@@ -461,8 +461,18 @@ def foto():
                 b = c.pg.locator('#fitbotImageBtn').bounding_box()
                 with c.pg.expect_file_chooser(timeout=5000) as escolha:
                     c.pg.touchscreen.tap(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
+                # Com a câmera por cima, o robô não segura vídeo nem placa de vídeo.
+                c.pg.wait_for_timeout(1500)
+                assert c.pg.evaluate("[...document.querySelectorAll('#fitbotCena video')].every(v => v.paused && !v.getAttribute('src'))")
+                assert c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
+                assert not c.pg.evaluate("FitBotRobo.estado().presente")
+                if digitando:   # desistiu da foto
+                    c.pg.evaluate("document.getElementById('fitbotImageInput').dispatchEvent(new Event('cancel'))")
+                    c.pg.wait_for_function("() => FitBotRobo.estado().presente", timeout=15000)
                 escolha.value.set_files({'name': 'supino.png', 'mimeType': 'image/png', 'buffer': png})
                 c.pg.wait_for_selector('#fitbotImagePreview.is-visible')
+                c.pg.wait_for_function("() => FitBotRobo.estado().presente", timeout=15000)
+                assert not c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
                 c.perguntar('o que é isso?')
                 assert c.pendentes[0].request.post_data_json['imagem_base64'].startswith('/9j/')
                 c.responder()
