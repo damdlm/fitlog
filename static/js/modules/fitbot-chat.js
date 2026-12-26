@@ -54,7 +54,7 @@
     };
 
     var elWidget, elModal, elMessages, elForm, elTextarea, elSendBtn,
-        elImageInput, elImageBtn, elImagePreview, elImagePreviewThumb,
+        elImageInput, elImagePreview, elImagePreviewThumb,
         elImageRemoveBtn, elTyping, elRecepcao;
 
     // Se o arquivo do robô não carregar, o chat funciona sem ele.
@@ -96,7 +96,6 @@
         elTextarea = byId('fitbotTextarea');
         elSendBtn = byId('fitbotSendBtn');
         elImageInput = byId('fitbotImageInput');
-        elImageBtn = byId('fitbotImageBtn');
         elImagePreview = byId('fitbotImagePreview');
         elImagePreviewThumb = byId('fitbotImagePreviewThumb');
         elImageRemoveBtn = byId('fitbotImageRemoveBtn');
@@ -130,9 +129,11 @@
         });
         acompanharTeclado();
 
-        elImageBtn.addEventListener('click', function () {
-            elImageInput.click();
-        });
+        // iPhone: sem "capture" ele mostra o menu Tirar Foto / Fototeca, em vez
+        // de tentar só a câmera. No Android é o "capture" que abre a câmera.
+        if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+            elImageInput.removeAttribute('capture');
+        }
 
         elImageInput.addEventListener('change', onImageSelected);
         elImageRemoveBtn.addEventListener('click', limparImagemSelecionada);

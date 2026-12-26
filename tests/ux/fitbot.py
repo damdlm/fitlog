@@ -438,6 +438,38 @@ def falhas_do_servidor():
         c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
 
 
+def foto():
+    """Tocar na câmera abre a escolha de foto, que vai na pergunta; iPhone mostra o menu, Android vai direto à câmera"""
+    import struct
+    import zlib
+
+    def parte(t, d):
+        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    png = b'\x89PNG\r\n\x1a\n' + parte(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + \
+        parte(b'IDAT', zlib.compress((b'\0' + b'\xf0\x80\x30' * 8) * 8)) + parte(b'IEND', b'')
+    with Sessao('cel') as s:
+        for iphone in (False, True):
+            c = Chat(s)
+            if iphone:
+                c.pg.add_init_script("Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });")
+                c.pg.goto(s.url('/aluno/dashboard'))
+            c.abrir()
+            assert c.pg.locator('#fitbotImageInput').get_attribute('capture') == (None if iphone else 'environment')
+            for digitando in (False, True):
+                if digitando:
+                    c.pg.locator('#fitbotTextarea').focus()
+                b = c.pg.locator('#fitbotImageBtn').bounding_box()
+                with c.pg.expect_file_chooser(timeout=5000) as escolha:
+                    c.pg.touchscreen.tap(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
+                escolha.value.set_files({'name': 'supino.png', 'mimeType': 'image/png', 'buffer': png})
+                c.pg.wait_for_selector('#fitbotImagePreview.is-visible')
+                c.perguntar('o que é isso?')
+                assert c.pendentes[0].request.post_data_json['imagem_base64'].startswith('/9j/')
+                c.responder()
+                c.pg.wait_for_function("() => !document.getElementById('fitbotWidget').classList.contains('is-thinking')")
+            c.conferir()
+
+
 def limite_de_letras():
     """Texto colado acima do limite: corta em 1.000 e avisa"""
     with Sessao('cel') as s:
@@ -479,7 +511,7 @@ def consentimento():
         assert not concordo.count()
 
 
-SITUACOES = [sugestoes, falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
+SITUACOES = [foto, sugestoes, falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
 
 
 if __name__ == '__main__':

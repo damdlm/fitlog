@@ -593,6 +593,23 @@
     transform: scale(0.94);
 }
 
+/* O campo de arquivo ocupa o botão inteiro e recebe o toque. */
+.fitbot-foto {
+    position: relative;
+    overflow: hidden;
+}
+
+.fitbot-foto input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 0; /* sem área de texto larga */
+}
+
+.fitbot-foto:focus-within,
 .fitbot-btn-icon:focus-visible {
     outline: 2px solid #F28C33;
     outline-offset: 2px;

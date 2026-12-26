@@ -1284,10 +1284,10 @@ def create_app(config_class=None):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         # Recursos do navegador que o app NÃO usa ficam desligados (um XSS
         # ou script de terceiro não consegue pedir câmera, pagamento etc.).
-        # Microfone (gravação de áudio no contato) e geolocalização (mapa
+        # Câmera (foto no FitBot), microfone (áudio no contato) e geolocalização (mapa
         # de professores) continuam liberados só para o próprio domínio.
         response.headers["Permissions-Policy"] = (
-            "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), "
+            "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), "
             "serial=(), bluetooth=(), magnetometer=(), gyroscope=(), accelerometer=(), "
             "interest-cohort=()"
         )
