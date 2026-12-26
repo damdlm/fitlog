@@ -90,6 +90,14 @@ class ContatoService:
         return [fallback] if fallback else []
 
     @staticmethod
+    def _falha_no_envio():
+        """O serviço de e-mail recusou ou não respondeu. A mensagem não fica
+        guardada em lugar nenhum: dizer "enviado" faria a pessoa esperar uma
+        resposta que não vem."""
+        logger.error("Contato: mensagem não entregue a nenhum administrador (falha no e-mail).")
+        return {"ok": False, "erro": "Não foi possível enviar sua mensagem agora. Tente novamente em alguns minutos."}
+
+    @staticmethod
     def enviar_mensagem(usuario, mensagem):
         """
         Envia a mensagem de contato por e-mail para o(s) administrador(es).
@@ -142,6 +150,8 @@ class ContatoService:
             if enviar_email(destinatario, assunto, corpo_texto, corpo_html):
                 enviado_para_alguem = True
 
+        if not enviado_para_alguem and current_app.config.get("RESEND_API_KEY"):
+            return ContatoService._falha_no_envio()
         if not enviado_para_alguem:
             # Em dev sem RESEND_API_KEY configurada, enviar_email só loga
             # e retorna False -- não é um erro real do ponto de vista do
@@ -209,6 +219,8 @@ class ContatoService:
             if enviar_email(destinatario, assunto, corpo_texto, corpo_html):
                 enviado_para_alguem = True
 
+        if not enviado_para_alguem and current_app.config.get("RESEND_API_KEY"):
+            return ContatoService._falha_no_envio()
         if not enviado_para_alguem:
             logger.info("Contato público: mensagem registrada em log (e-mail não enviado de verdade -- sem API key).")
 

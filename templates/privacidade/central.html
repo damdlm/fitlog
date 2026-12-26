@@ -96,8 +96,10 @@
             </div>
             <div class="card-body">
                 <p class="mb-2">
-                    Isso remove seus dados de identificação (nome, e-mail, telefone, data de nascimento)
-                    e desativa seu acesso imediatamente. Essa ação não pode ser desfeita.
+                    Isso apaga seus dados pessoais, fichas, treinos, pesagens e avaliações físicas{% if current_user.is_professor() %},
+                    a sua página pública e o vínculo com os seus alunos{% endif %},
+                    e desativa seu acesso na hora. Não dá para desfazer nem recuperar:
+                    se quiser guardar uma cópia, baixe seus dados antes.
                 </p>
                 <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#excluirContaModal">
                     <i class="bi bi-trash"></i> Excluir minha conta

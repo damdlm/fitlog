@@ -358,15 +358,23 @@ class FichaLoteService:
     @staticmethod
     def _efetivar(envio):
         """Troca a ficha do aluno pela do envio. ValueError se a origem
-        sumiu."""
-        tipo, origem = FichaLoteService._origem_do_envio(envio)
-        if not tipo:
-            raise ValueError('a ficha de origem foi excluída')
-        nova = FichaLoteService._trocar_ficha(envio.professor_id, envio.aluno_id, tipo, origem,
-                                              envio.descricao, envio.validade_meses)
-        envio.status = 'aplicada'
+        sumiu ou se o envio já foi respondido."""
+        try:
+            # Marca antes de copiar, na mesma transação: de dois toques quase
+            # juntos, só um muda a linha; o outro não cria uma segunda ficha.
+            minha = FichaEnviada.query.filter_by(id=envio.id, status='pendente').update(
+                {'status': 'aplicada', 'respondida_em': datetime.now(timezone.utc)}, synchronize_session=False)
+            if not minha:
+                raise ValueError('Esta sugestão não está mais disponível.')
+            tipo, origem = FichaLoteService._origem_do_envio(envio)
+            if not tipo:
+                raise ValueError('a ficha de origem foi excluída')
+            nova = FichaLoteService._trocar_ficha(envio.professor_id, envio.aluno_id, tipo, origem,
+                                                  envio.descricao, envio.validade_meses)
+        except Exception:
+            db.session.rollback()   # o envio volta a ficar pendente
+            raise
         envio.versao_criada_id = nova.id
-        envio.respondida_em = datetime.now(timezone.utc)
         db.session.commit()
         return nova
 

@@ -1,5 +1,6 @@
 from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
+from services.base_service import BaseService
 from services.ficha_lote_service import FichaLoteService
 from . import aluno_bp
 from models import db, User, AlunoProfessor, SolicitacaoVinculo, RegistroTreino
@@ -316,7 +317,7 @@ def enviar_solicitacao(professor_id):
         return redirect(url_for('aluno.meu_professor'))
     
     professor = db.get_or_404(User, professor_id)
-    if professor.tipo_usuario != 'professor':
+    if professor.tipo_usuario != 'professor' or not professor.ativo:
         flash('Usuário não é um professor válido.', 'danger')
         return redirect(url_for('aluno.buscar_professores'))
     
@@ -397,7 +398,7 @@ def remover_vinculo():
     
     assoc = AlunoProfessor.query.filter_by(aluno_id=current_user.id, ativo=True).first()
     if assoc:
-        assoc.ativo = False
+        BaseService.encerrar_vinculo(assoc)
         db.session.commit()
         flash(f'Vínculo com {professor.nome_completo or professor.username} removido com sucesso!', 'success')
     

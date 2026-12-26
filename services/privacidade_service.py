@@ -36,6 +36,13 @@ from models import (
     PagamentoRecebido,
     PesoCorporal,
     AvaliacaoFisica,
+    AlertaVistoProfessor,
+    CrashLog,
+    FichaEnviada,
+    Notificacao,
+    TreinoVersao,
+    User,
+    VersaoExercicio,
 )
 from services.base_service import CacheService
 from services.cardio import serie_para_dict
@@ -70,6 +77,9 @@ DOCUMENTOS_VERSIONADOS = (
     (TIPO_TERMOS_USO, VERSAO_TERMOS_USO),
     (TIPO_POLITICA_PRIVACIDADE, VERSAO_POLITICA_PRIVACIDADE),
 )
+
+
+MARCADOR_REMOVIDO = 'usuario-removido-'
 
 
 class PrivacidadeService:
@@ -189,12 +199,21 @@ class PrivacidadeService:
 
         versoes = []
         if user.pode_gerenciar_treino_proprio():
-            for v in VersaoGlobal.query.filter_by(user_id=user.id).all():
+            itens = selectinload(VersaoGlobal.treinos).selectinload(TreinoVersao.exercicios)
+            for v in (VersaoGlobal.query.filter_by(user_id=user.id)
+                      .options(itens.joinedload(VersaoExercicio.exercicio_usuario),
+                               itens.joinedload(VersaoExercicio.exercicio_base)).all()):
                 treinos = []
                 for tv in v.treinos:
                     treinos.append({
                         'nome': tv.nome_treino,
                         'descricao': tv.descricao_treino,
+                        'exercicios': [
+                            {'nome': ve.exercicio.nome if ve.exercicio else None,
+                             'meta': ve.meta_texto or None,
+                             'observacao': ve.observacao}
+                            for ve in sorted(tv.exercicios, key=lambda x: x.ordem or 0)
+                        ],
                     })
                 versoes.append({
                     'numero_versao': v.numero_versao,
@@ -313,6 +332,7 @@ class PrivacidadeService:
                 {'nome': professor.nome_completo or professor.username}
                 if professor else None
             ),
+            'pagina_do_professor': PrivacidadeService._pagina_do_professor(user),
             'dados_assinatura': dados_assinatura,
             'dados_pagamentos': pagamentos,
             'versoes_de_treino': versoes,
@@ -324,9 +344,89 @@ class PrivacidadeService:
             'gerado_em': datetime.now(timezone.utc).isoformat(),
         }
 
+    @staticmethod
+    def _pagina_do_professor(user):
+        if not user.is_professor():
+            return None
+        return {
+            'endereco': user.professor_slug,
+            'frase': user.professor_tagline,
+            'sobre_mim': user.professor_bio,
+            'cref': user.professor_cref,
+            'instagram': user.professor_instagram,
+            'especialidades': user.professor_especialidades,
+            'foto': user.professor_foto_chave,
+            'cidade': user.professor_cidade,
+            'uf': user.professor_uf,
+            'latitude': user.professor_latitude,
+            'longitude': user.professor_longitude,
+            'aparece_no_mapa': user.professor_visivel_no_mapa,
+        }
+
     # ------------------------------------------------------------
     # Exclusão / esquecimento (Art. 18, VI)
     # ------------------------------------------------------------
+    @staticmethod
+    def _apagar_rastros(user):
+        """Página pública do professor e registros que ainda citam a pessoa.
+        A foto fica marcada até o bucket confirmar que apagou (_apagar_foto).
+        Não dá commit. Devolve quantos campos/linhas mudaram."""
+        mudou = 0
+        for campo in ('slug', 'tagline', 'bio', 'cref', 'instagram', 'especialidades', 'latitude',
+                      'longitude', 'geo_atualizado_em', 'cidade', 'uf'):
+            if getattr(user, f'professor_{campo}') is not None:
+                setattr(user, f'professor_{campo}', None)
+                mudou += 1
+        user.professor_visivel_no_mapa = False
+        user.aparecer_no_ranking = False
+
+        def apagar(consulta):
+            return consulta.delete(synchronize_session=False)
+
+        # O texto das notificações traz o nome ("Fulano finalizou o treino").
+        mudou += apagar(Notificacao.query.filter(db.or_(
+            Notificacao.destinatario_id == user.id, Notificacao.remetente_id == user.id)))
+        mudou += apagar(FichaEnviada.query.filter(db.or_(
+            FichaEnviada.aluno_id == user.id, FichaEnviada.professor_id == user.id)))
+        mudou += apagar(AlertaVistoProfessor.query.filter(db.or_(
+            AlertaVistoProfessor.aluno_id == user.id, AlertaVistoProfessor.professor_id == user.id)))
+        mudou += CrashLog.query.filter_by(usuario_id=user.id).update(
+            {'usuario_id': None}, synchronize_session=False)
+        return mudou
+
+    @staticmethod
+    def _apagar_foto(user):
+        """Apaga a foto do professor no bucket. Se falhar, a chave continua
+        na conta e a limpeza semanal tenta de novo."""
+        if not user.professor_foto_chave:
+            return False
+        from services.storage_service import StorageService
+        if not StorageService.delete_object(user.professor_foto_chave):
+            logger.error('Foto da conta excluída %s não foi apagada; a limpeza semanal tenta de novo', user.id)
+            return False
+        user.professor_foto_chave = None
+        db.session.commit()
+        return True
+
+    @staticmethod
+    def limpar_restos_de_contas_excluidas():
+        """Contas excluídas antes de 12/2026 ficaram com os dados da página
+        do professor, e uma foto pode não ter sido apagada na hora. Roda junto
+        do cron semanal (notificacoes-limpar). Devolve quantas contas mudaram."""
+        contas = 0
+        for user in User.query.filter(User.username.startswith(MARCADOR_REMOVIDO, autoescape=True),
+                                      User.email.endswith('@removido.fitlog'),
+                                      User.ativo.is_(False)).all():
+            try:
+                mudou = PrivacidadeService._apagar_rastros(user)
+                db.session.commit()
+                if PrivacidadeService._apagar_foto(user) or mudou:
+                    contas += 1
+            except Exception:
+                db.session.rollback()
+                logger.exception('Falha ao limpar restos de uma conta excluída')
+        return contas
+
     @staticmethod
     def anonimizar_conta(user):
         """Remove os dados de identificação do usuário, desativa a
@@ -391,6 +491,9 @@ class PrivacidadeService:
           - histórico de treino (versões, treinos, séries, exercícios
             próprios): apagado -- ver explicação da Alternativa A no
             topo deste docstring.
+          - página pública do professor (bio, CREF, Instagram, foto, cidade
+            e coordenadas), notificações, fichas enviadas e o usuário nos
+            registros de erro: ver _apagar_rastros e _apagar_foto.
           - cache do FitBot para este usuário: invalidado logo após o
             commit, para não esperar o TTL (ver services/
             fitbot_context_service.py).
@@ -424,7 +527,7 @@ class PrivacidadeService:
                 assinatura.cortesia_concedida_por_id = None
                 assinatura.cortesia_aviso_fim_em = None
 
-            marcador = f"usuario-removido-{user.id}"
+            marcador = f"{MARCADOR_REMOVIDO}{user.id}"
 
             user.username = marcador
             user.nome_completo = "Usuário removido"
@@ -498,6 +601,7 @@ class PrivacidadeService:
             ExercicioUsuario.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
             PesoCorporal.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
             AvaliacaoFisica.query.filter_by(usuario_id=user.id).delete(synchronize_session=False)
+            PrivacidadeService._apagar_rastros(user)
 
             # CORREÇÃO (Parte 3 do prompt de hardening/LGPD): antes daqui
             # havia um db.session.commit() seguido de uma chamada a
@@ -525,6 +629,14 @@ class PrivacidadeService:
             # services/fitbot_context_service.py (chave
             # fitbot_context:{user_id}:...).
             CacheService.invalidate_pattern(f"fitbot_context:{user.id}:")
+
+            # Depois do commit: a conta já foi excluída, e uma falha do
+            # bucket não pode desfazer isso (a limpeza semanal repete).
+            try:
+                PrivacidadeService._apagar_foto(user)
+            except Exception:
+                db.session.rollback()
+                logger.exception('Erro ao apagar a foto da conta excluída %s', user.id)
 
             logger.info("Conta anonimizada a pedido do titular -- usuario ID %s", user.id)
             return True

@@ -882,6 +882,13 @@ def create_app(config_class=None):
         else:
             print(f"{total_crashes} crash log(s) antigo(s) removido(s).")
 
+        # Restos de contas excluídas (LGPD): foto que o bucket não apagou na
+        # hora e contas excluídas antes de a página do professor entrar na
+        # exclusão. Também de carona neste cron.
+        from services.privacidade_service import PrivacidadeService
+        restos = PrivacidadeService.limpar_restos_de_contas_excluidas()
+        print(f"{restos} conta(s) excluída(s) com dados restantes limpos.")
+
     @app.cli.command("crash-logs-resumo")
     @click.option("--horas", default=24, show_default=True, type=click.IntRange(1, 24 * 30),
                   help="Janela analisada, em horas até agora.")

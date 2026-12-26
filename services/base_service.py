@@ -244,6 +244,20 @@ class BaseService:
                 .first())
 
     @staticmethod
+    def encerrar_vinculo(vinculo):
+        """Desativa o vínculo e cancela as fichas que esse professor deixou
+        agendadas ou sugeridas para o aluno: sem isso, o ex-aluno ainda podia
+        aceitar uma ficha de quem não o atende mais. Não dá commit."""
+        from datetime import datetime, timezone
+        from models import FichaEnviada
+
+        vinculo.ativo = False
+        FichaEnviada.query.filter_by(
+            aluno_id=vinculo.aluno_id, professor_id=vinculo.professor_id, status='pendente',
+        ).update({'status': 'cancelada', 'motivo': 'o aluno não está mais vinculado',
+                  'respondida_em': datetime.now(timezone.utc)}, synchronize_session=False)
+
+    @staticmethod
     def vincular_aluno_professor(aluno_id, professor_id):
         """Cria ou reativa o vínculo entre um aluno e um professor.
 
@@ -265,6 +279,8 @@ class BaseService:
 
         vinculo = AlunoProfessor.query.filter_by(aluno_id=aluno_id).first()
         if vinculo:
+            if vinculo.ativo and vinculo.professor_id != professor_id:
+                BaseService.encerrar_vinculo(vinculo)
             vinculo.professor_id = professor_id
             vinculo.ativo = True
             vinculo.data_associacao = datetime.now(timezone.utc)

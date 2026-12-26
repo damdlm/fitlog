@@ -162,7 +162,7 @@ class AlunoService(BaseService):
                 logger.warning(f"Usuário {current_user.id} tentou desassociar aluno {aluno_id} sem permissão")
                 return False
             
-            assoc.ativo = False
+            BaseService.encerrar_vinculo(assoc)
             db.session.commit()
             
             logger.info(f"Aluno {aluno_id} desassociado do professor {assoc.professor_id}")

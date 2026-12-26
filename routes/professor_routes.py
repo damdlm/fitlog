@@ -436,7 +436,7 @@ def remover_vinculo(aluno_id):
     
     assoc = AlunoProfessor.query.filter_by(aluno_id=aluno_id, ativo=True).first()
     if assoc:
-        assoc.ativo = False
+        BaseService.encerrar_vinculo(assoc)
         db.session.commit()
         flash(f'Vínculo com {aluno.nome_completo or aluno.username} removido!', 'success')
     
@@ -552,10 +552,30 @@ def aprovar_solicitacao(solicitacao_id):
             flash(mensagem, 'warning')
             return redirect(url_for('professor.solicitacoes'))
 
+    # O aluno pode ter pedido a mais de um professor. Quem aprova depois não
+    # leva o aluno de quem já o atende: para trocar, ele sai do atual e pede
+    # de novo. A trava evita duas aprovações no mesmo instante.
+    aluno_id = solicitacao.aluno_id
+    db.session.query(User.id).filter_by(id=aluno_id).with_for_update(key_share=True).first()
+    atual = AlunoProfessor.query.filter_by(aluno_id=aluno_id, ativo=True).first()
+    if (atual and atual.professor_id != solicitacao.professor_id) or not solicitacao.aluno.ativo:
+        solicitacao.status = 'cancelado'
+        solicitacao.data_resposta = datetime.now(timezone.utc)
+        db.session.commit()
+        flash('Este aluno já está com outro professor. O pedido foi cancelado.' if atual
+              else 'A conta deste aluno está desativada. O pedido foi cancelado.', 'warning')
+        return redirect(url_for('professor.solicitacoes'))
+
     solicitacao.status = 'aprovado'
     solicitacao.data_resposta = datetime.now(timezone.utc)
 
-    BaseService.vincular_aluno_professor(solicitacao.aluno_id, current_user.id)
+    # O professor do pedido, e não quem clicou (pode ser o admin).
+    BaseService.vincular_aluno_professor(aluno_id, solicitacao.professor_id)
+    SolicitacaoVinculo.query.filter(
+        SolicitacaoVinculo.aluno_id == aluno_id,
+        SolicitacaoVinculo.id != solicitacao.id,
+        SolicitacaoVinculo.status == 'pendente',
+    ).update({'status': 'cancelado', 'data_resposta': datetime.now(timezone.utc)}, synchronize_session=False)
 
     db.session.commit()
     
