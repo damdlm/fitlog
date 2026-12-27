@@ -43,7 +43,7 @@ from services.base_service import BaseService
 from services.versao_service import VersaoService
 from services.fitbot_apelidos import AVISO as AVISO_APELIDOS, ApelidosDosAlunos
 from services.fitbot_context_service import FitBotContextService
-from services.fitbot_rota_service import MOTIVO_429, FitBotRotaService
+from services.fitbot_rota_service import CHAVES, MOTIVO_413, MOTIVO_429, FitBotRotaService
 from utils.email_utils import enviar_email
 
 logger = logging.getLogger(__name__)
@@ -368,6 +368,8 @@ MENSAGEM_LIMITE_ATINGIDO = (
     "pouco 🤖💨. Espera uns segundos e tenta de novo."
 )
 
+AVISO_RESPOSTA_CORTADA = "…\n\n_(Resposta resumida. Peça para eu continuar se quiser mais detalhes.)_"
+
 MENSAGEM_ERRO_GENERICO = (
     "Não consegui falar com o FitBot agora. Verifica sua conexão e "
     "tenta de novo em instantes."
@@ -506,7 +508,7 @@ class FitBotService:
                     "use-os somente se a pergunta for sobre treino, histórico ou "
                     "evolução; ignore para perguntas gerais. Nunca invente dados "
                     "que não estejam aqui:\n\n"
-                    + json.dumps(contexto_extra, ensure_ascii=False, indent=2)
+                    + json.dumps(contexto_extra, ensure_ascii=False)   # sem recuo: ~30% menos tokens
                 ),
             })
 
@@ -576,10 +578,13 @@ class FitBotService:
                 resposta = resultado["resposta"]
                 break
             primeira_falha = primeira_falha or resultado["resposta"]
+        if resposta is None and primeira_falha is None:
+            # Nenhuma tentada: todas pausadas por limite, ou nenhuma tem chave.
+            ha_chave = any(current_app.config.get(CHAVES[p]) for p in chamadas)
+            primeira_falha = MENSAGEM_LIMITE_ATINGIDO if ha_chave else MENSAGEM_INDISPONIVEL
         for nome, detalhe in falharam:
             _alertar_falha_provedor(nome, detalhe, usou_reserva=resposta is not None)
-        return {"ok": resposta is not None, "resposta": resposta or primeira_falha or MENSAGEM_INDISPONIVEL,
-                "modo": modo}
+        return {"ok": resposta is not None, "resposta": resposta or primeira_falha, "modo": modo}
 
     @staticmethod
     def _chamar_groq(mensagens):
@@ -647,6 +652,14 @@ class FitBotService:
                 "aciona_reserva": False, "detalhe": MOTIVO_429,
             })
 
+        if resp.status_code == 413:
+            # Passa sozinha da cota por minuto da conta grátis: não é defeito.
+            logger.warning("FitBot: pergunta grande demais para a cota do Groq; vai para outra IA")
+            return _registrar_uso_fitbot("groq", tempo_inicio, {
+                "ok": False, "resposta": MENSAGEM_ERRO_GENERICO,
+                "aciona_reserva": False, "detalhe": MOTIVO_413,
+            })
+
         if resp.status_code != 200:
             logger.error("FitBot: Groq retornou %s: %s", resp.status_code, resp.text[:300])
             return _registrar_uso_fitbot("groq", tempo_inicio, {
@@ -681,7 +694,7 @@ class FitBotService:
             # Cortada no meio: entrega o que veio, avisando, em vez de
             # terminar a frase pela metade sem explicação.
             logger.warning("FitBot: resposta do Groq cortada pelo limite de tokens")
-            texto_resposta = texto_resposta.rstrip() + "…\n\n_(Resposta resumida. Peça para eu continuar se quiser mais detalhes.)_"
+            texto_resposta += AVISO_RESPOSTA_CORTADA
 
         # A API do Groq é compatível com o formato da OpenAI -- "usage"
         # vem com prompt_tokens/completion_tokens quando presente.
@@ -689,7 +702,7 @@ class FitBotService:
             "groq", tempo_inicio, {"ok": True, "resposta": texto_resposta, "modo": "texto"}, *_tokens_openai(dados))
 
     # ------------------------------------------------------------------
-    # Gemini 1.5/2.5 Flash — mensagens com foto, com reserva na OpenAI
+    # Gemini — fotos, e texto quando o Groq está perto do limite
     # ------------------------------------------------------------------
     @staticmethod
     def _responder_com_imagem(mensagem, imagem_base64):
@@ -764,8 +777,10 @@ class FitBotService:
             "generationConfig": {"temperature": temperatura, "maxOutputTokens": max_saida},
         }
 
+        # A chave vai no cabeçalho: na URL, ela aparecia no texto dos erros de
+        # rede, que vai para o log, o banco e o e-mail de alerta.
         try:
-            resp = _post_llm_com_retry(url, params={"key": api_key}, json=payload)
+            resp = _post_llm_com_retry(url, headers={"x-goog-api-key": api_key}, json=payload)
         except requests.exceptions.RequestException as e:
             logger.error("FitBot: falha de rede ao chamar Gemini: %s", e)
             return _registrar_uso_fitbot("gemini", tempo_inicio, {
@@ -795,6 +810,8 @@ class FitBotService:
             texto_resposta = "".join(p.get("text", "") for p in partes).strip()
             if not texto_resposta:
                 raise KeyError("resposta vazia")
+            if dados["candidates"][0].get("finishReason") == "MAX_TOKENS":
+                texto_resposta += AVISO_RESPOSTA_CORTADA
         except (KeyError, IndexError, ValueError, AttributeError, TypeError) as e:
             logger.error("FitBot: resposta inesperada do Gemini: %s", e)
             return _registrar_uso_fitbot("gemini", tempo_inicio, {

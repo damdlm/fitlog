@@ -37,8 +37,8 @@ LIMITES_GRATIS = {
 PERTO_DO_LIMITE = 0.9
 PAUSA_PADRAO_S = 60
 PAUSA_MAXIMA_S = 24 * 3600
-RESPOSTA_TOKENS_ESTIMADA = 500
 MOTIVO_429 = 'rate limit (429)'
+MOTIVO_413 = 'pergunta grande demais (413)'
 
 CHAVES = {'groq': 'GROQ_API_KEY', 'gemini': 'GEMINI_API_KEY', 'openai_reserva': 'OPENAI_API_KEY'}
 FUSO_GOOGLE = ZoneInfo('America/Los_Angeles')   # a cota diária do Gemini vira à meia-noite de lá
@@ -55,17 +55,19 @@ class FitBotRotaService:
     def limites(provedor):
         """{} = sem cota grátis (conta paga ou a reserva)."""
         limites = {k: dict(v) for k, v in LIMITES_GRATIS.items()}
+        definidos = set()   # o que o dono pôs no ambiente vale mais que os cabeçalhos
         bruto = os.getenv('FITBOT_LIMITES_GRATIS_JSON', '').strip()
         if bruto:
             try:
                 for nome, valores in json.loads(bruto).items():
+                    definidos.add(nome)
                     limites[nome] = {k: int(v) for k, v in (valores or {}).items() if k in ('rpm', 'rpd', 'tpm', 'tpd')}
             except (ValueError, TypeError, AttributeError):
                 logger.warning('FITBOT_LIMITES_GRATIS_JSON inválida; usando os limites padrão.')
-                limites = {k: dict(v) for k, v in LIMITES_GRATIS.items()}
+                limites, definidos = {k: dict(v) for k, v in LIMITES_GRATIS.items()}, set()
         meus = limites.get(provedor) or {}
         # O Groq informa a cota real da conta em cada resposta.
-        reais = CacheService.get(f'fitbot_cota_real:{provedor}') if meus else None
+        reais = CacheService.get(f'fitbot_cota_real:{provedor}') if meus and provedor not in definidos else None
         if isinstance(reais, dict):
             if reais.get('tpm', 0) > meus.get('tpm', 0):
                 return {k: v for k, v in reais.items() if v}   # conta paga
@@ -111,7 +113,7 @@ class FitBotRotaService:
     @staticmethod
     def situacao(provedor, tokens_da_pergunta=0, agora=None):
         """Uso da cota de uma IA agora. `estado`: 'livre' | 'perto' |
-        'minuto' (cheia só neste minuto) | 'esgotada' | 'pausada' |
+        'minuto' (a pergunta não cabe na cota deste minuto) | 'esgotada' | 'pausada' |
         'sem_chave'."""
         agora = agora or datetime.now(timezone.utc)
         limites = FitBotRotaService.limites(provedor)
@@ -126,7 +128,8 @@ class FitBotRotaService:
             func.coalesce(func.sum(case((no_minuto, 1), else_=0)), 0),
             func.coalesce(func.sum(case((no_minuto, tokens), else_=0)), 0),
         ).filter(FitBotChamada.provedor == provedor, FitBotChamada.criado_em >= desde_dia,
-                 or_(FitBotChamada.motivo_falha.is_(None), FitBotChamada.motivo_falha != MOTIVO_429)).one()
+                 or_(FitBotChamada.motivo_falha.is_(None),
+                     FitBotChamada.motivo_falha.notin_((MOTIVO_429, MOTIVO_413)))).one()
         usado = {'rpd': int(rpd), 'tpd': int(tpd), 'rpm': int(rpm), 'tpm': int(tpm)}
         dia = max([usado[k] / limites[k] for k in ('rpd', 'tpd') if limites.get(k)], default=0)
 
@@ -137,7 +140,7 @@ class FitBotRotaService:
         elif dia >= 1:
             estado = 'esgotada'
         elif ((limites.get('rpm') and usado['rpm'] >= limites['rpm'])
-              or (limites.get('tpm') and usado['tpm'] and usado['tpm'] + tokens_da_pergunta > limites['tpm'])):
+              or (limites.get('tpm') and usado['tpm'] + tokens_da_pergunta > limites['tpm'])):
             estado = 'minuto'
         else:
             estado = 'perto' if dia >= PERTO_DO_LIMITE else 'livre'
@@ -151,7 +154,9 @@ class FitBotRotaService:
         todas = gratis + ['openai_reserva']
         com_chave = [p for p in todas if current_app.config.get(CHAVES[p])]
         try:
-            tokens = int(caracteres / 3.5) + RESPOSTA_TOKENS_ESTIMADA
+            # O Groq reserva o máximo da resposta junto com a pergunta e recusa
+            # (413) a que sozinha passa da cota do minuto.
+            tokens = int(caracteres / 3.5) + current_app.config.get('FITBOT_MAX_TOKENS', 1500)
             estados = {p: FitBotRotaService.situacao(p, tokens)['estado'] for p in com_chave if p in gratis}
         except Exception:
             db.session.rollback()

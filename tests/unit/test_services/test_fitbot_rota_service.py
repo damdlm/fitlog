@@ -70,10 +70,11 @@ class TestOrdemDasIAs:
     def test_tokens_do_minuto_contam_a_pergunta_que_vai_entrar(self, app):
         _chamadas('groq', 1, entrada=4_000, saida=500)
         assert Rota.ordem('texto', caracteres=3_000)[0] == 'groq'
-        assert Rota.ordem('texto', caracteres=14_000)[0] == 'gemini'
+        assert Rota.ordem('texto', caracteres=10_000)[0] == 'gemini'
 
-    def test_pergunta_grande_sozinha_nao_barra_o_groq(self, app):
-        assert Rota.ordem('texto', caracteres=100_000)[0] == 'groq'
+    def test_pergunta_que_nunca_caberia_no_groq_nem_passa_por_ele(self, app):
+        assert Rota.ordem('texto', caracteres=20_000)[0] == 'groq'
+        assert Rota.ordem('texto', caracteres=26_000) == ['gemini', 'openai_reserva', 'groq']   # > 8 mil tokens
 
     def test_uso_de_ontem_e_recusas_429_nao_contam(self, app):
         agora = datetime.now(timezone.utc)
@@ -101,6 +102,11 @@ class TestOrdemDasIAs:
         monkeypatch.setenv('FITBOT_LIMITES_GRATIS_JSON', '{"groq": {"rpd": 2}, "gemini": null}')
         _chamadas('groq', 2, datetime.now(timezone.utc) - HA_1H)
         assert Rota.ordem('texto') == ['gemini', 'openai_reserva', 'groq']
+        # o que está no ambiente vale mais que o cabeçalho do Groq
+        Rota.anotar_cota_real('groq', _Resp(headers={
+            'x-ratelimit-limit-requests': '500000', 'x-ratelimit-limit-tokens': '250000'}))
+        assert Rota.limites('groq') == {'rpd': 2}
+        cache.clear()
         monkeypatch.setenv('FITBOT_LIMITES_GRATIS_JSON', 'quebrado')
         assert Rota.limites('groq')['rpd'] == 100
 
@@ -148,7 +154,41 @@ class TestConversa:
         assert r == {'ok': False, 'resposta': svc.MENSAGEM_LIMITE_ATINGIDO, 'modo': 'texto'}
         # agora todas pausadas: nem chama ninguém
         monkeypatch.setattr(svc._SESSION, 'post', lambda url, **kw: pytest.fail('não devia chamar'))
-        assert FitBotService._responder_com_texto('oi', [])['ok'] is False
+        r = FitBotService._responder_com_texto('oi', [])
+        assert r == {'ok': False, 'resposta': svc.MENSAGEM_LIMITE_ATINGIDO, 'modo': 'texto'}   # não "não configurado"
+
+    def test_sem_chave_nenhuma_avisa_que_falta_configurar(self, app):
+        app.config.update(GROQ_API_KEY=None, GEMINI_API_KEY=None, OPENAI_API_KEY=None)
+        assert FitBotService._responder_com_texto('oi', [])['resposta'] == svc.MENSAGEM_INDISPONIVEL
+
+    def test_413_do_groq_troca_de_ia_sem_alertar(self, app, monkeypatch):
+        app.config['GEMINI_API_KEY'] = None
+        emails = []
+        monkeypatch.setattr(svc, 'enviar_email', lambda *a, **k: emails.append(a))
+        monkeypatch.setattr(svc._SESSION, 'post', lambda url, **kw: _Resp(413) if 'groq' in url else _Resp(
+            corpo={'choices': [{'message': {'content': 'da OpenAI'}}]}))
+        assert FitBotService._responder_com_texto('oi', [])['resposta'] == 'da OpenAI'
+        assert emails == [] and Rota.situacao('groq')['estado'] == 'livre'
+
+    def test_chave_do_gemini_nao_vaza_no_erro_de_rede(self, app, monkeypatch):
+        import requests
+        app.config.update(GROQ_API_KEY=None, OPENAI_API_KEY=None, GEMINI_API_KEY='CHAVE-SECRETA')
+        pedidos = []
+
+        def post(url, **kw):
+            pedidos.append((url, kw))
+            raise requests.exceptions.Timeout(requests.Request('POST', url, params=kw.get('params')).prepare().url)
+        monkeypatch.setattr(svc._SESSION, 'post', post)
+        FitBotService._responder_com_texto('oi', [])
+        (url, kw), = pedidos
+        assert kw['headers'] == {'x-goog-api-key': 'CHAVE-SECRETA'} and 'SECRETA' not in url
+        assert 'SECRETA' not in FitBotChamada.query.one().motivo_falha
+
+    def test_resposta_cortada_do_gemini_avisa(self, app, monkeypatch):
+        app.config['GROQ_API_KEY'] = None
+        monkeypatch.setattr(svc._SESSION, 'post', lambda url, **kw: _Resp(corpo={
+            'candidates': [{'content': {'parts': [{'text': 'Primeiro ajuste o'}]}, 'finishReason': 'MAX_TOKENS'}]}))
+        assert FitBotService._responder_com_texto('oi', [])['resposta'].startswith('Primeiro ajuste o…')
 
 
 class TestCotasETeto:
@@ -202,7 +242,9 @@ class TestCotasETeto:
         db.session.commit()
         assert FitBotLimiteService.avisar_se_perto_do_teto() is True
         assert FitBotLimiteService.avisar_se_perto_do_teto() is False
-        FitBotLimiteService.set_limites('', '1', '', '')
+        FitBotLimiteService.set_limites('5', '1', '3', '')      # teto igual: não repete o aviso
+        assert FitBotLimiteService.avisar_se_perto_do_teto() is False
+        FitBotLimiteService.set_limites('', '1', '', '0,01')
         assert FitBotLimiteService.avisar_se_perto_do_teto() is True
 
 
@@ -223,6 +265,12 @@ class TestConsumo:
         assert list(ias) == ['groq', 'gemini', 'openai_reserva']
         assert ias['groq']['mes']['chamadas'] == 2 and ias['groq']['hoje']['custo_usd'] == pytest.approx(1.04)
         assert ias['openai_reserva']['mes']['chamadas'] == 0
+
+    def test_quem_so_teve_falha_cobrada_tambem_aparece(self, app):
+        u = _usuario('so_falha')
+        _chamadas('groq', 1, entrada=1_000_000, user=u, motivo='resposta vazia')
+        (linha,) = FitBotLimiteService.estatisticas()['usuarios_consumo']
+        assert (linha['id'], linha['qtd']) == (u.id, 0) and linha['custo_usd'] == pytest.approx(0.33)
 
     def test_conta_excluida_solta_o_consumo(self, app):
         from services.privacidade_service import PrivacidadeService

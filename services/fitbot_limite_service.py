@@ -140,13 +140,17 @@ class FitBotLimiteService:
         fotos = fotos if fotos is _MANTER else _normalizar_limite(fotos)
         teto_usd = teto_usd if teto_usd is _MANTER else _normalizar_teto_usd(teto_usd)
         config = ConfiguracaoService._obter_ou_criar()
+        antes = (config.fitbot_limite_mensal_total, float(config.fitbot_teto_mensal_usd or 0))
         if fotos is not _MANTER:
             config.fitbot_limite_diario_fotos = fotos
         if teto_usd is not _MANTER:
             config.fitbot_teto_mensal_usd = teto_usd
-        config.fitbot_alerta = None   # com teto novo, os avisos valem de novo
         config.fitbot_limite_diario_usuario = diario
         config.fitbot_limite_mensal_total = mensal
+        db.session.flush()
+        tetos = (config.fitbot_limite_mensal_total, float(config.fitbot_teto_mensal_usd or 0))
+        if tetos != antes:
+            config.fitbot_alerta = None   # com teto novo, os avisos valem de novo
         db.session.commit()
         CacheService.invalidate(_CACHE_KEY_LIMITES)
         limites = FitBotLimiteService.get_limites()
@@ -339,7 +343,8 @@ class FitBotLimiteService:
 
     @staticmethod
     def _consumo_por_usuario(inicio_dia, inicio_mes, limite=50):
-        """Quem usou no mês: mensagens, fotos e gasto em cada IA."""
+        """Quem usou no mês: mensagens, fotos e gasto em cada IA. Inclui quem só
+        teve pergunta sem resposta, que também pode custar."""
         foto = func.sum(case((FitBotMensagem.modo == 'imagem', 1), else_=0))
         de_hoje = func.sum(case((FitBotMensagem.criado_em >= inicio_dia, 1), else_=0))
         pessoas = {uid: {'id': uid, 'nome': nome or username, 'qtd': qtd, 'fotos': int(fotos or 0),
@@ -349,12 +354,18 @@ class FitBotLimiteService:
                    .join(FitBotMensagem, User.id == FitBotMensagem.user_id)
                    .filter(FitBotMensagem.criado_em >= inicio_mes)
                    .group_by(User.id, User.nome_completo, User.username)}
+        gastaram = [uid for (uid,) in db.session.query(FitBotChamada.user_id).filter(
+            FitBotChamada.criado_em >= inicio_mes, FitBotChamada.tokens_entrada > 0,
+            FitBotChamada.user_id.isnot(None)).distinct() if uid not in pessoas]
+        for uid, nome, username in db.session.query(User.id, User.nome_completo, User.username).filter(User.id.in_(gastaram)):
+            pessoas[uid] = {'id': uid, 'nome': nome or username, 'qtd': 0, 'fotos': 0, 'hoje': 0,
+                            'custos': dict.fromkeys(PROVEDORES, 0.0), 'custo_usd': 0.0}
         precos = _precos()
         for uid, provedor, entrada, saida in (
                 db.session.query(FitBotChamada.user_id, FitBotChamada.provedor,
                                  func.coalesce(func.sum(FitBotChamada.tokens_entrada), 0),
                                  func.coalesce(func.sum(FitBotChamada.tokens_saida), 0))
-                .filter(FitBotChamada.criado_em >= inicio_mes, FitBotChamada.user_id.in_(pessoas))
+                .filter(FitBotChamada.criado_em >= inicio_mes, FitBotChamada.user_id.in_(list(pessoas)))
                 .group_by(FitBotChamada.user_id, FitBotChamada.provedor)):
             preco_ent, preco_sai = precos.get(provedor, (0.0, 0.0))
             custo = (int(entrada) * preco_ent + int(saida) * preco_sai) / 1_000_000
@@ -377,7 +388,6 @@ class FitBotLimiteService:
                 FitBotMensagem.criado_em >= desde).scalar() or 0
 
         mensagens_mes = contar(inicio_mes)
-
 
         no_limite_hoje = 0
         if limites.get('diario'):
