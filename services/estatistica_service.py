@@ -172,8 +172,11 @@ class EstatisticaService(BaseService):
                 fim_atual = data_fim + timedelta(seconds=1)
                 inicio_anterior = inicio_atual - (fim_atual - inicio_atual)
             else:
-                inicio_atual, fim_atual = agora - timedelta(days=dias), agora
-                inicio_anterior = agora - timedelta(days=dias * 2)
+                # Dias inteiros de Brasília. Com "agora - N dias" em UTC, das
+                # 21h à meia-noite a janela andava um dia e, em "1 dia", o
+                # treino de hoje sumia do topo da tela.
+                inicio_atual, fim_atual = EstatisticaService.inicio_da_janela(dias), agora
+                inicio_anterior = inicio_atual - timedelta(days=dias)
 
             def agregados(inicio, fim):
                 filtros = [
@@ -544,7 +547,7 @@ class EstatisticaService(BaseService):
             if cache_hit is not None:
                 return cache_hit
 
-            limite = datetime.now(timezone.utc) - timedelta(days=30)
+            limite = EstatisticaService.inicio_da_janela(30)
 
             query = db.session.query(
                 func.date(RegistroTreino.data_registro).label('dia'),
@@ -659,6 +662,13 @@ class EstatisticaService(BaseService):
         except Exception as e:
             BaseService.handle_error(e, "Erro ao calcular sessões do período")
             return {'sessoes': [], 'treinos': []}
+
+    @staticmethod
+    def inicio_da_janela(dias):
+        """Meia-noite do 1º dia de "últimos N dias" (hoje e os N-1
+        anteriores, em Brasília), no formato em que data_registro é gravado."""
+        return datetime.combine(EstatisticaService.hoje_brasil() - timedelta(days=dias - 1),
+                                datetime.min.time(), tzinfo=timezone.utc)
 
     @staticmethod
     def hoje_brasil():
@@ -880,7 +890,7 @@ class EstatisticaService(BaseService):
                 filtros.append(RegistroTreino.data_registro >= data_inicio)
                 filtros.append(RegistroTreino.data_registro <= data_fim)
             else:
-                filtros.append(RegistroTreino.data_registro >= datetime.now(timezone.utc) - timedelta(days=dias))
+                filtros.append(RegistroTreino.data_registro >= EstatisticaService.inicio_da_janela(dias))
 
             registros = RegistroTreino.query.filter(*filtros)\
                 .options(joinedload(RegistroTreino.series)).all()

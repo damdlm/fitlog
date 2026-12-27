@@ -51,3 +51,15 @@ timeout = 120
 def worker_abort(worker):
     worker.log.critical("WORKER TIMEOUT (pid: %s) — despejando stack trace", worker.pid)
     faulthandler.dump_traceback(sys.stderr)
+
+
+def post_worker_init(worker):
+    """Prepara as telas antes de atender. O Jinja compila cada template na
+    primeira vez que alguém o abre: depois de cada publicação, a primeira
+    pessoa em cada tela esperava de 2 a 10 vezes mais (em cada worker)."""
+    try:
+        env = worker.app.callable.jinja_env
+        for nome in env.list_templates(extensions=["html"]):
+            env.get_template(nome)
+    except Exception:
+        worker.log.warning("Não foi possível preparar os templates", exc_info=True)

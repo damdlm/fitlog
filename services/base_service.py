@@ -10,6 +10,10 @@ from extensions import cache as flask_cache
 logger = logging.getLogger(__name__)
 
 
+# Dois pedidos iguais dentro deste prazo são o mesmo toque repetido.
+SEGUNDOS_TOQUE_DUPLO = 10
+
+
 class CacheService:
     """Wrapper sobre Flask-Caching — funciona com Redis (prod) ou SimpleCache (dev).
 
@@ -242,6 +246,17 @@ class BaseService:
                     AlunoProfessor.ativo == True,
                 )
                 .first())
+
+    @staticmethod
+    def travar_usuario(user_id):
+        """Uma operação por vez para esta pessoa, até o commit/rollback.
+
+        Para todo "confere e depois grava" (só uma ficha ativa, limite de
+        alunos do plano, pedido já enviado): com toque duplo ou dois
+        aparelhos, os dois pedidos passavam na conferência e os dois
+        gravavam. Chame ANTES de conferir. O SQLite (testes) ignora."""
+        from models import db, User
+        db.session.query(User.id).filter_by(id=user_id).with_for_update(key_share=True).first()
 
     @staticmethod
     def encerrar_vinculo(vinculo):

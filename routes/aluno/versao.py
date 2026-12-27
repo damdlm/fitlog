@@ -14,7 +14,7 @@ continuam aplicadas pelo service independente disso.
 
 import logging
 
-from flask import render_template, redirect, url_for, flash, request, make_response
+from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 
 from . import aluno_bp
@@ -26,6 +26,7 @@ from services.notificacao_service import NotificacaoService
 from models import db, VersaoGlobal, TreinoVersao
 from utils.ficha_tela import mapas_da_ficha
 from utils.meta_treino import parse_meta_form
+from utils.resposta_etag import responder_com_etag, versao_dos_templates
 
 logger = logging.getLogger(__name__)
 
@@ -132,13 +133,13 @@ def catalogo_cards():
     plano (static/js/editar-treino-versao.js)."""
     if not current_user.pode_gerenciar_treino_proprio():
         return '', 403  # chamada por fetch: sem redirect/flash
-    resp = make_response(render_template(
-        'aluno/_etv_cards.html',
-        exercicios_catalogo=ExercicioService.get_exercicios_completos(user_id=current_user.id),
-        novo_exercicio_url=url_for('aluno.novo_exercicio'),
-    ))
-    resp.headers['Cache-Control'] = 'private, no-store'
-    return resp
+    return responder_com_etag(
+        ('etv', versao_dos_templates('aluno/_etv_cards.html', 'macros/exercicio_tooltip.html'), current_user.id, ExercicioService.assinatura_do_catalogo(current_user.id)),
+        lambda: render_template(
+            'aluno/_etv_cards.html',
+            exercicios_catalogo=ExercicioService.get_exercicios_completos(user_id=current_user.id, com_registros=False),
+            novo_exercicio_url=url_for('aluno.novo_exercicio'),
+        ))
 
 
 @aluno_bp.route('/versao/<int:versao_id>/editar', methods=['POST'])
@@ -256,9 +257,7 @@ def versao_salvar_treino(versao_id, treino_versao_id):
 
         diff = None
         try:
-            catalogo = ExercicioService.get_exercicios_completos(user_id=current_user.id)
-            nomes_catalogo = {f'{ex.prefixo}{ex.id}': ex.nome for ex in catalogo}
-            nomes_depois = [nomes_catalogo.get(ch, ch) for ch in exercicios_raw]
+            nomes_depois = ExercicioService.nomes_por_chaves(exercicios_raw, current_user.id)
             diff = NotificacaoService.montar_diff_exercicios(nomes_antes, nomes_depois)
         except Exception:
             logger.exception("Falha ao montar diff de exercícios para notificação")

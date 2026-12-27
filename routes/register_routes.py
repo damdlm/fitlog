@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, make_response
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from datetime import datetime
 from services.versao_service import VersaoService
@@ -8,6 +8,7 @@ from services.notificacao_service import NotificacaoService
 from services.cardio import MODO_TEMPO, cardio_inicial, formatar_duracao, ler_cardio_do_formulario, opcoes_tipo_cardio, erro_cardio_do_formulario
 from utils.date_utils import data_para_periodo, data_para_semana, validar_data
 from utils.format_utils import data_atual_iso, _agora_brasil
+from utils.resposta_etag import responder_com_etag, versao_dos_templates
 from utils.validators import SERIES_TREINO_MAX, ler_carga_e_reps, ler_numero
 import logging
 
@@ -123,12 +124,12 @@ def catalogo_avulso():
     buscada pelo modal só quando ele abre. Antes vinha embutida em toda
     tela de registro (~900 KB de HTML, ~1.350 itens) mesmo sem ninguém
     tocar no botão."""
-    resp = make_response(render_template(
-        "register/_avulso_lista.html",
-        exercicios_catalogo=ExercicioService.get_exercicios_completos(user_id=current_user.id),
-    ))
-    resp.headers['Cache-Control'] = 'private, no-store'
-    return resp
+    return responder_com_etag(
+        ('avulso', versao_dos_templates('register/_avulso_lista.html'), current_user.id, ExercicioService.assinatura_do_catalogo(current_user.id)),
+        lambda: render_template(
+            "register/_avulso_lista.html",
+            exercicios_catalogo=ExercicioService.get_exercicios_completos(user_id=current_user.id, com_registros=False),
+        ))
 
 
 @register_bp.route("/linha-avulsa", methods=["GET"])

@@ -369,10 +369,8 @@ class TestSalvarTreinoVersaoAtiva:
         def _explode(*a, **kw):
             raise RuntimeError('catálogo fora do ar')
 
-        monkeypatch.setattr(ExercicioService, 'get_exercicios_completos', staticmethod(_explode))
+        monkeypatch.setattr(ExercicioService, 'nomes_por_chaves', staticmethod(_explode))
         c = cenario
-        # Sem follow_redirects: a página de destino (ver_versao) TAMBÉM usa
-        # get_exercicios_completos e quebraria por causa do monkeypatch.
         resp = client.post(_url_salvar(c), data={
             'nome_treino': 'Treino A', 'descricao_treino': '',
             'exercicios[]': [f"u_{c['remada']}"],

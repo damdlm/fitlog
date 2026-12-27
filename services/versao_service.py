@@ -4,11 +4,11 @@ from models import db, VersaoGlobal, TreinoVersao, VersaoExercicio, Musculo, Reg
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
-from .base_service import BaseService
+from .base_service import BaseService, SEGUNDOS_TOQUE_DUPLO
 from utils.date_utils import converter_periodo_para_data
 from utils.format_utils import data_atual
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +56,10 @@ class VersaoService(BaseService):
                 return None
             query = VersaoGlobal.query.filter_by(id=versao_id, user_id=user_id)
             if load_relations:
+                exercicios = joinedload(VersaoGlobal.treinos).joinedload(TreinoVersao.exercicios)
                 query = query.options(
-                    joinedload(VersaoGlobal.treinos)
-                    .joinedload(TreinoVersao.exercicios)
+                    exercicios.selectinload(VersaoExercicio.exercicio_base),
+                    exercicios.selectinload(VersaoExercicio.exercicio_usuario),
                 )
             return query.first()
         except Exception as e:
@@ -630,6 +631,7 @@ class VersaoService(BaseService):
 
         validade_meses = VersaoService._validar_validade_meses(validade_meses)
 
+        BaseService.travar_usuario(user_id)
         versao_atual = VersaoService.get_ativa(user_id=user_id)
         if versao_atual:
             raise ValueError(
@@ -723,6 +725,7 @@ class VersaoService(BaseService):
         if not modelo:
             raise ValueError("Ficha pronta não encontrada.")
 
+        BaseService.travar_usuario(user_id)
         versao_atual = VersaoService.get_ativa(user_id=user_id)
         if versao_atual:
             raise ValueError(
@@ -828,6 +831,21 @@ class VersaoService(BaseService):
             raise ValueError("Não foi possível salvar a descrição.")
 
     @staticmethod
+    def _treino_repetido(versao_id, nome_treino, exercicios_raw):
+        """O mesmo treino (nome e exercícios) criado há poucos segundos é
+        toque duplo: devolve o que já existe em vez de criar "B" igual ao
+        "A". Depois disso, repetir de propósito continua podendo."""
+        limite = datetime.now(timezone.utc) - timedelta(seconds=SEGUNDOS_TOQUE_DUPLO)
+        chaves = {c.strip() for c in exercicios_raw or [] if c and c.strip()}
+        for tv in TreinoVersao.query.filter(TreinoVersao.versao_id == versao_id,
+                                            TreinoVersao.nome_treino == nome_treino,
+                                            TreinoVersao.created_at >= limite).all():
+            if chaves == {f'u_{ve.exercicio_usuario_id}' if ve.exercicio_usuario_id
+                          else f'b_{ve.exercicio_base_id}' for ve in tv.exercicios}:
+                return tv
+        return None
+
+    @staticmethod
     def adicionar_treino_livre(versao_id, nome_treino, descricao_treino, user_id=None,
                                 permitir_finalizada=False, exercicios_raw=None, observacoes=None, metas=None):
         """
@@ -859,6 +877,11 @@ class VersaoService(BaseService):
             raise ValueError("Nome do treino deve ter no máximo 100 caracteres.")
         if len(descricao_treino) > 200:
             raise ValueError("Descrição do treino deve ter no máximo 200 caracteres.")
+
+        BaseService.travar_usuario(user_id)
+        repetido = VersaoService._treino_repetido(versao_id, nome_treino, exercicios_raw)
+        if repetido:
+            return repetido
 
         treinos_atuais = TreinoVersao.query.filter_by(versao_id=versao_id).count()
         if treinos_atuais >= VersaoService.MAX_TREINOS_POR_VERSAO:
@@ -1089,6 +1112,7 @@ class VersaoService(BaseService):
         if not origem:
             raise ValueError("Ficha não encontrada.")
 
+        BaseService.travar_usuario(user_id)
         versao_atual = VersaoService.get_ativa(user_id=user_id)
         if versao_atual:
             raise ValueError(
@@ -1197,6 +1221,7 @@ class VersaoService(BaseService):
         else:
             validade_meses = VersaoService._validar_validade_meses(validade_meses)
 
+        BaseService.travar_usuario(aluno_id)
         versao_atual_aluno = VersaoService.get_ativa(user_id=aluno_id)
         if versao_atual_aluno:
             raise ValueError(

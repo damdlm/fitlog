@@ -20,7 +20,6 @@ prompt.
 from services.cardio import volume_da_serie
 import logging
 import unicodedata
-from datetime import datetime, timedelta, timezone
 
 from services.base_service import CacheService
 from services.versao_service import VersaoService
@@ -658,7 +657,7 @@ class FitBotContextService:
         from models import db, RegistroTreino
         from sqlalchemy import func
 
-        limite = datetime.now(timezone.utc) - timedelta(days=dias)
+        limite = EstatisticaService.inicio_da_janela(dias)
         total = (
             db.session.query(func.count(func.distinct(func.date(RegistroTreino.data_registro))))
             .filter(RegistroTreino.user_id == user_id, RegistroTreino.data_registro >= limite)

@@ -62,7 +62,7 @@ class TestFichaSemCatalogoEmbutido:
         _login(client, 't1_cards')
         resp = client.get('/aluno/catalogo-exercicios/cards')
         assert resp.status_code == 200
-        assert 'no-store' in resp.headers['Cache-Control']
+        assert resp.headers['Cache-Control'] == 'private, no-cache'
         html = resp.get_data(as_text=True)
         assert '<html' not in html  # só o fragmento, sem layout
         assert 'data-nome-display="Supino do aluno"' in html
@@ -107,7 +107,7 @@ class TestListaDoMaisExercicio:
         assert 'data-url="/registrar/catalogo-avulso"' in html
         assert 'class="avulso-picker-item"' not in html
         lista = client.get('/registrar/catalogo-avulso')
-        assert lista.status_code == 200 and 'no-store' in lista.headers['Cache-Control']
+        assert lista.status_code == 200 and lista.headers['Cache-Control'] == 'private, no-cache'
         corpo = lista.get_data(as_text=True)
         # o navegador esconde os que já estão no treino (is-no-treino)
         assert corpo.count('class="avulso-picker-item"') >= 2

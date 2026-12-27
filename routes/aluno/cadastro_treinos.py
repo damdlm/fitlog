@@ -226,9 +226,7 @@ def cadastrar_treinos_salvar_treino(versao_id, treino_versao_id):
 
         diff = None
         try:
-            catalogo = ExercicioService.get_exercicios_completos(user_id=current_user.id)
-            nomes_catalogo = {f'{ex.prefixo}{ex.id}': ex.nome for ex in catalogo}
-            nomes_depois = [nomes_catalogo.get(ch, ch) for ch in exercicios_raw]
+            nomes_depois = ExercicioService.nomes_por_chaves(exercicios_raw, current_user.id)
             diff = NotificacaoService.montar_diff_exercicios(nomes_antes, nomes_depois)
         except Exception:
             logger.exception("Falha ao montar diff de exercícios para notificação")

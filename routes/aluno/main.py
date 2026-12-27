@@ -321,6 +321,7 @@ def enviar_solicitacao(professor_id):
         flash('Usuário não é um professor válido.', 'danger')
         return redirect(url_for('aluno.buscar_professores'))
     
+    BaseService.travar_usuario(current_user.id)  # toque duplo mandava dois pedidos
     solicitacao_existente = SolicitacaoVinculo.query.filter_by(
         aluno_id=current_user.id,
         professor_id=professor_id,

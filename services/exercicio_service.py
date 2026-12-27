@@ -4,13 +4,13 @@ from models import db, ExercicioSistema, ExercicioUsuario, ExercicioCustomizado,
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy import func, or_
-from .base_service import BaseService   # ← importação direta
+from .base_service import BaseService, SEGUNDOS_TOQUE_DUPLO   # ← importação direta
 from services.cardio import MODO_CARGA, MODOS_REGISTRO
 from services.musculo_service import MusculoService
 from utils.format_utils import _agora_brasil
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +161,29 @@ class ExercicioService(BaseService):
             return None
 
     @staticmethod
-    def get_exercicios_completos(user_id=None):
+    def nomes_por_chaves(chaves, user_id):
+        """[nome, ...] na ordem das chaves ("b_12", "u_5"); chave que não
+        resolve volta como veio. Lê só os exercícios pedidos."""
+        achados = ExercicioService.buscar_por_chaves(chaves, user_id)
+        return [achados[c].nome if c in achados else c for c in chaves]
+
+    @staticmethod
+    def assinatura_do_catalogo(user_id):
+        """Muda quando muda qualquer coisa que as listas do catálogo mostram
+        (ver utils/resposta_etag.py). Só colunas, sem montar objetos."""
+        B, U = ExercicioSistema, ExercicioUsuario
+        base = db.session.query(B.id, B.nome, B.nicknames, B.alvo, B.grupo_muscular, B.modo_registro,
+                                B.gif_url, B.instrucao_pt).order_by(B.id).all()
+        proprios = db.session.query(U).options(joinedload(U.musculo_ref)).filter_by(usuario_id=user_id).order_by(U.id).all()
+        return ([tuple(b) for b in base],
+                [(u.id, u.nome, u.descricao, u.modo_registro, u.musculo_id,
+                  u.musculo_ref.nome_exibicao if u.musculo_ref else None) for u in proprios])
+
+    @staticmethod
+    def get_exercicios_completos(user_id=None, com_registros=True, so_personalizados=False):
+        """Catálogo + exercícios próprios. `com_registros=False` quando a tela
+        não mostra a contagem de registros (evita ler todo o histórico do
+        aluno); `so_personalizados=True` deixa o catálogo de fora."""
         try:
             if user_id is None:
                 user_id = BaseService.get_current_user_id()
@@ -190,7 +212,8 @@ class ExercicioService(BaseService):
             # gravar essas mudanças no banco.
             with db.session.no_autoflush:
                 # Exercícios base (catálogo global — exercicios_sistema)
-                exercicios_base = ExercicioSistema.query.order_by(ExercicioSistema.nome).all()
+                exercicios_base = [] if so_personalizados else \
+                    ExercicioSistema.query.order_by(ExercicioSistema.nome).all()
 
                 # Templates fazem exercicio.registros|length. Como isso é lazy,
                 # o expunge() logo abaixo quebraria essa leitura com
@@ -200,7 +223,7 @@ class ExercicioService(BaseService):
                 # contaria registros de TODOS os usuários, não só deste.
                 base_ids = [ex.id for ex in exercicios_base]
                 registros_base_map = {}
-                if base_ids:
+                if base_ids and com_registros:
                     regs = RegistroTreino.query.filter(
                         RegistroTreino.user_id == user_id,
                         RegistroTreino.exercicio_base_id.in_(base_ids)
@@ -214,7 +237,8 @@ class ExercicioService(BaseService):
                     ex.is_custom = False
                     # musculo_nome já é property (= musculo_principal); só setamos "musculo"
                     ex.musculo = ex.musculo_principal or 'Não especificado'
-                    set_committed_value(ex, 'registros', registros_base_map.get(ex.id, []))
+                    if com_registros:
+                        set_committed_value(ex, 'registros', registros_base_map.get(ex.id, []))
                     db.session.expunge(ex)
 
                 # Exercícios do usuário (customizados)
@@ -224,7 +248,7 @@ class ExercicioService(BaseService):
 
                 usuario_ids = [ex.id for ex in exercicios_usuario]
                 registros_usuario_map = {}
-                if usuario_ids:
+                if usuario_ids and com_registros:
                     regs = RegistroTreino.query.filter(
                         RegistroTreino.user_id == user_id,
                         RegistroTreino.exercicio_usuario_id.in_(usuario_ids)
@@ -241,7 +265,8 @@ class ExercicioService(BaseService):
                         musculo_ref = db.session.get(Musculo, ex.musculo_id)
                     ex.musculo_nome = musculo_ref.nome_exibicao if musculo_ref else 'Não especificado'
                     ex.musculo = ex.musculo_nome
-                    set_committed_value(ex, 'registros', registros_usuario_map.get(ex.id, []))
+                    if com_registros:
+                        set_committed_value(ex, 'registros', registros_usuario_map.get(ex.id, []))
                     db.session.expunge(ex)
 
             resultado = exercicios_base + exercicios_usuario
@@ -408,14 +433,24 @@ class ExercicioService(BaseService):
         """
         try:
             nome = nome.strip()[:NOME_EXERCICIO_MAX]
+            modo = modo_registro if modo_registro in MODOS_REGISTRO else MODO_CARGA
+            BaseService.travar_usuario(user_id)
             musculo = MusculoService.get_or_create(musculo_nome)
-            
+            # Toque duplo: o mesmo exercício criado há poucos segundos já é a resposta.
+            repetido = ExercicioCustomizado.query.filter(
+                ExercicioCustomizado.usuario_id == user_id, ExercicioCustomizado.nome == nome,
+                ExercicioCustomizado.musculo_id == musculo.id, ExercicioCustomizado.modo_registro == modo,
+                ExercicioCustomizado.created_at >= datetime.now(timezone.utc) - timedelta(seconds=SEGUNDOS_TOQUE_DUPLO),
+            ).first()
+            if repetido:
+                return repetido
+
             exercicio = ExercicioCustomizado(
                 usuario_id=user_id,
                 nome=nome,
                 descricao=descricao,
                 musculo_id=musculo.id,
-                modo_registro=modo_registro if modo_registro in MODOS_REGISTRO else MODO_CARGA,
+                modo_registro=modo,
             )
             db.session.add(exercicio)
             db.session.flush()

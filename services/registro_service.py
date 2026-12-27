@@ -1,10 +1,10 @@
 """Serviço para operações com registros de treino"""
 
-from models import db, RegistroTreino, HistoricoTreino, User
+from models import db, AlunoProfessor, RegistroTreino, HistoricoTreino
 from sqlalchemy.orm import selectinload
 from sqlalchemy import or_  # ✅ ADICIONADO
 from datetime import datetime, timedelta, timezone
-from .base_service import BaseService
+from .base_service import BaseService, CacheService
 from .analytics_service import AnalyticsService
 import logging
 from services.cardio import volume_da_serie
@@ -69,7 +69,9 @@ class RegistroService(BaseService):
             query = RegistroTreino.query.filter_by(user_id=user_id)
             
             if load_series:
-                query = query.options(selectinload(RegistroTreino.series))
+                query = query.options(selectinload(RegistroTreino.series),
+                                      selectinload(RegistroTreino.exercicio),
+                                      selectinload(RegistroTreino.exercicio_base))
 
             if data_inicio is not None:
                 query = query.filter(RegistroTreino.data_registro >= data_inicio)
@@ -184,6 +186,7 @@ class RegistroService(BaseService):
                 RegistroTreino.data_registro == data_meia_noite
             ).delete()
             db.session.commit()
+            RegistroService._invalidar_caches(user_id)
             return True
         except Exception as e:
             db.session.rollback()
@@ -263,6 +266,20 @@ class RegistroService(BaseService):
         return datetime.now(timezone.utc).date()
 
     @staticmethod
+    def _invalidar_caches(user_id):
+        """Depois de salvar ou excluir um treino. Sem isto, por até 1 minuto
+        o topo das Estatísticas já contava o treino novo e os gráficos da
+        mesma tela, não. Cache é otimização: falha aqui não derruba nada."""
+        try:
+            CacheService.invalidate_pattern(f"estatistica:{user_id}:")
+            CacheService.invalidate_pattern(f"fitbot_context:{user_id}:")
+            vinculo = AlunoProfessor.query.filter_by(aluno_id=user_id, ativo=True).first()
+            if vinculo:
+                CacheService.invalidate(f"dashboard_professor:{vinculo.professor_id}")
+        except Exception:
+            logger.warning("Não foi possível limpar o cache de estatísticas", exc_info=True)
+
+    @staticmethod
     def salvar_registros(treino_id, versao_id, periodo, semana, dados_exercicios, user_id=None, tempo_treino=None):
         """Salva múltiplos registros de uma sessão de treino
 
@@ -298,7 +315,7 @@ class RegistroService(BaseService):
             # dois apagavam a sessão antiga e os dois gravavam a nova, e o
             # treino ficava duplicado (volume e recordes em dobro). A trava
             # sai sozinha no commit/rollback; o SQLite ignora.
-            db.session.query(User.id).filter_by(id=user_id).with_for_update(key_share=True).first()
+            BaseService.travar_usuario(user_id)
             mesma_sessao = (
                 RegistroTreino.user_id == user_id,
                 RegistroTreino.treino_versao_id == treino_id,
@@ -396,6 +413,7 @@ class RegistroService(BaseService):
                         db.session.add(serie)
             
             db.session.commit()
+            RegistroService._invalidar_caches(user_id)
 
             # Analytics ('workout_completed', adaptado -- ver
             # services/analytics_service.py sobre o FitLog não ter um

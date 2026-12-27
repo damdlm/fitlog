@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, session, make_response
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, session
+from utils.resposta_etag import responder_com_etag, versao_dos_templates
 from utils.validators import erro_tamanho_campos, erro_telefone, erros_senha, validar_email, validar_username
 from flask_login import login_required, current_user
 from models import db, User, AlunoProfessor, RegistroTreino, SolicitacaoVinculo, VersaoGlobal, HistoricoTreino, TreinoVersao
@@ -20,6 +21,7 @@ from utils.decorators import professor_acesso_alunos_required, professor_acesso_
 from extensions import limiter
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy import func
 import logging
@@ -260,6 +262,9 @@ def novo_aluno():
     # Valida o limite do plano já ao abrir o formulário (GET), não só ao
     # gravar (POST) -- evita o professor preencher tudo pra só então ser
     # barrado. Mantido também no POST como proteção contra acesso direto.
+    if request.method == 'POST':
+        # Dois cadastros juntos passavam os dois no limite do plano.
+        BaseService.travar_usuario(current_user.id)
     if not current_user.is_admin:
         pode, mensagem = BillingService.pode_cadastrar_aluno(current_user)
         if not pode:
@@ -318,7 +323,12 @@ def novo_aluno():
         aluno.set_password(password)
         
         db.session.add(aluno)
-        db.session.flush()
+        try:
+            db.session.flush()
+        except IntegrityError:
+            # Outra pessoa pegou o mesmo usuário ou e-mail neste instante.
+            db.session.rollback()
+            return _voltar_ao_novo_aluno('Nome de usuário ou e-mail já cadastrado')
         
         vinculo = AlunoProfessor(
             aluno_id=aluno.id,
@@ -353,11 +363,11 @@ def visualizar_aluno(aluno_id):
         flash('Você não tem permissão para ver este aluno.', 'danger')
         return redirect(url_for('professor.listar_alunos'))
     
-    treinos = TreinoService.get_all(user_id=aluno.id)
-    exercicios = ExercicioService.get_exercicios_completos(user_id=aluno.id)
     registros = RegistroTreino.query.filter_by(user_id=aluno.id).count()
     
     ultimos_registros = RegistroTreino.query.filter_by(user_id=aluno.id)\
+        .options(joinedload(RegistroTreino.exercicio_base), joinedload(RegistroTreino.exercicio),
+                 joinedload(RegistroTreino.treino_ref), selectinload(RegistroTreino.series))\
         .order_by(RegistroTreino.data_registro.desc())\
         .limit(10).all()
     
@@ -369,8 +379,6 @@ def visualizar_aluno(aluno_id):
     return render_template('professor/visualizar_aluno.html',
                          aluno=aluno,
                          peso_tendencia=peso_tendencia,
-                         treinos=treinos,
-                         exercicios=exercicios,
                          registros=registros,
                          ultimos_registros=ultimos_registros,
                          versao_ativa=versao_ativa)
@@ -542,6 +550,10 @@ def aprovar_solicitacao(solicitacao_id):
         flash('Você não tem permissão para aprovar esta solicitação.', 'danger')
         return redirect(url_for('professor.solicitacoes'))
     
+    # Professor primeiro, aluno depois (sempre nesta ordem): duas aprovações
+    # juntas não passam do limite do plano nem repetem o mesmo pedido.
+    BaseService.travar_usuario(solicitacao.professor_id)
+    db.session.refresh(solicitacao)
     if solicitacao.status != 'pendente':
         flash('Esta solicitação já foi processada.', 'warning')
         return redirect(url_for('professor.solicitacoes'))
@@ -556,7 +568,7 @@ def aprovar_solicitacao(solicitacao_id):
     # leva o aluno de quem já o atende: para trocar, ele sai do atual e pede
     # de novo. A trava evita duas aprovações no mesmo instante.
     aluno_id = solicitacao.aluno_id
-    db.session.query(User.id).filter_by(id=aluno_id).with_for_update(key_share=True).first()
+    BaseService.travar_usuario(aluno_id)
     atual = AlunoProfessor.query.filter_by(aluno_id=aluno_id, ativo=True).first()
     if (atual and atual.professor_id != solicitacao.professor_id) or not solicitacao.aluno.ativo:
         solicitacao.status = 'cancelado'
@@ -633,7 +645,7 @@ def exercicios_aluno(aluno_id):
     # sentido nessa tela de gestão: Editar/Excluir só funcionam pra
     # exercícios personalizados mesmo (ver editar_exercicio_aluno acima,
     # que recusa exercícios de catálogo com "não pode ser editado").
-    exercicios = [ex for ex in ExercicioService.get_exercicios_completos(user_id=aluno.id) if ex.is_custom]
+    exercicios = ExercicioService.get_exercicios_completos(user_id=aluno.id, so_personalizados=True)
     treinos = TreinoService.get_all(user_id=aluno.id)
     
     subq = db.session.query(
@@ -1222,13 +1234,13 @@ def catalogo_cards_aluno(aluno_id):
             current_user.is_professor() and aluno.get_professor()
             and aluno.get_professor().id == current_user.id)):
         return '', 403
-    resp = make_response(render_template(
-        'aluno/_etv_cards.html',
-        exercicios_catalogo=ExercicioService.get_exercicios_completos(user_id=aluno.id),
-        novo_exercicio_url=url_for('professor.novo_exercicio_aluno', aluno_id=aluno.id),
-    ))
-    resp.headers['Cache-Control'] = 'private, no-store'
-    return resp
+    return responder_com_etag(
+        ('etv', versao_dos_templates('aluno/_etv_cards.html', 'macros/exercicio_tooltip.html'), aluno.id, ExercicioService.assinatura_do_catalogo(aluno.id)),
+        lambda: render_template(
+            'aluno/_etv_cards.html',
+            exercicios_catalogo=ExercicioService.get_exercicios_completos(user_id=aluno.id, com_registros=False),
+            novo_exercicio_url=url_for('professor.novo_exercicio_aluno', aluno_id=aluno.id),
+        ))
 
 
 @professor_bp.route('/aluno/<int:aluno_id>/versao/<int:versao_id>')
@@ -1428,9 +1440,7 @@ def versao_salvar_treino_aluno(aluno_id, versao_id, treino_versao_id):
 
         diff = None
         try:
-            catalogo = ExercicioService.get_exercicios_completos(user_id=aluno.id)
-            nomes_catalogo = {f'{ex.prefixo}{ex.id}': ex.nome for ex in catalogo}
-            nomes_depois = [nomes_catalogo.get(ch, ch) for ch in exercicios_raw]
+            nomes_depois = ExercicioService.nomes_por_chaves(exercicios_raw, aluno.id)
             diff = NotificacaoService.montar_diff_exercicios(nomes_antes, nomes_depois)
         except Exception:
             logger.exception("Falha ao montar diff de exercícios para notificação")

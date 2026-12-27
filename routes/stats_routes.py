@@ -170,7 +170,7 @@ def visualizar_tabela():
         if versao_id == 'todas':
             versao_id = ''
 
-    data_inicio = datetime.now(timezone.utc) - timedelta(days=DIAS_HISTORICO_TABELA_PROGRESSO)
+    data_inicio = EstatisticaService.inicio_da_janela(DIAS_HISTORICO_TABELA_PROGRESSO)
     registros = RegistroService.get_all(load_series=True, data_inicio=data_inicio)
     exercicios = ExercicioService.get_exercicios_dos_treinos()
 

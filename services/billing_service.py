@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 from flask import current_app, g
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from models import db, AlunoProfessor, Assinatura, EventoWebhookAsaas, PagamentoRecebido, Plano, User
 from services.analytics_service import AnalyticsService
@@ -357,6 +358,9 @@ class BillingService:
     @staticmethod
     def contar_alunos_ativos(professor: User) -> int:
         """Quantidade de alunos ativos vinculados ao professor."""
+        ja_contados = getattr(professor, '_alunos_ativos_lidos', None)  # só em listar_contas
+        if ja_contados is not None:
+            return ja_contados
         return AlunoProfessor.query.filter_by(
             professor_id=professor.id, ativo=True
         ).count()
@@ -772,8 +776,17 @@ class BillingService:
             ))
 
         contas = []
+        query = query.options(selectinload(User.assinatura).joinedload(Assinatura.plano))
+        # Uma contagem para todos: eram duas consultas por professor.
+        alunos_por_professor = dict(
+            db.session.query(AlunoProfessor.professor_id, db.func.count())
+            .filter(AlunoProfessor.ativo.is_(True)).group_by(AlunoProfessor.professor_id).all())
         for usuario in query.order_by(User.tipo_usuario, User.username).all():
-            situacao = BillingService.situacao_conta(usuario)
+            usuario._alunos_ativos_lidos = alunos_por_professor.get(usuario.id, 0)
+            try:
+                situacao = BillingService.situacao_conta(usuario)
+            finally:
+                del usuario._alunos_ativos_lidos
             contas.append({'usuario': usuario, **situacao})
 
         if situacao_codigo == 'inadimplente':

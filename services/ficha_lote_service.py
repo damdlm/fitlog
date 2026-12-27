@@ -21,7 +21,7 @@ professor ajustar a ficha de origem antes de ela entrar, entra a versão
 ajustada; se a origem for excluída, o envio é cancelado com o motivo.
 """
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
@@ -29,6 +29,7 @@ from sqlalchemy.orm import joinedload
 from models import (db, User, AlunoProfessor, VersaoGlobal, TreinoVersao, VersaoExercicio,
                     ExercicioUsuario, FichaEnviada)
 from utils.format_utils import data_atual
+from .base_service import BaseService, SEGUNDOS_TOQUE_DUPLO
 from .versao_service import VersaoService
 
 logger = logging.getLogger(__name__)
@@ -265,6 +266,17 @@ class FichaLoteService:
         """Encerra a ficha ativa (data_fim = hoje) e cria a nova, tudo
         numa transação. Devolve a nova VersaoGlobal."""
         hoje = data_atual()
+        BaseService.travar_usuario(aluno_id)
+        # Toque duplo do professor: a ficha igual que acabou de entrar já é
+        # a resposta. Sem isto, a segunda encerrava a primeira e ficava uma
+        # ficha "finalizada" fantasma no histórico do aluno.
+        recente = VersaoGlobal.query.filter(
+            VersaoGlobal.user_id == aluno_id, VersaoGlobal.data_fim.is_(None),
+            VersaoGlobal.descricao == descricao, VersaoGlobal.validade_meses == validade,
+            VersaoGlobal.created_at >= datetime.now(timezone.utc) - timedelta(seconds=SEGUNDOS_TOQUE_DUPLO),
+        ).first()
+        if recente:
+            return recente
         for v in VersaoGlobal.query.filter_by(user_id=aluno_id, data_fim=None).all():
             v.data_fim = hoje
         db.session.flush()
