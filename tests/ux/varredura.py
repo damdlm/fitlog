@@ -269,6 +269,26 @@ def fluxos_aluno(s, achados):
     pg.context.close()
 
 
+def fluxo_travamento(s, achados):
+    """O detector separa página travada de app pausado pelo aparelho."""
+    pg = s.entrar('ana')
+    pg.add_init_script("window.__relatos = []; navigator.sendBeacon = (u, fd) => { __relatos.push(fd.get('mensagem')); return true; };")
+    travar = "() => { const fim = performance.now() + 6800; while (performance.now() < fim) {} }"
+    for caso, pausado in (('página travada', False), ('app pausado', True)):
+        # Pausado: o relógio de fora também para (aqui, um que não bate).
+        pg.context.unroute('**/crash-watchdog-pulso.js*')
+        if pausado:
+            pg.context.route('**/crash-watchdog-pulso.js*', lambda r: r.fulfill(
+                content_type='text/javascript', body="self.onmessage = e => { if (e.data === 'conferir') postMessage(0); };"))
+        pg.goto(s.url('/aluno/dashboard'))
+        _esperar(pg, 1500)
+        pg.evaluate(travar)
+        pg.wait_for_timeout(1500)
+        relatos = pg.evaluate('__relatos')
+        if len(relatos) != (0 if pausado else 1):
+            achados.append({'tela': '/aluno/dashboard', 'acao': 'detector: ' + caso, 'erro': f'relatos: {relatos}'})
+
+
 def fluxos_professor(s, achados):
     """Professor: estatísticas de um aluno (online e sem internet) e notificações."""
     pg = s.entrar('prof')
@@ -325,6 +345,7 @@ def main(argv=None):
                 achados = []
                 fluxos_aluno(s, achados)
                 fluxos_professor(s, achados)
+                fluxo_travamento(s, achados)
                 for a in achados:
                     a.update(cenario=cenario, usuario='fluxos')
                 todos.extend(achados)

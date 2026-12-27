@@ -97,6 +97,17 @@ class TestApiReportarCrash:
             salvo = CrashLog.query.filter_by(mensagem='UI travada por 9000ms').one()
             assert salvo.usuario_id == aluno_ref.id
 
+    def test_relato_sai_no_log_do_servidor_sem_dados_da_pessoa(self, client, app, caplog):
+        with caplog.at_level('WARNING', logger='services.crash_log_service'):
+            client.post('/admin/crash-logs/api/reportar', data={
+                'tipo': 'ui_travada',
+                'mensagem': 'UI travada por 9000ms',
+                'url': 'https://fitlog.vip/aluno/treino/123?token=segredo',
+            }, headers={'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7) Version/27.2 Safari/604.1'})
+        linha = caplog.records[-1].getMessage()
+        assert 'ui_travada | UI travada por 9000ms | tela /aluno/treino/:id | iOS/Safari' in linha
+        assert 'segredo' not in linha and '123' not in linha
+
     def test_sem_mensagem_nao_grava_mas_nao_quebra(self, client, app):
         resp = client.post('/admin/crash-logs/api/reportar', data={'tipo': 'js_error'})
         assert resp.status_code == 204

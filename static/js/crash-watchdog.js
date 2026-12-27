@@ -293,6 +293,43 @@
     // grande, porque a thread principal continua bloqueada; se foi só
     // o salto do retorno, os frames já estão fluindo normalmente de
     // novo e o gap da confirmação vai ser pequeno.
+    // Relógio fora da página (crash-watchdog-pulso.js). O iPhone também pausa
+    // o app sem avisar por evento nenhum (câmera ou escolha de foto por cima
+    // da página): na volta, o tempo parado virava "UI travada por 9672ms".
+    // Se o relógio parou junto, foi pausa do aparelho, não travamento.
+    var pulso = null;
+    var urlPulso = (document.currentScript && document.currentScript.src || '')
+        .replace('crash-watchdog.js', 'crash-watchdog-pulso.js');
+    function ligarPulso() {
+        if (pulso || !window.Worker || !urlPulso) return;
+        try {
+            pulso = new Worker(urlPulso);
+            // Sem o relógio (ex: sem internet), vale a regra antiga.
+            pulso.onerror = function (evt) { evt.preventDefault(); desligarPulso(); };
+        } catch (e) { pulso = null; }
+    }
+    function desligarPulso() {
+        if (pulso) pulso.terminate();
+        pulso = null;
+    }
+    ligarPulso();
+    window.addEventListener('pagehide', desligarPulso);
+    window.addEventListener('pageshow', ligarPulso);
+
+    // Chama aoTravar() só se a página travou de verdade durante `gap` ms.
+    function conferirTravamento(gap, aoTravar) {
+        if (!pulso) { aoTravar(); return; }
+        var decidido = false;
+        function decidir(foiTravamento) {
+            if (decidido) return;
+            decidido = true;
+            if (foiTravamento) aoTravar();
+        }
+        pulso.onmessage = function (evt) { decidir(evt.data >= gap / 2); };
+        pulso.postMessage('conferir');
+        setTimeout(function () { decidir(true); }, 2000);
+    }
+
     var confirmandoTravamento = false;
     function confirmarTravamentoAntesDeRecarregar() {
         if (confirmandoTravamento) return;
@@ -320,16 +357,18 @@
         }
 
         if (!document.hidden && gap > FREEZE_REPORT_MS) {
-            var mensagem = 'UI travada por ' + Math.round(gap) + 'ms';
-            enviarRelato('ui_travada', mensagem, null);
-            if (gap > FREEZE_RELOAD_MS) {
-                confirmarTravamentoAntesDeRecarregar();
-            }
+            conferirTravamento(gap, function () {
+                enviarRelato('ui_travada', 'UI travada por ' + Math.round(gap) + 'ms', null);
+                if (gap > FREEZE_RELOAD_MS) {
+                    confirmarTravamentoAntesDeRecarregar();
+                }
+            });
         }
 
         var agoraMs = Date.now();
         if (agoraMs - ultimaEscritaHeartbeat > 1000) {
             ultimaEscritaHeartbeat = agoraMs;
+            if (pulso) pulso.postMessage('viva');
             var s = ssHeartbeat();
             if (s) {
                 try {

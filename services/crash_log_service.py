@@ -161,6 +161,12 @@ class CrashLogService:
             )
             db.session.add(log)
             db.session.commit()
+            # Também no log do servidor, para revisar sem abrir o painel.
+            # Sem nome, id nem endereço completo da pessoa.
+            onde, _ = pagina_do_travamento(tipo, log.mensagem, log.url)
+            logger.warning("Travamento no navegador: %s | %s | tela %s | %s", tipo,
+                           _RE_ESPACOS.sub(' ', _texto_do_travamento(tipo, log.mensagem))[:200],
+                           _normalizar_tela(onde), _aparelho(user_agent) or '-')
             return log
         except Exception:
             db.session.rollback()
