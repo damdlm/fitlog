@@ -74,6 +74,7 @@ from extensions import cache
 from models import User
 from services.base_service import BaseService
 from services.versao_service import VersaoService
+from services.fitbot_apelidos import AVISO as AVISO_APELIDOS, ApelidosDosAlunos
 from services.fitbot_context_service import FitBotContextService
 from utils.email_utils import enviar_email
 
@@ -424,7 +425,9 @@ class FitBotService:
             return {"ok": False, "resposta": MENSAGEM_LIMITE_ATINGIDO, "modo": "imagem" if imagem_base64 else "texto"}
         try:
             if imagem_base64:
-                return FitBotService._responder_com_imagem(mensagem, imagem_base64)
+                apelidos = ApelidosDosAlunos.do_professor(BaseService.get_current_user())
+                resultado = FitBotService._responder_com_imagem(apelidos.esconder(mensagem), imagem_base64)
+                return {**resultado, "resposta": apelidos.mostrar(resultado["resposta"])}
             return FitBotService._responder_com_texto(mensagem, historico, aluno_id=aluno_id)
         finally:
             _vagas_ia.release()
@@ -506,6 +509,12 @@ class FitBotService:
         contexto_extra = (
             FitBotContextService.montar_contexto(mensagem, target_user_id) if target_user_id else None
         )
+
+        # Daqui para a frente, nada leva nome de aluno (ver fitbot_apelidos.py).
+        apelidos = ApelidosDosAlunos.do_professor(BaseService.get_current_user(), target_user_id)
+        mensagem = apelidos.esconder(mensagem)
+        historico = [{**item, "texto": apelidos.esconder(item.get("texto"))} for item in historico or []]
+        contexto_extra = apelidos.esconder_dados(contexto_extra)
         if contexto_extra:
             mensagens.append({
                 "role": "system",
@@ -517,6 +526,9 @@ class FitBotService:
                     + json.dumps(contexto_extra, ensure_ascii=False, indent=2)
                 ),
             })
+
+        if 'Aluno #' in json.dumps([mensagem, historico, contexto_extra], ensure_ascii=False, default=str):
+            mensagens.append({"role": "system", "content": AVISO_APELIDOS})
 
         # CORREÇÃO seção 15 (hardening de segurança -- prompt injection
         # via histórico): o histórico vem do CLIENTE (não é persistido
@@ -559,7 +571,7 @@ class FitBotService:
 
         resultado_groq = FitBotService._chamar_groq(mensagens)
         if resultado_groq["ok"]:
-            return resultado_groq
+            return {**resultado_groq, "resposta": apelidos.mostrar(resultado_groq["resposta"])}
 
         # Groq falhou (não é caso de 429 -- rate limit tem resposta própria
         # e não aciona reserva/alerta, ver _chamar_groq). Tenta a reserva.
@@ -569,7 +581,7 @@ class FitBotService:
             )
             _alertar_falha_provedor("Groq", resultado_groq["detalhe"], usou_reserva=ok_reserva)
             if ok_reserva:
-                return {"ok": True, "resposta": texto_reserva, "modo": "texto"}
+                return {"ok": True, "resposta": apelidos.mostrar(texto_reserva), "modo": "texto"}
 
         return {"ok": False, "resposta": resultado_groq["resposta"], "modo": "texto"}
 
