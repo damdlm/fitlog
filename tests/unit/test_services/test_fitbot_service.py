@@ -157,6 +157,7 @@ def test_conversas_concorrentes_nao_misturam_dados_entre_usuarios(app, monkeypat
     """Duas 'requisições' concorrentes (threads diferentes) para
     usuários diferentes -- o contexto e a resposta de uma nunca podem
     vazar para a outra, mesmo executando ao mesmo tempo."""
+    app.config['GROQ_API_KEY'] = 'fake-key-para-teste'
     usuario_por_thread = {}
 
     def _get_current_user_id_fake():

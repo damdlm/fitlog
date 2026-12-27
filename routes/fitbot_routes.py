@@ -147,10 +147,10 @@ def chat():
 
     historico = _historico_valido(dados.get("historico"))
 
-    # Cota diária por usuário e teto mensal do app (Admin > FitBot). Checado
+    # Cotas diárias por usuário e teto mensal do app (Admin > FitBot). Checado
     # só depois das validações acima, para mensagem inválida não contar, e
     # antes de chamar a IA, para quem passou do limite não gerar custo.
-    bloqueio = FitBotLimiteService.verificar(current_user)
+    bloqueio = FitBotLimiteService.verificar(current_user, com_foto=bool(imagem_base64))
     if bloqueio:
         return jsonify({"ok": False, "limite_atingido": bloqueio["motivo"], "resposta": bloqueio["resposta"]}), 429
 
@@ -165,11 +165,11 @@ def chat():
         # Só resposta entregue conta na cota: falha do provedor de IA não
         # gasta mensagem de ninguém.
         FitBotLimiteService.registrar(current_user.id, modo=resultado.get("modo"))
-        limite_diario = FitBotLimiteService.get_limites().get("diario")
-        if limite_diario and not current_user.is_admin:
-            resultado["restantes_hoje"] = max(
-                limite_diario - FitBotLimiteService.contar_do_usuario_hoje(current_user.id), 0
-            )
+        saldo = FitBotLimiteService.restantes(current_user)
+        if not imagem_base64:
+            saldo.pop("fotos_restantes_hoje", None)
+        resultado.update(saldo)
+        FitBotLimiteService.avisar_se_perto_do_teto()
 
     status = 200 if resultado.get("ok") else 503
     return jsonify(resultado), status

@@ -446,15 +446,18 @@ def fitbot():
         try:
             limites = FitBotLimiteService.set_limites(
                 request.form.get("limite_diario"), request.form.get("limite_mensal"),
+                request.form.get("limite_fotos"), request.form.get("teto_usd"),
             )
         except ValueError as e:
             flash(str(e), 'danger')
         else:
             partes = [
                 f"{limites['diario']} mensagens por usuário por dia" if limites['diario'] else "sem limite diário por usuário",
-                f"teto de {limites['mensal']} mensagens no mês" if limites['mensal'] else "sem teto mensal",
+                f"{limites['fotos']} fotos por usuário por dia" if limites['fotos'] else "fotos sem limite próprio",
+                f"teto de {limites['mensal']} mensagens no mês" if limites['mensal'] else "sem teto de mensagens no mês",
+                f"teto de US$ {limites['teto_usd']:.2f} no mês".replace('.', ',') if limites['teto_usd'] else "sem teto em dólar",
             ]
-            flash('Limites do FitBot salvos: ' + ' e '.join(partes) + '.', 'success')
+            flash('Limites do FitBot salvos: ' + '; '.join(partes) + '.', 'success')
         return redirect(url_for('admin.fitbot'))
 
     return render_template("admin/fitbot.html", estat=FitBotLimiteService.estatisticas())

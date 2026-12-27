@@ -35,21 +35,21 @@ class TestNormalizarLimite:
 
 
 class TestConfiguracao:
-    def test_padrao_e_30_por_dia_sem_teto(self, app):
-        assert FitBotLimiteService.get_limites() == {'diario': 30, 'mensal': None}
+    def test_padrao_30_mensagens_10_fotos_e_20_dolares(self, app):
+        assert FitBotLimiteService.get_limites() == {'diario': 30, 'mensal': None, 'fotos': 10, 'teto_usd': 20.0}
 
     def test_salvar_e_ler_de_novo_sem_esperar_o_cache(self, app):
         FitBotLimiteService.get_limites()  # popula o cache
         FitBotLimiteService.set_limites('5', '1000')
-        assert FitBotLimiteService.get_limites() == {'diario': 5, 'mensal': 1000}
+        assert FitBotLimiteService.get_limites() == {'diario': 5, 'mensal': 1000, 'fotos': 10, 'teto_usd': 20.0}
         FitBotLimiteService.set_limites('', '0')
-        assert FitBotLimiteService.get_limites() == {'diario': None, 'mensal': None}
+        assert FitBotLimiteService.get_limites() == {'diario': None, 'mensal': None, 'fotos': 10, 'teto_usd': 20.0}
 
     def test_valor_invalido_nao_salva_nada(self, app):
         FitBotLimiteService.set_limites('10', '')
         with pytest.raises(ValueError):
             FitBotLimiteService.set_limites('10', 'muito')
-        assert FitBotLimiteService.get_limites() == {'diario': 10, 'mensal': None}
+        assert FitBotLimiteService.get_limites() == {'diario': 10, 'mensal': None, 'fotos': 10, 'teto_usd': 20.0}
 
 
 class TestVerificar:
@@ -116,10 +116,10 @@ class TestEstatisticas:
         assert e['usuarios_hoje'] == 2 and e['usuarios_mes'] == 2
         assert e['usuarios_no_limite_hoje'] == 1          # só "a" passou de 2
         assert e['restante_mes'] == 6
-        assert e['top_usuarios_mes'][0]['qtd'] == 3
+        assert e['usuarios_consumo'][0]['qtd'] == 3
         assert e['serie_30_dias'][-1]['qtd'] == 4 and len(e['serie_30_dias']) == 30
-        # 1M entrada x 0,15 + 0,5M saída x 0,60 = 0,45
-        assert e['custo_mes_usd'] == pytest.approx(0.45)
+        # 1M entrada x 0,33 + 0,5M saída x 0,71 = 0,685
+        assert e['custo_mes_usd'] == pytest.approx(0.685)
         assert e['custo_por_provedor_mes'][0]['provedor'] == 'groq'
 
     def test_precos_podem_vir_do_ambiente(self, app, monkeypatch):

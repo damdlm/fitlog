@@ -594,6 +594,12 @@ class ConfiguracaoApp(db.Model):
     # -- teto de gasto que independe dos painéis dos provedores de IA.
     fitbot_limite_diario_usuario = db.Column(db.Integer, nullable=True, default=30)
     fitbot_limite_mensal_total = db.Column(db.Integer, nullable=True, default=None)
+    # Fotos por usuário por dia (contam também na cota de mensagens) e teto
+    # de gasto estimado do app no mês, em US$.
+    fitbot_limite_diario_fotos = db.Column(db.Integer, nullable=True, default=10, server_default='10')
+    fitbot_teto_mensal_usd = db.Column(db.Numeric(8, 2), nullable=True, default=20, server_default='20')
+    # Último aviso de teto enviado aos admins, "AAAA-MM:080" ou "AAAA-MM:100".
+    fitbot_alerta = db.Column(db.String(12), nullable=True)
 
     atualizado_em = db.Column(
         db.DateTime(timezone=True),
@@ -914,6 +920,9 @@ class FitBotChamada(db.Model):
     tokens_entrada = db.Column(db.Integer, nullable=True)
     tokens_saida = db.Column(db.Integer, nullable=True)
     motivo_falha = db.Column(db.String(120), nullable=True)  # curto -- ex: "HTTP 503", "rate limit (429)"
+    # Quem perguntou, para o consumo por usuário (vazio nas anteriores a 27/12/2026).
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL', name='fk_fitbot_chamadas_user_id'),
+                        nullable=True, index=True)
     criado_em = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
 
     def __repr__(self):

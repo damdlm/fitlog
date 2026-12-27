@@ -58,6 +58,11 @@ def test_nome_do_professor_e_palavras_do_chat_ficam():
     assert ApelidosDosAlunos([]).mostrar('Aluno #1') == 'Aluno #1'
 
 
+@pytest.fixture(autouse=True)
+def _ias_configuradas(app):
+    app.config.update(GROQ_API_KEY='x', GEMINI_API_KEY=None, OPENAI_API_KEY='x')
+
+
 @pytest.fixture
 def professor(app, monkeypatch):
     p = _criar_usuario('ap_prof', 'professor')
@@ -103,7 +108,8 @@ def test_nada_que_vai_para_a_ia_tem_nome_de_aluno(professor, monkeypatch, reserv
     assert HISTORICO[1]['texto'] == 'João Souza está parado.'
 
 
-def test_foto_com_nome_na_pergunta(professor, monkeypatch):
+def test_foto_com_nome_na_pergunta(app, professor, monkeypatch):
+    app.config['GEMINI_API_KEY'] = 'x'
     visto = []
 
     def gemini(mensagem, _img):

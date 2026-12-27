@@ -61,7 +61,7 @@
                 <p>O FitBot usa mais de um provedor de IA, dependendo do tipo de mensagem e da disponibilidade do serviço no momento:</p>
                 <ul>
                     <li><strong>Groq</strong> (modelo Llama) — processa mensagens de texto.</li>
-                    <li><strong>Google Gemini</strong> — processa mensagens que incluem uma foto (ex.: foto de um equipamento).</li>
+                    <li><strong>Google Gemini</strong> — processa mensagens que incluem uma foto (ex.: foto de um equipamento) e, quando o Groq está perto do limite de uso ou indisponível, também mensagens de texto.</li>
                     <li><strong>OpenAI</strong> (gpt-4o-mini) — usado como reserva automática, para texto ou imagem, caso o Groq ou o Gemini estejam indisponíveis no momento.</li>
                 </ul>
                 <p>Dependendo de qual desses provedores responder sua mensagem, os dados enviados a ele podem incluir: o texto da sua mensagem, seu nome (para personalizar a resposta), dados do seu treino atual (exercícios, cargas, repetições) e, se você enviar, a foto do equipamento. <strong>Não enviamos ao FitBot ou a esses provedores</strong> sua senha, tokens de acesso, CPF, endereço, telefone ou dados de cartão/pagamento — esses campos nunca fazem parte do contexto montado para a IA.</p>

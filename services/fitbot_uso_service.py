@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 class FitBotUsoService:
 
     @staticmethod
-    def registrar(provedor, sucesso, duracao_ms, tokens_entrada=None, tokens_saida=None, motivo_falha=None):
+    def registrar(provedor, sucesso, duracao_ms, tokens_entrada=None, tokens_saida=None, motivo_falha=None,
+                  user_id=None):
         """Grava uma chamada a um provedor de IA. Best-effort: nunca
         propaga exceção -- se o INSERT falhar (ex: banco momentaneamente
         indisponível), só loga e segue, sem afetar a resposta do FitBot."""
@@ -31,6 +32,7 @@ class FitBotUsoService:
                 tokens_entrada=tokens_entrada,
                 tokens_saida=tokens_saida,
                 motivo_falha=(motivo_falha or "")[:120] or None,
+                user_id=user_id,
             )
             db.session.add(chamada)
             db.session.commit()

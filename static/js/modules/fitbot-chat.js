@@ -544,6 +544,12 @@
                             : (dados.restantes_hoje === 1 ? 'Resta 1 mensagem' : 'Restam ' + dados.restantes_hoje + ' mensagens') + ' com o FitBot hoje.',
                             null, { restaurando: true });
                     }
+                    if (dados.restantes_hoje !== 0 && typeof dados.fotos_restantes_hoje === 'number' && dados.fotos_restantes_hoje <= 2) {
+                        adicionarMensagem('aviso', dados.fotos_restantes_hoje === 0
+                            ? 'Essa foi sua última foto de hoje. Por texto, pode continuar.'
+                            : (dados.fotos_restantes_hoje === 1 ? 'Resta 1 foto' : 'Restam ' + dados.fotos_restantes_hoje + ' fotos') + ' com o FitBot hoje.',
+                            null, { restaurando: true });
+                    }
                     setState('talking');
                     robo.responder(texto);
                 } else {

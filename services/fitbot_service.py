@@ -1,50 +1,17 @@
 """
 Serviço do FitBot — assistente virtual de treino do FitLog.
 
-Roteamento entre as IAs (pensado para não estourar os limites do
-plano gratuito, e com reserva caso o provedor principal caia):
+Roteamento entre as IAs (ver services/fitbot_rota_service.py):
 
-    - Mensagem SEM imagem  -> Groq (modelo em GROQ_MODEL, ver
-                              config.py -- atualmente openai/gpt-oss-120b;
-                              llama-3.3-70b-versatile foi descontinuado
-                              pela Groq), texto puro. Limite do plano
-                              free do Groq é bem mais folgado que o do
-                              Gemini, então toda conversa "de texto"
-                              vai para lá. Se o Groq falhar (rede,
-                              modelo descontinuado, erro do provedor
-                              etc.), cai automaticamente para a OpenAI
-                              (gpt-4o-mini) como reserva.
+    - Texto: Groq (GROQ_MODEL) -> Gemini (GEMINI_MODEL) -> OpenAI.
+    - Foto:  Gemini -> OpenAI (o modelo do Groq não enxerga imagem).
 
-    - Mensagem COM imagem  -> Gemini (modelo em GEMINI_MODEL, ver
-                              config.py -- atualmente
-                              gemini-3.5-flash-lite; gemini-1.5/2.5 já
-                              foram descontinuados/pararam de aceitar
-                              projetos novos). É o modelo principal que enxerga
-                              imagem. O Gemini free tem only 15 RPM
-                              (requisições por minuto) — esse limite
-                              é GLOBAL da chave de API, ou seja, é
-                              dividido entre TODOS os usuários do app
-                              ao mesmo tempo, não é 15 por usuário.
-                              Por isso:
-                                1) só fotos passam por ele;
-                                2) a foto é comprimida antes de
-                                   chegar aqui (ver fitbot-chat.js);
-                                3) a rota /fitbot/chat tem um rate
-                                   limit próprio (ver fitbot_routes.py).
-                              Se o Gemini falhar, cai automaticamente
-                              para a OpenAI (gpt-4o-mini, que também
-                              enxerga imagem) como reserva.
+    Groq e Gemini têm cota grátis, da chave inteira (dividida entre todos os
+    usuários). Perto do fim da cota, ou se a IA falhar, a próxima da fila
+    responde. A OpenAI é a reserva paga e só entra se OPENAI_API_KEY estiver
+    definida. A foto é comprimida antes de chegar aqui (ver fitbot-chat.js).
 
-    - Reserva única (texto E imagem) -> OpenAI gpt-4o-mini.
-                              Um único provedor extra cobre os dois
-                              casos, então só precisa de UMA chave
-                              nova (OPENAI_API_KEY) em vez de duas.
-                              Se a OPENAI_API_KEY não estiver
-                              configurada, o FitBot simplesmente não
-                              tem reserva (comportamento antigo:
-                              mensagem de erro genérica pro usuário).
-
-Alertas: sempre que o provedor PRINCIPAL (Groq ou Gemini) falha —
+Alertas: sempre que o Groq ou o Gemini falha (chegar no limite não conta) —
 mesmo que a reserva salve a resposta na hora — um e-mail é disparado
 pros administradores avisando qual provedor caiu e por quê, para que
 o problema real (chave expirada, modelo descontinuado, etc.) seja
@@ -76,6 +43,7 @@ from services.base_service import BaseService
 from services.versao_service import VersaoService
 from services.fitbot_apelidos import AVISO as AVISO_APELIDOS, ApelidosDosAlunos
 from services.fitbot_context_service import FitBotContextService
+from services.fitbot_rota_service import MOTIVO_429, FitBotRotaService
 from utils.email_utils import enviar_email
 
 logger = logging.getLogger(__name__)
@@ -119,6 +87,9 @@ ALERTA_DEBOUNCE_SEGUNDOS = 60 * 60  # 1 hora
 # linhas de atendimento cada; uma pergunta ocupa a linha até a IA responder.
 # Sem este teto, 8 perguntas com a IA muda paravam o site inteiro por 80 s.
 VAGAS_IA = 2
+# Com uma IA já tendo falhado, não começa outra depois deste tempo (o chat
+# desiste de esperar e a pergunta seguraria a vaga à toa).
+TEMPO_MAXIMO_TENTANDO_SEGUNDOS = 30
 ESPERA_POR_VAGA_SEGUNDOS = 3
 _vagas_ia = threading.BoundedSemaphore(VAGAS_IA)
 
@@ -198,10 +169,26 @@ def _registrar_uso_fitbot(provedor, tempo_inicio, resultado, tokens_entrada=None
             tokens_entrada=tokens_entrada,
             tokens_saida=tokens_saida,
             motivo_falha=None if resultado.get("ok") else resultado.get("detalhe"),
+            user_id=BaseService.get_current_user_id(),
         )
     except Exception:
         logger.exception("FitBot: falha ao registrar uso técnico (provedor=%s)", provedor)
     return resultado
+
+
+def _tokens_openai(dados):
+    """(entrada, saída) no formato da OpenAI, que o Groq também usa."""
+    uso = dados.get("usage") or {}
+    return uso.get("prompt_tokens"), uso.get("completion_tokens")
+
+
+def _tokens_gemini(dados):
+    """(entrada, saída). O Google cobra o raciocínio como saída, mas o
+    informa à parte."""
+    uso = (dados.get("usageMetadata") if isinstance(dados, dict) else None) or {}
+    saida, raciocinio = uso.get("candidatesTokenCount"), uso.get("thoughtsTokenCount")
+    total = None if saida is None and raciocinio is None else (saida or 0) + (raciocinio or 0)
+    return uso.get("promptTokenCount"), total
 
 
 def _alertar_falha_provedor(provedor, detalhe, usou_reserva):
@@ -225,9 +212,9 @@ def _alertar_falha_provedor(provedor, detalhe, usou_reserva):
             return
 
         situacao = (
-            "a reserva (OpenAI) assumiu a resposta normalmente"
+            "outra IA assumiu a resposta normalmente"
             if usou_reserva
-            else "NÃO havia reserva configurada -- o usuário recebeu mensagem de erro"
+            else "nenhuma outra IA respondeu -- o usuário recebeu mensagem de erro"
         )
         assunto = f"[FitLog] FitBot: provedor {provedor} falhando"
         corpo = (
@@ -314,11 +301,7 @@ def _chamar_openai_reserva(system_instruction, mensagens_usuario, imagem_base64=
         _registrar_uso_fitbot("openai_reserva", tempo_inicio, {"ok": False, "detalhe": f"resposta inesperada: {e}"})
         return False, None
 
-    uso = dados.get("usage") or {}
-    _registrar_uso_fitbot(
-        "openai_reserva", tempo_inicio, {"ok": True},
-        tokens_entrada=uso.get("prompt_tokens"), tokens_saida=uso.get("completion_tokens"),
-    )
+    _registrar_uso_fitbot("openai_reserva", tempo_inicio, {"ok": True}, *_tokens_openai(dados))
     return True, texto_resposta
 
 
@@ -491,7 +474,7 @@ class FitBotService:
             return None
 
     # ------------------------------------------------------------------
-    # Groq (Llama) — conversas de texto, com reserva na OpenAI
+    # Conversas de texto
     # ------------------------------------------------------------------
     @staticmethod
     def _responder_com_texto(mensagem, historico, aluno_id=None):
@@ -564,26 +547,39 @@ class FitBotService:
                 })
         mensagens.append({"role": "user", "content": mensagem or ""})
 
-        # Guarda uma cópia das mensagens (sem a system instruction do Groq,
-        # que é reaplicada dentro de _chamar_openai_reserva) para a reserva
-        # poder reaproveitar todo o contexto/histórico já montado.
-        mensagens_para_reserva = mensagens[1:]
+        resultado = FitBotService._tentar_ias("texto", {
+            "groq": lambda: FitBotService._chamar_groq(mensagens),
+            "gemini": lambda: FitBotService._chamar_gemini_texto(mensagens),
+            # a system instruction é reaplicada dentro de _chamar_openai_reserva
+            "openai_reserva": lambda: _chamar_openai_reserva(SYSTEM_INSTRUCTION_TEXTO, mensagens[1:]),
+        }, caracteres=sum(len(m["content"]) for m in mensagens))
+        return {**resultado, "resposta": apelidos.mostrar(resultado["resposta"])}
 
-        resultado_groq = FitBotService._chamar_groq(mensagens)
-        if resultado_groq["ok"]:
-            return {**resultado_groq, "resposta": apelidos.mostrar(resultado_groq["resposta"])}
-
-        # Groq falhou (não é caso de 429 -- rate limit tem resposta própria
-        # e não aciona reserva/alerta, ver _chamar_groq). Tenta a reserva.
-        if resultado_groq.get("aciona_reserva"):
-            ok_reserva, texto_reserva = _chamar_openai_reserva(
-                SYSTEM_INSTRUCTION_TEXTO, mensagens_para_reserva
-            )
-            _alertar_falha_provedor("Groq", resultado_groq["detalhe"], usou_reserva=ok_reserva)
-            if ok_reserva:
-                return {"ok": True, "resposta": apelidos.mostrar(texto_reserva), "modo": "texto"}
-
-        return {"ok": False, "resposta": resultado_groq["resposta"], "modo": "texto"}
+    @staticmethod
+    def _tentar_ias(modo, chamadas, caracteres=0):
+        """Tenta as IAs na ordem de FitBotRotaService até uma responder.
+        Limite atingido só troca de IA; falha de verdade também avisa os
+        admins. Se nenhuma responder, vale a mensagem da primeira."""
+        inicio = time.time()
+        primeira_falha, falharam, resposta = None, [], None
+        for provedor in FitBotRotaService.ordem(modo, caracteres):
+            if primeira_falha and time.time() - inicio > TEMPO_MAXIMO_TENTANDO_SEGUNDOS:
+                break
+            if provedor == "openai_reserva":   # devolve (ok, texto)
+                ok, texto = chamadas[provedor]()
+                resultado = {"ok": ok, "resposta": texto or MENSAGEM_ERRO_GENERICO}
+            else:
+                resultado = chamadas[provedor]()
+                if not resultado["ok"] and resultado.get("aciona_reserva"):
+                    falharam.append((provedor.capitalize(), resultado["detalhe"]))
+            if resultado["ok"]:
+                resposta = resultado["resposta"]
+                break
+            primeira_falha = primeira_falha or resultado["resposta"]
+        for nome, detalhe in falharam:
+            _alertar_falha_provedor(nome, detalhe, usou_reserva=resposta is not None)
+        return {"ok": resposta is not None, "resposta": resposta or primeira_falha or MENSAGEM_INDISPONIVEL,
+                "modo": modo}
 
     @staticmethod
     def _chamar_groq(mensagens):
@@ -643,13 +639,12 @@ class FitBotService:
             })
 
         if resp.status_code == 429:
-            logger.warning("FitBot: rate limit do Groq atingido.")
-            # Rate limit não é "provedor quebrado" -- não aciona reserva
-            # nem alerta (comportamento intencional, ver comentário
-            # original sobre não tentar de novo em cima de 429).
+            # Limite não é "provedor quebrado": pausa esta IA e a próxima
+            # da fila responde, sem alerta aos admins (ver _tentar_ias).
+            FitBotRotaService.pausar("groq", resp)
             return _registrar_uso_fitbot("groq", tempo_inicio, {
                 "ok": False, "resposta": MENSAGEM_LIMITE_ATINGIDO,
-                "aciona_reserva": False, "detalhe": "rate limit (429)",
+                "aciona_reserva": False, "detalhe": MOTIVO_429,
             })
 
         if resp.status_code != 200:
@@ -660,6 +655,7 @@ class FitBotService:
                 "detalhe": f"HTTP {resp.status_code}: {resp.text[:300]}",
             })
 
+        FitBotRotaService.anotar_cota_real("groq", resp)
         try:
             dados = resp.json()
             escolha = dados["choices"][0]
@@ -679,7 +675,7 @@ class FitBotService:
             return _registrar_uso_fitbot("groq", tempo_inicio, {
                 "ok": False, "resposta": MENSAGEM_ERRO_GENERICO,
                 "aciona_reserva": True, "detalhe": f"resposta vazia (finish_reason={motivo_fim})",
-            })
+            }, *_tokens_openai(dados))   # vazia, mas cobrada
 
         if motivo_fim == "length":
             # Cortada no meio: entrega o que veio, avisando, em vez de
@@ -689,11 +685,8 @@ class FitBotService:
 
         # A API do Groq é compatível com o formato da OpenAI -- "usage"
         # vem com prompt_tokens/completion_tokens quando presente.
-        uso = dados.get("usage") or {}
         return _registrar_uso_fitbot(
-            "groq", tempo_inicio, {"ok": True, "resposta": texto_resposta, "modo": "texto"},
-            tokens_entrada=uso.get("prompt_tokens"), tokens_saida=uso.get("completion_tokens"),
-        )
+            "groq", tempo_inicio, {"ok": True, "resposta": texto_resposta, "modo": "texto"}, *_tokens_openai(dados))
 
     # ------------------------------------------------------------------
     # Gemini 1.5/2.5 Flash — mensagens com foto, com reserva na OpenAI
@@ -718,29 +711,33 @@ class FitBotService:
                 "modo": "imagem",
             }
 
-        resultado_gemini = FitBotService._chamar_gemini(mensagem, imagem_base64)
-        if resultado_gemini["ok"]:
-            return resultado_gemini
-
-        if resultado_gemini.get("aciona_reserva"):
-            texto_usuario = (mensagem or "Identifique este equipamento de treino.").strip()
-            ok_reserva, texto_reserva = _chamar_openai_reserva(
-                SYSTEM_INSTRUCTION_IMAGEM,
-                [{"role": "user", "content": texto_usuario}],
-                imagem_base64=imagem_base64,
-            )
-            _alertar_falha_provedor("Gemini", resultado_gemini["detalhe"], usou_reserva=ok_reserva)
-            if ok_reserva:
-                return {"ok": True, "resposta": texto_reserva, "modo": "imagem"}
-
-        return {"ok": False, "resposta": resultado_gemini["resposta"], "modo": "imagem"}
+        texto_usuario = (mensagem or "Identifique este equipamento de treino.").strip()
+        return FitBotService._tentar_ias("imagem", {
+            "gemini": lambda: FitBotService._chamar_gemini(mensagem, imagem_base64),
+            "openai_reserva": lambda: _chamar_openai_reserva(
+                SYSTEM_INSTRUCTION_IMAGEM, [{"role": "user", "content": texto_usuario}], imagem_base64=imagem_base64),
+        })
 
     @staticmethod
     def _chamar_gemini(mensagem, imagem_base64):
-        """
-        Chamada "crua" ao Gemini. Mesmo formato de retorno de
-        _chamar_groq (ver docstring lá).
-        """
+        """Foto + pergunta. Mesmo formato de retorno de _chamar_groq."""
+        return FitBotService._pedir_ao_gemini("imagem", SYSTEM_INSTRUCTION_IMAGEM, [
+            {"text": (mensagem or "Identifique este equipamento de treino.").strip()},
+            {"inline_data": {"mime_type": "image/jpeg", "data": imagem_base64}},
+        ], temperatura=0.4, max_saida=500)
+
+    @staticmethod
+    def _chamar_gemini_texto(mensagens):
+        """Conversa de texto, quando o Groq está perto do limite ou falhou.
+        `mensagens`: as mesmas do Groq (instruções e dados em "system")."""
+        def textos(papel):
+            return [m["content"] for m in mensagens if m["role"] == papel]
+        return FitBotService._pedir_ao_gemini(
+            "texto", "\n\n".join(textos("system")), [{"text": t} for t in textos("user") if t],
+            temperatura=0.6, max_saida=current_app.config.get("FITBOT_MAX_TOKENS", 1500))
+
+    @staticmethod
+    def _pedir_ao_gemini(modo, instrucao, partes_usuario, temperatura, max_saida):
         api_key = current_app.config.get("GEMINI_API_KEY")
         if not api_key:
             logger.warning("FitBot: GEMINI_API_KEY não configurada.")
@@ -761,30 +758,10 @@ class FitBotService:
         modelo = current_app.config.get("GEMINI_MODEL")
         url = GEMINI_ENDPOINT.format(model=modelo)
 
-        texto_usuario = (mensagem or "Identifique este equipamento de treino.").strip()
-
         payload = {
-            "system_instruction": {
-                "parts": [{"text": SYSTEM_INSTRUCTION_IMAGEM}]
-            },
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [
-                        {"text": texto_usuario},
-                        {
-                            "inline_data": {
-                                "mime_type": "image/jpeg",
-                                "data": imagem_base64,
-                            }
-                        },
-                    ],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.4,
-                "maxOutputTokens": 500,
-            },
+            "system_instruction": {"parts": [{"text": instrucao}]},
+            "contents": [{"role": "user", "parts": partes_usuario}],
+            "generationConfig": {"temperature": temperatura, "maxOutputTokens": max_saida},
         }
 
         try:
@@ -797,11 +774,10 @@ class FitBotService:
             })
 
         if resp.status_code == 429:
-            logger.warning("FitBot: rate limit do Gemini atingido (15 RPM do plano free).")
-            # Mesmo raciocínio do Groq: rate limit não aciona reserva/alerta.
+            FitBotRotaService.pausar("gemini", resp)
             return _registrar_uso_fitbot("gemini", tempo_inicio, {
                 "ok": False, "resposta": MENSAGEM_LIMITE_ATINGIDO,
-                "aciona_reserva": False, "detalhe": "rate limit (429)",
+                "aciona_reserva": False, "detalhe": MOTIVO_429,
             })
 
         if resp.status_code != 200:
@@ -812,6 +788,7 @@ class FitBotService:
                 "detalhe": f"HTTP {resp.status_code}: {resp.text[:300]}",
             })
 
+        dados = None
         try:
             dados = resp.json()
             partes = dados["candidates"][0]["content"]["parts"]
@@ -823,10 +800,7 @@ class FitBotService:
             return _registrar_uso_fitbot("gemini", tempo_inicio, {
                 "ok": False, "resposta": MENSAGEM_ERRO_GENERICO,
                 "aciona_reserva": True, "detalhe": f"resposta inesperada: {e}",
-            })
+            }, *_tokens_gemini(dados))
 
-        uso = dados.get("usageMetadata") or {}
         return _registrar_uso_fitbot(
-            "gemini", tempo_inicio, {"ok": True, "resposta": texto_resposta, "modo": "imagem"},
-            tokens_entrada=uso.get("promptTokenCount"), tokens_saida=uso.get("candidatesTokenCount"),
-        )
+            "gemini", tempo_inicio, {"ok": True, "resposta": texto_resposta, "modo": modo}, *_tokens_gemini(dados))

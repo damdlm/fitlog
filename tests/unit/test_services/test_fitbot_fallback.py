@@ -439,26 +439,24 @@ class TestFallbackDePontaAPonta:
         assert resultado['ok'] is False
         assert resultado['resposta'] == MENSAGEM_ERRO_GENERICO
 
-    def test_rate_limit_do_groq_nao_tenta_reserva(self, app, db, monkeypatch):
-        app.config['GROQ_API_KEY'] = 'fake'
-        app.config['OPENAI_API_KEY'] = 'fake'
-
-        chamou_openai = {"sim": False}
+    def test_limite_do_groq_passa_para_a_proxima_ia_sem_alertar(self, app, db, monkeypatch):
+        app.config.update(GROQ_API_KEY='fake', GEMINI_API_KEY=None, OPENAI_API_KEY='fake')
+        chamadas, emails = [], []
 
         def fake_post(url, **kw):
-            if url == svc.OPENAI_ENDPOINT:
-                chamou_openai["sim"] = True
-                return _resposta_openai_ok()
-            return _RespostaFake(429)
+            chamadas.append(url)
+            return _resposta_openai_ok("Respondi eu") if url == svc.OPENAI_ENDPOINT else _RespostaFake(429)
 
         monkeypatch.setattr(svc._SESSION, 'post', fake_post)
+        monkeypatch.setattr(svc, 'enviar_email', lambda *a, **kw: emails.append(a))
+        resultado = FitBotService._responder_com_texto("oi", historico=[])
+        assert resultado == {"ok": True, "resposta": "Respondi eu", "modo": "texto"}
+        assert emails == []
 
-        with app.app_context():
-            resultado = FitBotService._responder_com_texto("oi", historico=[])
-
-        assert resultado['ok'] is False
-        assert resultado['resposta'] == MENSAGEM_LIMITE_ATINGIDO
-        assert chamou_openai["sim"] is False
+        # a segunda pergunta nem tenta o Groq, que está pausado
+        chamadas.clear()
+        FitBotService._responder_com_texto("oi", historico=[])
+        assert chamadas == [svc.OPENAI_ENDPOINT]
 
     def test_imagem_invalida_nao_chama_provedor_nenhum(self, app, db, monkeypatch):
         chamou = {"sim": False}

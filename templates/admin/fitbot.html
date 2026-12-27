@@ -47,6 +47,7 @@
 
 {% block content %}
 {% set lim = estat.limites %}
+{% macro usd(v, casas=4) %}{{ ('%.' ~ casas ~ 'f')|format(v)|replace('.', ',') }}{% endmacro %}
 
 <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
@@ -66,13 +67,22 @@
     <div class="col-6 col-lg-3">
         <div class="card h-100"><div class="card-body">
             <div class="fb-kpi-sub">Custo estimado no mês</div>
-            <div class="fb-kpi" id="fb-custo-mes">US$ {{ '%.2f'|format(estat.custo_mes_usd) }}</div>
-            <div class="fb-kpi-sub">hoje: US$ {{ '%.4f'|format(estat.custo_hoje_usd) }}</div>
+            <div class="fb-kpi" id="fb-custo-mes">US$ {{ usd(estat.custo_mes_usd, 2) }}</div>
+            <div class="fb-kpi-sub">hoje: US$ {{ usd(estat.custo_hoje_usd) }}</div>
+            {% if lim.teto_usd %}
+                {% set pct_usd = estat.pct_teto_usd %}
+                <div class="fb-kpi-sub" id="fb-teto-usd">{{ pct_usd }}% do teto de US$ {{ ('%.2f'|format(lim.teto_usd)).replace('.', ',') }}</div>
+                <div class="progress fb-progresso mt-2" role="progressbar" aria-label="Uso do teto em dólar"
+                     aria-valuenow="{{ pct_usd }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar {{ 'bg-danger' if pct_usd >= 100 else ('bg-warning' if pct_usd >= 80 else '') }}"
+                         style="width: {{ [pct_usd, 100]|min }}%; {{ '' if pct_usd >= 80 else 'background-color: #F28C33;' }}"></div>
+                </div>
+            {% endif %}
         </div></div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card h-100"><div class="card-body">
-            <div class="fb-kpi-sub">Teto mensal</div>
+            <div class="fb-kpi-sub">Teto de mensagens no mês</div>
             {% if lim.mensal %}
                 <div class="fb-kpi" id="fb-restante">{{ estat.restante_mes }}</div>
                 <div class="fb-kpi-sub">restantes de {{ lim.mensal }}</div>
@@ -92,7 +102,7 @@
 
 <div class="row g-3 mb-4">
     <div class="col-lg-7">
-        <div class="card h-100"><div class="card-body">
+        <div class="card"><div class="card-body">
             <h5 class="card-title mb-1"><i class="bi bi-bar-chart me-2" style="color: #F28C33;"></i>Mensagens por dia <span class="text-muted small fw-normal">últimos 30 dias</span></h5>
             {% set maximo = (estat.serie_30_dias|map(attribute='qtd')|max) or 0 %}
             <div class="fb-barras" id="fb-barras" aria-label="Mensagens por dia nos últimos 30 dias">
@@ -126,6 +136,18 @@
                     </div>
                 </div>
                 <div class="mb-3">
+                    <label for="limite_fotos" class="form-label mb-1">Fotos por usuário por dia</label>
+                    <input type="number" min="0" step="1" inputmode="numeric" class="form-control"
+                           id="limite_fotos" name="limite_fotos" value="{{ lim.fotos or '' }}" placeholder="Sem limite próprio">
+                    <div class="form-text">Cada foto também conta como uma mensagem.</div>
+                </div>
+                <div class="mb-3">
+                    <label for="teto_usd" class="form-label mb-1">Teto de gasto do app no mês (US$)</label>
+                    <input type="text" inputmode="decimal" class="form-control" maxlength="10"
+                           id="teto_usd" name="teto_usd" value="{{ ('%.2f'|format(lim.teto_usd)).replace('.', ',') if lim.teto_usd else '' }}" placeholder="Sem teto">
+                    <div class="form-text">Vale o custo estimado. Você é avisado em 80%; em 100% o FitBot para até o dia 1º.</div>
+                </div>
+                <div class="mb-3">
                     <label for="limite_mensal" class="form-label mb-1">Teto mensal do app (todas as mensagens)</label>
                     <input type="number" min="0" step="1" inputmode="numeric" class="form-control"
                            id="limite_mensal" name="limite_mensal" value="{{ lim.mensal or '' }}" placeholder="Sem teto">
@@ -143,59 +165,77 @@
     </div>
 </div>
 
-<div class="row g-3 mb-4">
-    <div class="col-lg-6">
-        <div class="card h-100"><div class="card-body">
-            <h5 class="card-title mb-3"><i class="bi bi-people me-2" style="color: #F28C33;"></i>Quem mais usa <span class="text-muted small fw-normal">este mês</span></h5>
-            {% if estat.top_usuarios_mes %}
-            <div class="table-responsive">
-            <table class="table table-sm mb-0" id="fb-top">
-                <thead><tr class="text-muted small"><th>Usuário</th><th class="text-end">Mensagens</th></tr></thead>
-                <tbody>
-                {% for u in estat.top_usuarios_mes %}
-                    <tr><td>{{ u.nome }}</td><td class="text-end">{{ u.qtd }}</td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
+{% set nomes_ia = {'groq': 'Groq', 'gemini': 'Gemini', 'openai_reserva': 'OpenAI'} %}
+{% macro mil(n) %}{{ '{:,}'.format(n).replace(',', '.') }}{% endmacro %}
+<div class="card mb-4"><div class="card-body">
+    <h5 class="card-title mb-3"><i class="bi bi-cpu me-2" style="color: #F28C33;"></i>Consumo por IA</h5>
+    <div class="row g-3" id="fb-ias">
+        {% for ia in estat.ias %}
+        <div class="col-md-4" data-ia="{{ ia.provedor }}">
+            <div class="border rounded p-3 h-100">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <strong>{{ nomes_ia[ia.provedor] }}</strong>
+                        <div class="fb-kpi-sub">{{ {'groq': 'texto', 'gemini': 'foto e reserva de texto', 'openai_reserva': 'reserva paga'}[ia.provedor] }}</div>
+                    </div>
+                    <span class="badge {{ 'bg-secondary' if ia.provedor == 'openai_reserva' else {'livre': 'bg-success', 'perto': 'bg-warning text-dark', 'minuto': 'bg-warning text-dark', 'esgotada': 'bg-danger', 'pausada': 'bg-danger'}.get(ia.estado, 'bg-secondary') }}">
+                        {{- 'Reserva' if ia.provedor == 'openai_reserva' and ia.estado == 'livre' else {'livre': 'Em uso', 'perto': 'Perto do limite', 'minuto': 'Cheia neste minuto', 'esgotada': 'Cota do dia acabou', 'pausada': 'Pausada', 'sem_chave': 'Sem chave'}[ia.estado] -}}
+                    </span>
+                </div>
+                {% if ia.pausada_ate %}<div class="fb-kpi-sub">volta em {{ ia.pausada_ate }}</div>{% endif %}
+                {% if ia.limites.rpd or ia.limites.tpd %}
+                <div class="fb-kpi-sub">
+                    Cota grátis do dia: {{ ia.pct_dia }}%
+                    ({% if ia.limites.rpd %}{{ mil(ia.usado.rpd) }} de {{ mil(ia.limites.rpd) }} perguntas{% endif %}{{ ', ' if ia.limites.rpd and ia.limites.tpd }}{% if ia.limites.tpd %}{{ mil(ia.usado.tpd) }} de {{ mil(ia.limites.tpd) }} tokens{% endif %})
+                </div>
+                <div class="progress fb-progresso my-2" role="progressbar" aria-label="Cota grátis do {{ nomes_ia[ia.provedor] }}"
+                     aria-valuenow="{{ ia.pct_dia }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar {{ 'bg-danger' if ia.pct_dia >= 100 else ('bg-warning' if ia.pct_dia >= 90 else '') }}"
+                         style="width: {{ [ia.pct_dia, 100]|min }}%; {{ '' if ia.pct_dia >= 90 else 'background-color: #F28C33;' }}"></div>
+                </div>
+                {% endif %}
+                <table class="table table-sm small mb-0">
+                    <thead><tr class="text-muted"><th></th><th class="text-end">Hoje</th><th class="text-end">Mês</th></tr></thead>
+                    <tbody>
+                        <tr><td>Chamadas</td><td class="text-end">{{ mil(ia.hoje.chamadas) }}</td><td class="text-end">{{ mil(ia.mes.chamadas) }}</td></tr>
+                        <tr><td>Tokens</td><td class="text-end">{{ mil(ia.hoje.tokens_entrada + ia.hoje.tokens_saida) }}</td><td class="text-end">{{ mil(ia.mes.tokens_entrada + ia.mes.tokens_saida) }}</td></tr>
+                        <tr><td>US$ estimado</td><td class="text-end">{{ usd(ia.hoje.custo_usd) }}</td><td class="text-end">{{ usd(ia.mes.custo_usd) }}</td></tr>
+                    </tbody>
+                </table>
             </div>
-            {% else %}
-            <p class="text-muted small mb-0">Ninguém usou o FitBot este mês ainda.</p>
-            {% endif %}
-        </div></div>
+        </div>
+        {% endfor %}
     </div>
+    <div class="form-text mt-3">
+        Perto do fim da cota grátis, a próxima pergunta vai para outra IA. O custo é uma estimativa e conta como se
+        tudo fosse pago ({% for prov, preco in estat.precos_usd_por_milhao.items() %}{{ nomes_ia.get(prov, prov) }} US$ {{ usd(preco[0], 2) }} / {{ usd(preco[1], 2) }}{{ '; ' if not loop.last }}{% endfor %} por milhão de tokens).
+        O valor cobrado de fato está no painel de cada IA.
+    </div>
+</div></div>
 
-    <div class="col-lg-6">
-        <div class="card h-100"><div class="card-body">
-            <h5 class="card-title mb-3"><i class="bi bi-cash-coin me-2" style="color: #F28C33;"></i>Custo por provedor <span class="text-muted small fw-normal">este mês</span></h5>
-            {% if estat.custo_por_provedor_mes %}
-            <div class="table-responsive">
-            <table class="table table-sm mb-2" id="fb-custo">
-                <thead><tr class="text-muted small">
-                    <th>Provedor</th><th class="text-end">Chamadas</th><th class="text-end">Tokens (ent/saí)</th><th class="text-end">US$</th>
-                </tr></thead>
-                <tbody>
-                {% for p in estat.custo_por_provedor_mes %}
-                    <tr>
-                        <td>{{ {'groq': 'Groq (texto)', 'gemini': 'Gemini (foto)', 'openai_reserva': 'OpenAI (reserva)'}.get(p.provedor, p.provedor) }}</td>
-                        <td class="text-end">{{ p.chamadas }}</td>
-                        <td class="text-end">{{ '{:,}'.format(p.tokens_entrada).replace(',', '.') }} / {{ '{:,}'.format(p.tokens_saida).replace(',', '.') }}</td>
-                        <td class="text-end">{{ '%.4f'|format(p.custo_usd) }}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-            </div>
-            {% else %}
-            <p class="text-muted small">Nenhuma chamada às IAs este mês ainda.</p>
-            {% endif %}
-            <div class="form-text">
-                Estimativa: tokens registrados × preço por milhão de tokens
-                ({% for prov, preco in estat.precos_usd_por_milhao.items() %}{{ prov }} US$ {{ preco[0] }}/{{ preco[1] }}{{ '; ' if not loop.last }}{% endfor %}).
-                O valor cobrado de fato está no painel de cada provedor; se os preços mudarem, ajuste pela variável FITBOT_PRECOS_JSON.
-            </div>
-        </div></div>
+<div class="card mb-4"><div class="card-body">
+    <h5 class="card-title mb-3"><i class="bi bi-people me-2" style="color: #F28C33;"></i>Consumo por usuário <span class="text-muted small fw-normal">este mês</span></h5>
+    {% if estat.usuarios_consumo %}
+    <div class="table-responsive">
+    <table class="table table-sm mb-0" id="fb-top">
+        <thead><tr class="text-muted small">
+            <th>Usuário</th><th class="text-end">Hoje</th><th class="text-end">Mês</th><th class="text-end">Fotos</th>
+            <th class="text-end">US$</th>{% for ia in estat.ias %}<th class="text-end">{{ nomes_ia[ia.provedor] }}</th>{% endfor %}
+        </tr></thead>
+        <tbody>
+        {% for u in estat.usuarios_consumo %}
+            <tr><td>{{ u.nome }}</td><td class="text-end">{{ u.hoje }}</td><td class="text-end">{{ u.qtd }}</td><td class="text-end">{{ u.fotos }}</td>
+                <td class="text-end fw-bold">{{ usd(u.custo_usd) }}</td>
+                {% for ia in estat.ias %}<td class="text-end">{{ usd(u.custos[ia.provedor]) if u.custos[ia.provedor] else '—' }}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+    </table>
     </div>
-</div>
+    <div class="form-text">Os 50 que mais gastaram. O gasto por pessoa começou a ser medido em 27/12/2026; antes disso só há a quantidade de mensagens.</div>
+    {% else %}
+    <p class="text-muted small mb-0">Ninguém usou o FitBot este mês ainda.</p>
+    {% endif %}
+</div></div>
 
 <p class="small text-muted">
     <a href="{{ url_for('admin.monitoramento') }}"><i class="bi bi-activity"></i> Saúde técnica das IAs (latência e falhas) no Monitoramento</a>

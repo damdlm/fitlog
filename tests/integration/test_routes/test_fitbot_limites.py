@@ -121,15 +121,16 @@ def test_tela_mostra_numeros_e_salva_limites(client, app, ia_ok):
     assert 'Usa_Fitbot' in html  # quem mais usa
     assert 'name="limite_diario"' in html and 'value="30"' in html
 
-    r = client.post('/admin/fitbot', data={'limite_diario': '12', 'limite_mensal': '500'}, follow_redirects=True)
+    r = client.post('/admin/fitbot', data={
+        'limite_diario': '12', 'limite_mensal': '500', 'limite_fotos': '8', 'teto_usd': '15,50'}, follow_redirects=True)
     assert 'Limites do FitBot salvos' in r.get_data(as_text=True)
     with app.app_context():
-        assert FitBotLimiteService.get_limites() == {'diario': 12, 'mensal': 500}
+        assert FitBotLimiteService.get_limites() == {'diario': 12, 'mensal': 500, 'fotos': 8, 'teto_usd': 15.5}
 
     r = client.post('/admin/fitbot', data={'limite_diario': 'abc', 'limite_mensal': ''}, follow_redirects=True)
     assert 'número inteiro' in r.get_data(as_text=True)
     with app.app_context():
-        assert FitBotLimiteService.get_limites() == {'diario': 12, 'mensal': 500}
+        assert FitBotLimiteService.get_limites() == {'diario': 12, 'mensal': 500, 'fotos': 8, 'teto_usd': 15.5}
 
 
 def test_link_no_menu_e_no_monitoramento(client, app):

@@ -38,6 +38,7 @@ from models import (
     AvaliacaoFisica,
     AlertaVistoProfessor,
     CrashLog,
+    FitBotChamada,
     FichaEnviada,
     Notificacao,
     TreinoVersao,
@@ -392,6 +393,8 @@ class PrivacidadeService:
             AlertaVistoProfessor.aluno_id == user.id, AlertaVistoProfessor.professor_id == user.id)))
         mudou += CrashLog.query.filter_by(usuario_id=user.id).update(
             {'usuario_id': None}, synchronize_session=False)
+        mudou += FitBotChamada.query.filter_by(user_id=user.id).update(
+            {'user_id': None}, synchronize_session=False)
         return mudou
 
     @staticmethod
