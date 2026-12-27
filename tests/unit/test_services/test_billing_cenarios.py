@@ -1116,21 +1116,27 @@ class TestTelaMinhaAssinatura:
         texto = html(logar(app, u).get('/billing/minha-assinatura'))
         assert '15/01/2027' in texto and '16/01/2027' not in texto
 
+    @staticmethod
+    def _noite_em_brasilia():
+        """Fim à 1h30 UTC de daqui a 20 dias: em Brasília ainda é o dia anterior."""
+        fim = (datetime.now(timezone.utc) + timedelta(days=20)).replace(hour=1, minute=30, second=0, microsecond=0)
+        return fim, (fim - timedelta(days=1)).strftime('%d/%m/%Y')
+
     def test_data_do_trial_no_horario_de_brasilia(self, app, asaas, seed_planos):
         u = usuario()
-        u.assinatura.trial_termina_em = datetime(2027, 1, 16, 1, 30, tzinfo=timezone.utc)
+        u.assinatura.trial_termina_em, dia = self._noite_em_brasilia()
         db.session.commit()
         texto = html(logar(app, u).get('/billing/minha-assinatura'))
-        assert '15/01/2027' in texto
+        assert dia in texto
 
     def test_aviso_de_cancelamento_com_data_de_brasilia(self, asaas, seed_planos):
         u = usuario()
         gerar_e_pagar_pix(asaas, u, seed_planos['aluno_fit'])
-        u.assinatura.periodo_atual_fim = datetime(2027, 1, 16, 1, 30, tzinfo=timezone.utc)
+        u.assinatura.periodo_atual_fim, dia = self._noite_em_brasilia()
         db.session.commit()
         BillingService.cancelar_assinatura(u)
         n = Notificacao.query.filter_by(destinatario_id=u.id, tipo='assinatura_cancelada').one()
-        assert '15/01/2027' in n.mensagem
+        assert dia in n.mensagem
 
     @pytest.mark.parametrize('motivo, trecho', [
         ('bloqueado', 'atrasado'), ('cancelado', 'cancel'), ('trial_vencido', 'teste'),

@@ -391,7 +391,8 @@ class TestRegistrarDuasVezesNaSemana:
         de segunda (a sessão era treino + semana do ano, não treino + data)."""
         with app.app_context():
             u = _u('zz_reg_2x_semana')
-            v, t = _ficha(u)
+            # As datas abaixo são fixas: a ficha começa antes delas, seja qual for o dia de hoje.
+            v, t = _ficha(u, dias_atras=(mms._hoje() - date(2026, 11, 2)).days)
             ex = _ex('Peitorais', ['Tríceps'], nome='Supino 2x')
             db.session.add(VersaoExercicio(treino_versao_id=t.id, exercicio_base_id=ex.id, ordem=0))
             db.session.commit()
