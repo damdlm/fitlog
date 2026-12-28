@@ -503,6 +503,40 @@ def muitas_mensagens():
         assert not [e for e in s.erros(c.pg) if 'status of 429' not in e], s.erros(c.pg)
 
 
+def resposta_longa():
+    """Resposta maior que a tela aparece do começo, abaixo do robô; a curta segue no fim da conversa"""
+    longa = '\n'.join(f'- Passo {i}: desça a barra devagar até o peito e suba sem travar os cotovelos.' for i in range(1, 25))
+    medir = """() => { const m = document.getElementById('fitbotMessages'), a = m.getBoundingClientRect(),
+        b = [...m.querySelectorAll('.fitbot-msg.from-bot')].pop().getBoundingClientRect();
+        return [Math.round(b.top - a.top - parseFloat(getComputedStyle(m).paddingTop)), Math.round(m.scrollHeight - m.scrollTop - m.clientHeight)]; }"""
+    for tela in ('cel', 'desk'):
+        with Sessao(tela) as s:
+            c = Chat(s)
+            c.abrir()
+            for extra in ({}, {'restantes_hoje': 2}):   # com o aviso de cota depois dela
+                c.perguntar('supino')
+                c.pg.wait_for_timeout(600)
+                c.responder({'ok': True, 'resposta': longa, **extra})
+                c.pg.wait_for_timeout(1200)
+                topo, resto = c.pg.evaluate(medir)
+                assert abs(topo) <= 4 and resto > 100, (tela, extra, topo, resto)
+            c.perguntar('oi')
+            c.responder()
+            c.pg.wait_for_timeout(1200)
+            assert c.pg.evaluate(medir)[1] <= 4
+            # Reabrir, na mesma página ou em outra, volta à última mensagem.
+            for nova_pagina in (False, True):
+                if nova_pagina:
+                    c.pg.goto(s.url('/aluno/dashboard'))
+                else:
+                    c.fechar()
+                    c.pg.wait_for_selector('#fitbotModal', state='hidden')
+                c.abrir(espera=False)
+                c.pg.wait_for_timeout(700)
+                assert c.pg.evaluate(medir)[1] <= 4, (tela, nova_pagina, c.pg.evaluate(medir))
+            c.conferir()
+
+
 def foto():
     """Tocar na câmera abre a escolha de foto, que vai na pergunta; iPhone mostra o menu, Android vai direto à câmera"""
     import struct
@@ -756,7 +790,7 @@ def _na_pagina(situacao):
 
 # As que dependem do jeito de desenhar.
 DE_DESENHO = [conversa, toque, arrastar, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento, foto]
-SITUACOES = [foto, sugestoes, falhas_do_servidor, muitas_mensagens, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento,
+SITUACOES = [foto, sugestoes, falhas_do_servidor, muitas_mensagens, resposta_longa, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento,
              aparelho_sem_suporte, decodificador_cai, desenho_preso, video_ruim, passo_do_travamento] + [_na_pagina(f) for f in DE_DESENHO]
 
 

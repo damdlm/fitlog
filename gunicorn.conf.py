@@ -44,7 +44,10 @@ workers = 2
 # routes/api_routes.py, é só leitura após o primeiro load; uma corrida
 # no primeiro load faz no máximo um parse duplicado, não corrompe nada).
 worker_class = "gthread"
-threads = 4
+# 8, e não 4: com 4, oito perguntas ao FitBot no mesmo instante (3 com a IA e
+# as outras esperando vaga) ocupavam tudo, e as outras telas esperavam 2 s ou
+# mais. A linha parada quase não gasta memória nem processador.
+threads = 8
 timeout = 120
 
 

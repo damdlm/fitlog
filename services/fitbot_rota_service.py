@@ -7,7 +7,8 @@ usuário receber erro. Ordem:
   1. IAs grátis com folga (texto: Groq, Gemini; foto: só Gemini enxerga)
   2. IAs grátis perto do limite do dia, até acabar
   3. OpenAI, a reserva paga
-  4. As que, pelas nossas contas, já acabaram (a conta pode estar errada)
+  4. As que acabaram de falhar (fora do ar ou sem responder)
+  5. As que, pelas nossas contas, já acabaram (a conta pode estar errada)
 
 O uso vem de FitBotChamada. Se a IA responder 429 mesmo assim, ela fica
 pausada pelo tempo que pedir.
@@ -36,6 +37,7 @@ LIMITES_GRATIS = {
 }
 PERTO_DO_LIMITE = 0.9
 PAUSA_PADRAO_S = 60
+INSTAVEL_S = 60          # depois de uma falha, a IA vai para o fim da fila
 PAUSA_MAXIMA_S = 24 * 3600
 MOTIVO_429 = 'rate limit (429)'
 MOTIVO_413 = 'pergunta grande demais (413)'
@@ -103,6 +105,12 @@ class FitBotRotaService:
         logger.warning('FitBot: %s chegou no limite; fica %ss sem receber perguntas', provedor, segundos)
 
     @staticmethod
+    def marcar_instavel(provedor):
+        """Falhou ou não respondeu: sem isto, cada pergunta seguinte esperava
+        os 20 s de novo por uma IA fora do ar."""
+        CacheService.set(f'fitbot_instavel:{provedor}', True, ttl_seconds=INSTAVEL_S)
+
+    @staticmethod
     def _pausada_ate(provedor, agora):
         bruto = CacheService.get(f'fitbot_pausa:{provedor}')
         if not isinstance(bruto, str):
@@ -114,7 +122,7 @@ class FitBotRotaService:
     def situacao(provedor, tokens_da_pergunta=0, agora=None):
         """Uso da cota de uma IA agora. `estado`: 'livre' | 'perto' |
         'minuto' (a pergunta não cabe na cota deste minuto) | 'esgotada' | 'pausada' |
-        'sem_chave'."""
+        'instavel' (falhou no último minuto) | 'sem_chave'."""
         agora = agora or datetime.now(timezone.utc)
         limites = FitBotRotaService.limites(provedor)
         ate = FitBotRotaService._pausada_ate(provedor, agora)
@@ -137,6 +145,8 @@ class FitBotRotaService:
             estado = 'sem_chave'
         elif ate:
             estado = 'pausada'
+        elif CacheService.get(f'fitbot_instavel:{provedor}'):
+            estado = 'instavel'
         elif dia >= 1:
             estado = 'esgotada'
         elif ((limites.get('rpm') and usado['rpm'] >= limites['rpm'])
@@ -166,4 +176,4 @@ class FitBotRotaService:
         def em(*nomes):
             return [p for p in gratis if estados.get(p) in nomes]
         reserva = ['openai_reserva'] if 'openai_reserva' in com_chave else []
-        return em('livre') + em('perto') + reserva + em('minuto', 'esgotada')
+        return em('livre') + em('perto') + reserva + em('instavel') + em('minuto', 'esgotada')

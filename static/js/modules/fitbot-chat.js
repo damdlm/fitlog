@@ -163,7 +163,17 @@
         }
         setState('idle');
         if (!mensagensNaTela.length) mostrarRecepcao();
+        else mostrarFim();
         robo.abrir();
+    }
+
+    // Reabriu com conversa: começa na última mensagem. Escondida, a lista não
+    // guarda a rolagem, e neste momento a janela ainda não apareceu.
+    function mostrarFim() {
+        requestAnimationFrame(function () {
+            if (elMessages.clientHeight) elMessages.scrollTo({ top: elMessages.scrollHeight, behavior: 'instant' });
+            else if (elModal.classList.contains('show') || elModal.style.display !== 'none') mostrarFim();
+        });
     }
 
     /* ------------------------------------------------------------
@@ -300,6 +310,7 @@
         return passo('mensagem de ' + papel, function () { return porMensagem(papel, texto, imagemDataUrl, opcoes); });
     }
 
+    var lendoDoComeco = false;
     function porMensagem(papel, texto, imagemDataUrl, opcoes) {
         encerrarRecepcao();
         var bolha = document.createElement('div');
@@ -318,8 +329,21 @@
             bolha.appendChild(img);
         }
 
+        var noFim = elMessages.scrollHeight - elMessages.scrollTop - elMessages.clientHeight < 80;
         elMessages.appendChild(bolha);
-        elMessages.scrollTop = elMessages.scrollHeight;
+        // Resposta maior que a tela: mostra do começo (abaixo do robô), para ler
+        // sem ter de subir. O aviso que vem depois dela não puxa para o fim.
+        var alto = parseFloat(getComputedStyle(elMessages).paddingTop) || 0;
+        if (papel === 'bot' && !(opcoes && opcoes.restaurando) && bolha.offsetHeight > elMessages.clientHeight - alto) {
+            lendoDoComeco = true;
+            // No quadro seguinte: o "digitando..." acima dela ainda vai sumir.
+            requestAnimationFrame(function () {
+                elMessages.scrollTop = bolha.offsetTop - (bolha.offsetParent === elMessages ? 0 : elMessages.offsetTop) - alto;
+            });
+        } else if (papel !== 'aviso' || (noFim && !lendoDoComeco)) {
+            lendoDoComeco = false;
+            elMessages.scrollTop = elMessages.scrollHeight;
+        }
 
         if (!(opcoes && opcoes.restaurando)) {
             mensagensNaTela.push({ papel: papel, texto: imagemDataUrl && !texto ? '(foto enviada)' : texto });

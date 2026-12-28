@@ -178,8 +178,8 @@
                         <strong>{{ nomes_ia[ia.provedor] }}</strong>
                         <div class="fb-kpi-sub">{{ {'groq': 'texto', 'gemini': 'foto e reserva de texto', 'openai_reserva': 'reserva paga'}[ia.provedor] }}</div>
                     </div>
-                    <span class="badge {{ 'bg-secondary' if ia.provedor == 'openai_reserva' else {'livre': 'bg-success', 'perto': 'bg-warning text-dark', 'minuto': 'bg-warning text-dark', 'esgotada': 'bg-danger', 'pausada': 'bg-danger'}.get(ia.estado, 'bg-secondary') }}">
-                        {{- 'Reserva' if ia.provedor == 'openai_reserva' and ia.estado == 'livre' else {'livre': 'Em uso', 'perto': 'Perto do limite', 'minuto': 'Cheia neste minuto', 'esgotada': 'Cota do dia acabou', 'pausada': 'Pausada', 'sem_chave': 'Sem chave'}[ia.estado] -}}
+                    <span class="badge {{ 'bg-secondary' if ia.provedor == 'openai_reserva' else {'livre': 'bg-success', 'perto': 'bg-warning text-dark', 'minuto': 'bg-warning text-dark', 'esgotada': 'bg-danger', 'pausada': 'bg-danger', 'instavel': 'bg-danger'}.get(ia.estado, 'bg-secondary') }}">
+                        {{- 'Reserva' if ia.provedor == 'openai_reserva' and ia.estado == 'livre' else {'livre': 'Em uso', 'perto': 'Perto do limite', 'minuto': 'Cheia neste minuto', 'esgotada': 'Cota do dia acabou', 'pausada': 'Pausada', 'instavel': 'Falhou agora há pouco', 'sem_chave': 'Sem chave'}[ia.estado] -}}
                     </span>
                 </div>
                 {% if ia.pausada_ate %}<div class="fb-kpi-sub">volta em {{ ia.pausada_ate }}</div>{% endif %}

@@ -278,3 +278,31 @@ class TestConsumo:
         _chamadas('groq', 1, user=u)
         PrivacidadeService._apagar_rastros(u)
         assert FitBotChamada.query.filter(FitBotChamada.user_id.isnot(None)).count() == 0
+
+
+class TestIaForaDoAr:
+    def test_quem_falhou_vai_para_o_fim_da_fila_por_um_minuto(self, app, monkeypatch):
+        """Antes, cada pergunta esperava de novo os 20 s da IA muda."""
+        pedidos = []
+
+        def post(url, **k):
+            pedidos.append('groq' if 'groq' in url else 'gemini' if 'google' in url else 'openai')
+            if pedidos[-1] == 'groq':
+                raise svc.requests.exceptions.ReadTimeout('muda')
+            return _Resp(200, {'candidates': [{'content': {'parts': [{'text': 'oi!'}]}}]})
+        monkeypatch.setattr(svc._SESSION, 'post', post)
+        monkeypatch.setattr(svc, '_alertar_falha_provedor', lambda *a, **k: None)
+        assert FitBotService.get_resposta('oi')['ok'] and FitBotService.get_resposta('oi')['ok']
+        assert pedidos == ['groq', 'gemini', 'gemini']
+        assert Rota.situacao('groq')['estado'] == 'instavel'
+        assert Rota.ordem('texto') == ['gemini', 'openai_reserva', 'groq']   # ainda serve de último recurso
+        cache.clear()   # passou o minuto
+        assert Rota.ordem('texto')[0] == 'groq'
+
+    def test_resposta_vazia_da_openai_entra_no_gasto(self, app, monkeypatch):
+        app.config.update(GROQ_API_KEY=None, GEMINI_API_KEY=None)
+        monkeypatch.setattr(svc._SESSION, 'post', lambda *a, **k: _Resp(200, {
+            'choices': [{'message': {'content': ''}}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 800}}))
+        assert not FitBotService.get_resposta('oi')['ok']
+        chamada = FitBotChamada.query.one()
+        assert (chamada.provedor, chamada.sucesso, chamada.tokens_entrada, chamada.tokens_saida) == ('openai_reserva', False, 1000, 800)

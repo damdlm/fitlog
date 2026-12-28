@@ -914,7 +914,7 @@
                     </div>
 
                     <!-- Mensagens -->
-                    <div class="fitbot-messages" id="fitbotMessages">
+                    <div class="fitbot-messages" id="fitbotMessages" role="log" aria-label="Conversa com o FitBot">
                         {% set fitbot_nome = ((current_user.nome_completo or current_user.username or '').split() or [''])[0] if current_user.is_authenticated else '' %}
                         <div class="fitbot-recepcao" id="fitbotRecepcao" data-papel="{{ 'professor' if current_user.is_authenticated and current_user.is_professor() else 'aluno' }}">
                             <h2 class="fitbot-recepcao-titulo">Oi{% if fitbot_nome %}, {{ fitbot_nome }}{% endif %}! Eu sou o FitBot</h2>

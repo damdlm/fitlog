@@ -83,10 +83,10 @@ BACKOFF_BASE_SEGUNDOS = 0.5
 ALERTA_DEBOUNCE_SEGUNDOS = 60 * 60  # 1 hora
 
 
-# Perguntas ao mesmo tempo, por processo. O site tem 2 processos com 4
+# Perguntas ao mesmo tempo, por processo. O site tem 2 processos com 8
 # linhas de atendimento cada; uma pergunta ocupa a linha até a IA responder.
 # Sem este teto, 8 perguntas com a IA muda paravam o site inteiro por 80 s.
-VAGAS_IA = 2
+VAGAS_IA = 3
 # Com uma IA já tendo falhado, não começa outra depois deste tempo (o chat
 # desiste de esperar e a pergunta seguraria a vaga à toa).
 TEMPO_MAXIMO_TENTANDO_SEGUNDOS = 30
@@ -291,6 +291,7 @@ def _chamar_openai_reserva(system_instruction, mensagens_usuario, imagem_base64=
         })
         return False, None
 
+    dados = None
     try:
         dados = resp.json()
         texto_resposta = dados["choices"][0]["message"]["content"].strip()
@@ -298,7 +299,8 @@ def _chamar_openai_reserva(system_instruction, mensagens_usuario, imagem_base64=
             raise KeyError("resposta vazia")
     except (KeyError, IndexError, ValueError, AttributeError, TypeError) as e:
         logger.error("FitBot: resposta inesperada da reserva OpenAI: %s", e)
-        _registrar_uso_fitbot("openai_reserva", tempo_inicio, {"ok": False, "detalhe": f"resposta inesperada: {e}"})
+        _registrar_uso_fitbot("openai_reserva", tempo_inicio, {"ok": False, "detalhe": f"resposta inesperada: {e}"},
+                              *_tokens_openai(dados if isinstance(dados, dict) else {}))   # vazia, mas cobrada
         return False, None
 
     _registrar_uso_fitbot("openai_reserva", tempo_inicio, {"ok": True}, *_tokens_openai(dados))
@@ -573,6 +575,7 @@ class FitBotService:
             else:
                 resultado = chamadas[provedor]()
                 if not resultado["ok"] and resultado.get("aciona_reserva"):
+                    FitBotRotaService.marcar_instavel(provedor)
                     falharam.append((provedor.capitalize(), resultado["detalhe"]))
             if resultado["ok"]:
                 resposta = resultado["resposta"]
