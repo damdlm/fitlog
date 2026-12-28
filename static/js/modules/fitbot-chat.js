@@ -193,7 +193,7 @@
             // Menos que isso é a barra do navegador; com zoom, a conta não vale.
             var teclado = coberto > 120 && Math.abs(vv.scale - 1) < 0.05 && document.activeElement === elTextarea;
             if (teclado) { alturaTeclado = coberto; clearTimeout(espera); }
-            caber(teclado ? vv.height : 0, vv.offsetTop);
+            passo('ajustar ao teclado', function () { caber(teclado ? vv.height : 0, vv.offsetTop); });
         }
 
         vv.addEventListener('resize', ajustar);
@@ -291,7 +291,16 @@
     /* ------------------------------------------------------------
        Mensagens na tela
        ------------------------------------------------------------ */
+    // Anota no detector de travamentos (só o nome do passo, nunca o texto).
+    function passo(nome, fazer) {
+        return window.FitLogPassos ? window.FitLogPassos.medir('chat: ' + nome, fazer) : fazer();
+    }
+
     function adicionarMensagem(papel, texto, imagemDataUrl, opcoes) {
+        return passo('mensagem de ' + papel, function () { return porMensagem(papel, texto, imagemDataUrl, opcoes); });
+    }
+
+    function porMensagem(papel, texto, imagemDataUrl, opcoes) {
         encerrarRecepcao();
         var bolha = document.createElement('div');
         bolha.className = 'fitbot-msg from-' + papel;

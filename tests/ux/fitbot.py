@@ -3,6 +3,11 @@
 Uso:
     python -m tests.ux.fitbot             # todas
     python -m tests.ux.fitbot sem_rede    # só esta
+    python -m tests.ux.fitbot --parte 0/2 # metade delas (CI)
+
+O robô tem dois jeitos de desenhar (ver fitbot-robo.js): num worker ("fora") e
+na página ("página", reserva para aparelho antigo). As situações que dependem
+do desenho rodam nos dois: `sem_rede` e `sem_rede_na_pagina`.
 
 A IA nunca é chamada: a rota /fitbot/chat é respondida pelo teste. Sai com
 código 1 se algo falhar. Roda no CI junto de tests/ux/avaliacao_fisica.py.
@@ -14,12 +19,16 @@ from tests.ux.harness import Sessao
 
 CENA = '() => FitBotRobo.estado().cena'
 PARADO = '() => { const e = FitBotRobo.estado(); return e.presente && !e.ocupado && e.y === 0; }'
-VIDEOS_PARADOS = "[...document.querySelectorAll('#fitbotCena video')].every(v => v.paused)"
+VIDEOS_PARADOS = "(FitBotRobo.estado().parado && [...document.querySelectorAll('#fitbotCena video')].every(v => v.paused))"
+SEM_FORA = 'delete window.VideoDecoder;'
+DESENHO = 'fora'
 
 
 class Chat:
     def __init__(self, s, reduzido=False):
         self.s, self.pg, self.pendentes, self.sem_rede = s, s.entrar('ana'), [], False
+        if DESENHO == 'página':
+            self.pg.context.add_init_script(SEM_FORA)
         if reduzido:
             self.pg.emulate_media(reduced_motion='reduce')
         self.pg.context.route('**/fitbot/chat', lambda r: self.pendentes.append(r))
@@ -31,6 +40,7 @@ class Chat:
         if espera:
             self.cena('alo', 'tchau', 'saudacao')
             self.no_lugar()
+            assert self.estado()['desenho'] == DESENHO, self.estado()
 
     def fechar(self):
         self.pg.evaluate("bootstrap.Modal.getOrCreateInstance(document.getElementById('fitbotModal')).hide()")
@@ -259,41 +269,53 @@ def recepcao():
             c.conferir()
 
 
+def recorte(c):
+    """Quanto do robô está desenhado e se o canto ficou transparente (funciona com o desenho no worker)."""
+    return c.pg.evaluate("""() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const c = document.createElement('canvas'); c.width = 100; c.height = 150; const x = c.getContext('2d');
+        x.drawImage(document.getElementById('fitbotTela'), 0, 0, 100, 150);
+        const d = x.getImageData(0, 0, 100, 150).data; let cheio = 0; for (let i = 3; i < d.length; i += 4) cheio += d[i] > 128;
+        r([cheio / 15000, d[3]]); })))""")
+
+
 def desenho():
-    """O robô aparece recortado, com e sem aceleração gráfica"""
-    conta = """() => { const t = document.getElementById('fitbotTela'), c = document.createElement('canvas');
-        c.width = 100; c.height = 150; const x = c.getContext('2d');
-        return new Promise(r => requestAnimationFrame(() => setTimeout(() => { x.drawImage(t, 0, 0, 100, 150);
-            const d = x.getImageData(0, 0, 100, 150).data; let cheio = 0; for (let i = 3; i < d.length; i += 4) cheio += d[i] > 128;
-            r([cheio / 15000, d[3]]); }))); }"""
+    """O robô aparece recortado: no worker e, na página, com e sem aceleração gráfica"""
     with Sessao('cel') as s:
         c = Chat(s)
         c.pg.context.add_init_script("""const g = HTMLCanvasElement.prototype.getContext;
             HTMLCanvasElement.prototype.getContext = function (t, o) { return /webgl/.test(t) ? (window._semGL ? null :
                 g.call(this, t, Object.assign({}, o, { preserveDrawingBuffer: true }))) : g.call(this, t, o); };""")
-        for sem_gl in (False, True):
+        for sem_gl in (False,) if DESENHO == 'fora' else (False, True):
             c.pg.goto(s.url('/aluno/dashboard'))
             c.pg.evaluate('v => { window._semGL = v; }', sem_gl)
             c.abrir()
-            cheio, canto = c.pg.evaluate(conta)
-            assert .15 < cheio < .6 and canto == 0, (sem_gl, cheio, canto)
+            c.pg.wait_for_timeout(300)
+            cheio, canto = recorte(c)
+            assert .12 < cheio < .6 and canto == 0, (sem_gl, cheio, canto)
         c.conferir()
 
 
 def segundo_plano():
     """Volta a se mexer depois de o app ir para segundo plano ou perder a placa de vídeo"""
+    oculta = "v => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }"
     with Sessao('cel') as s:
         c = Chat(s)
         c.abrir()
-        c.pg.evaluate("document.querySelectorAll('#fitbotCena video').forEach(v => v.pause())")
-        c.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        c.pg.wait_for_function(f"() => !({VIDEOS_PARADOS})", timeout=3000)
-        c.pg.evaluate("""() => { const e = document.getElementById('fitbotTela').getContext('webgl').getExtension('WEBGL_lose_context');
-            e.loseContext(); setTimeout(() => e.restoreContext(), 500); }""")
-        c.pg.wait_for_timeout(1200)
-        assert not c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
+        for _ in range(3):
+            if DESENHO == 'página':   # o iPhone pausa os <video> por conta própria
+                c.pg.evaluate("document.querySelectorAll('#fitbotCena video').forEach(v => v.pause())")
+            c.pg.evaluate(oculta, True)
+            c.pg.wait_for_timeout(400)
+            assert c.pg.evaluate(VIDEOS_PARADOS)
+            c.pg.evaluate(oculta, False)
+            c.pg.wait_for_function(f"() => !({VIDEOS_PARADOS})", timeout=3000)
+        if DESENHO == 'página':
+            c.pg.evaluate("""() => { const e = document.getElementById('fitbotTela').getContext('webgl').getExtension('WEBGL_lose_context');
+                e.loseContext(); setTimeout(() => e.restoreContext(), 500); }""")
+            c.pg.wait_for_timeout(1200)
+            assert not c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
         antes = c.pg.evaluate(CENA)
-        c.pg.wait_for_function(f'a => ({CENA})() !== a', arg=antes, timeout=12000)
+        c.pg.wait_for_function(f'a => ({CENA})() !== a', arg=antes, timeout=20000)
         c.conferir()
 
 
@@ -464,7 +486,8 @@ def foto():
                 # Com a câmera por cima, o robô não segura vídeo nem placa de vídeo.
                 c.pg.wait_for_timeout(1500)
                 assert c.pg.evaluate("[...document.querySelectorAll('#fitbotCena video')].every(v => v.paused && !v.getAttribute('src'))")
-                assert c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
+                assert c.estado()['desenho'] is None if DESENHO == 'fora' else \
+                    c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
                 assert not c.pg.evaluate("FitBotRobo.estado().presente")
                 if digitando:   # desistiu da foto
                     c.pg.evaluate("document.getElementById('fitbotImageInput').dispatchEvent(new Event('cancel'))")
@@ -472,7 +495,8 @@ def foto():
                 escolha.value.set_files({'name': 'supino.png', 'mimeType': 'image/png', 'buffer': png})
                 c.pg.wait_for_selector('#fitbotImagePreview.is-visible')
                 c.pg.wait_for_function("() => FitBotRobo.estado().presente", timeout=15000)
-                assert not c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
+                assert c.estado()['desenho'] == 'fora' if DESENHO == 'fora' else \
+                    not c.pg.evaluate("document.getElementById('fitbotTela').getContext('webgl').isContextLost()")
                 c.perguntar('o que é isso?')
                 assert c.pendentes[0].request.post_data_json['imagem_base64'].startswith('/9j/')
                 c.responder()
@@ -521,7 +545,176 @@ def consentimento():
         assert not concordo.count()
 
 
-SITUACOES = [foto, sugestoes, falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento]
+# ---- Falhas do desenho fora da página ----
+# O código do worker é servido com um trecho antes, que finge o defeito.
+TRAVA_10S = "const fim = Date.now() + 10000; while (Date.now() < fim) {}"
+NO_WORKER = "if (typeof document === 'undefined') { %s }\n"
+
+
+def com_defeito(c, defeito, **resposta):
+    c.pg.context.unroute('**/fitbot-tela.js*')
+    codigo = open('static/js/modules/fitbot-tela.js', encoding='utf-8').read()
+    pedidos = []
+
+    def servir(r):
+        pedidos.append(1)   # o 1º é da página; os outros, do worker
+        r.fulfill(**(resposta if resposta and len(pedidos) > 1 else {'content_type': 'text/javascript', 'body': NO_WORKER % defeito + codigo}))
+    c.pg.context.route('**/fitbot-tela.js*', servir)
+    c.pg.goto(c.s.url('/aluno/dashboard'))
+
+
+def conversar(c):
+    """O chat responde, em qualquer estado do robô."""
+    c.perguntar('oi')
+    antes = c.pg.locator('.fitbot-msg.from-bot').count()
+    c.responder()
+    c.pg.wait_for_function("n => document.querySelectorAll('.fitbot-msg.from-bot').length > n", arg=antes, timeout=3000)
+
+
+def aparelho_sem_suporte():
+    """Aparelho que não aceita o desenho fora da página cai no jeito da página, sem erro"""
+    casos = {
+        'sem VideoDecoder no worker': 'delete self.VideoDecoder;',
+        'formato recusado': 'VideoDecoder.isConfigSupported = async () => ({ supported: false });',
+        'conferência dá erro': "VideoDecoder.isConfigSupported = async () => { throw new Error('x'); };",
+        'conferência nunca responde': 'VideoDecoder.isConfigSupported = () => new Promise(() => {});',
+        'sem WebGL no worker': 'OffscreenCanvas.prototype.getContext = () => null;',
+        'WebGL some na hora de desenhar': 'const g = OffscreenCanvas.prototype.getContext; let n = 0; OffscreenCanvas.prototype.getContext = function (...a) { return n++ ? null : g.apply(this, a); };',
+        'worker quebra ao abrir': "throw new Error('defeito de teste');",
+        'decodificador recusa sempre': "VideoDecoder.prototype.configure = () => { throw new DOMException('não', 'NotSupportedError'); };",
+        'decodificador nunca devolve imagem': 'VideoDecoder.prototype.decode = () => {};',
+    }
+    with Sessao('cel') as s:
+        c = Chat(s)
+        for caso, defeito in casos.items():
+            com_defeito(c, defeito)
+            c.abrir(espera=False)
+            conversar(c)
+            c.pg.wait_for_function("() => FitBotRobo.estado().presente && FitBotRobo.estado().desenho === 'página'", timeout=20000)
+            c.no_lugar()
+            c.fechar()
+            c.pg.wait_for_selector('#fitbotModal', state='hidden')
+            assert not [e for e in s.erros(c.pg) if 'defeito de teste' not in e], (caso, s.erros(c.pg))
+            c.pg.evaluate('sessionStorage.clear()')
+        # Nem a página recebeu o arquivo do desenho.
+        c.pg.context.unroute('**/fitbot-tela.js*')
+        c.pg.context.route('**/fitbot-tela.js*', lambda r: r.abort())
+        c.pg.goto(s.url('/aluno/dashboard'))
+        c.abrir(espera=False)
+        c.pg.wait_for_function("() => FitBotRobo.estado().presente && FitBotRobo.estado().desenho === 'página'", timeout=20000)
+        conversar(c)
+        # O arquivo do worker não chega (internet caiu entre a página e o chat).
+        com_defeito(c, '', status=503, body='')
+        c.abrir(espera=False)
+        c.pg.wait_for_function("() => FitBotRobo.estado().presente && FitBotRobo.estado().desenho === 'página'", timeout=20000)
+
+
+def decodificador_cai():
+    """O iPhone toma o decodificador no meio: o robô se refaz; se insistir, passa a desenhar na página"""
+    cai = """const D = VideoDecoder.prototype.decode; let n = 0;
+        VideoDecoder.prototype.decode = function (x) { if (%s) { this.close(); throw new DOMException('tomado', 'QuotaExceededError'); } return D.call(this, x); };"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        com_defeito(c, cai % '++n === 150')
+        c.abrir()
+        for _ in range(3):
+            antes = c.pg.evaluate(CENA)
+            c.pg.wait_for_function(f'a => ({CENA})() !== a', arg=antes, timeout=25000)
+        assert c.estado()['desenho'] == 'fora'
+        com_defeito(c, cai % '++n % 120 === 0')
+        c.abrir()
+        c.pg.wait_for_function("() => FitBotRobo.estado().desenho === 'página' && FitBotRobo.estado().presente", timeout=90000)
+        conversar(c)
+        c.conferir()
+
+
+def desenho_preso():
+    """O desenho prende por 10 s: o chat responde na hora, o robô sai de cena e o caso é relatado"""
+    prende = """const G = WebGLRenderingContext.prototype.texImage2D; let n = 0;
+        WebGLRenderingContext.prototype.texImage2D = function (...a) { if (++n === %d) { %s } return G.apply(this, a); };"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.pg.add_init_script("window.__relatos = []; navigator.sendBeacon = (u, fd) => { __relatos.push([fd.get('tipo'), fd.get('detalhes')]); return true; };")
+        for quando in (1, 40, 130):   # ao entrar; na primeira cena; depois
+            com_defeito(c, prende % (quando, TRAVA_10S))
+            c.pg.evaluate("""() => { window._pior = 0; let u = performance.now();
+                (function f() { requestAnimationFrame(f); const a = performance.now(); _pior = Math.max(_pior, a - u); u = a; })(); }""")
+            c.abrir(espera=False)
+            c.pg.wait_for_function("() => __relatos.some(r => r[0] === 'robo_parado')", timeout=30000)
+            conversar(c)
+            assert not c.estado()['presente'] and c.estado()['desenho'] is None
+            c.fechar()
+            c.pg.wait_for_selector('#fitbotModal', state='hidden')
+            c.abrir(espera=False)
+            conversar(c)
+            c.pg.wait_for_timeout(1000)
+            assert not c.estado()['presente'], 'devia ficar sem robô até recarregar'
+            pior, relatos = c.pg.evaluate('[_pior, __relatos]')
+            assert pior < 1500, ('a página parou junto', pior)
+            assert [r[0] for r in relatos] == ['robo_parado'] and 'chat: mensagem' in relatos[0][1] or quando == 1, relatos
+        c.conferir()
+
+
+def video_ruim():
+    """Arquivo pela metade, página no lugar do vídeo ou resposta 500: tenta de novo e entra quando melhora"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        inteiro = open('static/videos/fitbot/alo.mp4', 'rb').read()
+        for ruim in ({'body': inteiro[:200000]}, {'body': b'<html>login</html>' * 50}, {'body': b''}, {'status': 500, 'body': b'x'}):
+            estragado = [True]
+            c.pg.context.route('**/videos/fitbot/**', lambda r: r.fulfill(**ruim) if estragado[0] else r.continue_())
+            c.pg.goto(s.url('/aluno/dashboard'))
+            c.abrir(espera=False)
+            c.pg.wait_for_timeout(2500)
+            assert not c.estado()['presente']
+            conversar(c)
+            estragado[0] = False
+            c.pg.wait_for_function('() => FitBotRobo.estado().presente', timeout=20000)
+            assert c.estado()['desenho'] == 'fora'
+            c.pg.evaluate('sessionStorage.clear()')
+
+
+def passo_do_travamento():
+    """Se a página travar, o relato diz qual passo a segurou, sem levar o texto da conversa"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.pg.add_init_script("window.__relatos = []; navigator.sendBeacon = (u, fd) => { __relatos.push([fd.get('tipo'), fd.get('detalhes')]); return true; };")
+        c.pg.goto(s.url('/aluno/dashboard'))
+        c.abrir()
+        trava = "() => { const f = performance.now() + 6800; while (performance.now() < f) {} }"
+        c.pg.evaluate("""() => { const o = Node.prototype.appendChild; Node.prototype.appendChild = function (e) {
+            if (e.className === 'fitbot-msg from-user') { Node.prototype.appendChild = o; (%s)(); }
+            return o.call(this, e); }; }""" % trava)
+        c.pg.fill('#fitbotTextarea', 'segredo meu')
+        c.pg.click('#fitbotSendBtn')
+        c.pg.wait_for_function('() => __relatos.length', timeout=15000)
+        tipo, detalhes = c.pg.evaluate('__relatos[0]')
+        assert tipo == 'ui_travada' and 'Passo que segurou a página: chat: mensagem de user (6,' in detalhes, detalhes
+        assert 'segredo' not in detalhes
+        c.pg.goto(s.url('/aluno/dashboard'))
+        c.abrir()
+        c.pg.evaluate(trava)
+        c.pg.wait_for_function('() => __relatos.length', timeout=15000)
+        assert 'Nenhum passo anotado' in c.pg.evaluate('__relatos[0][1]')
+
+
+def _na_pagina(situacao):
+    def rodar():
+        global DESENHO
+        DESENHO = 'página'
+        try:
+            situacao()
+        finally:
+            DESENHO = 'fora'
+    rodar.__name__ = situacao.__name__ + '_na_pagina'
+    rodar.__doc__ = 'Desenho na página: ' + situacao.__doc__
+    return rodar
+
+
+# As que dependem do jeito de desenhar.
+DE_DESENHO = [conversa, toque, arrastar, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento, foto]
+SITUACOES = [foto, sugestoes, falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento,
+             aparelho_sem_suporte, decodificador_cai, desenho_preso, video_ruim, passo_do_travamento] + [_na_pagina(f) for f in DE_DESENHO]
 
 
 if __name__ == '__main__':

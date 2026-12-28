@@ -11,7 +11,9 @@
 
    Vídeos: cada quadro traz a cor em cima e a transparência embaixo
    (vídeo transparente não funciona igual no iPhone e no Android); o
-   desenho num canvas junta as duas. Todos começam e terminam parados na
+   desenho num canvas junta as duas (fitbot-tela.js), num processo à parte:
+   se prender, o robô para e o chat continua. Aparelho que não aceita usa os
+   <video> da página. Todos começam e terminam parados na
    mesma posição, por isso a troca no fim de um vídeo não aparece. No meio,
    ele dá uma pirueta e volta fazendo a cena nova.
    ============================================================ */
@@ -67,6 +69,7 @@
     var PASSEIO_CHANCE = 0.45;         // ao fim de um vídeo, sem nada acontecendo
     var PASSEIO_INTERVALO_MS = 9000;
     var DIGITANDO_INTERVALO_MS = 25000;
+    var SILENCIO_MAX_S = 4;            // worker mudo com a página viva
 
     var elPalcoTodo, elRobo, elPalco, elSombra, elBalao, elTela, pintor;
     var ativo, reserva, vAndar, desenhado = null;
@@ -78,9 +81,12 @@
     var pensando = false, recebendo = false, foraDoCanto = false, decidiu = false;
     var pedido = null;       // cena pedida por uma reação
     var caminhada = null, voo = null, arrasto = null, movimento = null;
-    var jaAbriu = false, ultimaCena = null, ultimoQuadro = 0;
+    var jaAbriu = false, ultimaCena = null, ultimoQuadro = 0, proximoQuadro = 0;
     var ultimaFalha = 0, ultimoPasseio = 0, ultimoDigitando = 0, irritadoAte = 0;
     var toques = [];
+    // Desenho fora da página: o worker, os três canais e há quanto tempo está mudo.
+    var fora = null, escolhendo = null, canais = [], silencio = 0, falhasFora = 0, jaFuncionou = false;
+    var semFora = false, desligado = false, solto = false;
     var placa = null;        // placa de vídeo solta enquanto a câmera está aberta
     var balaoTimeout = null, digitandoTimeout = null;
 
@@ -90,57 +96,18 @@
         return opcoes[Math.floor(Math.random() * opcoes.length)];
     }
 
+    // Anota no detector de travamentos o que estava sendo feito, e quanto levou.
+    function passo(nome, fazer, valor) {
+        return window.FitLogPassos ? FitLogPassos.medir('robô: ' + nome, fazer, valor) : fazer(valor);
+    }
+
     function limitar(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
     function menosMovimento() {
         return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
 
-    /* ---------------- Desenho: junta a cor e a transparência ---------------- */
-    function criarPintorGL(tela) {
-        var gl = tela.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
-        if (!gl) return null;
-        function parte(tipo, fonte) {
-            var s = gl.createShader(tipo);
-            gl.shaderSource(s, fonte);
-            gl.compileShader(s);
-            return s;
-        }
-        function montar() {
-            var p = gl.createProgram();
-            gl.attachShader(p, parte(gl.VERTEX_SHADER,
-                'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'));
-            gl.attachShader(p, parte(gl.FRAGMENT_SHADER,
-                'precision mediump float;uniform sampler2D t;varying vec2 v;void main(){' +
-                'vec3 c=texture2D(t,vec2(v.x,v.y*.498)).rgb;' +
-                'float m=smoothstep(.08,.92,texture2D(t,vec2(v.x,.502+v.y*.498)).r)*smoothstep(0.,.04,v.x)*smoothstep(0.,.04,1.-v.x);gl_FragColor=vec4(c*m,m);}'));
-            gl.linkProgram(p);
-            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false;
-            gl.useProgram(p);
-            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-            var a = gl.getAttribLocation(p, 'a');
-            gl.enableVertexAttribArray(a);
-            gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-            gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-            [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-                [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(function (c) {
-                gl.texParameteri(gl.TEXTURE_2D, c[0], c[1]);
-            });
-            return true;
-        }
-        if (!montar()) return null;
-        // O celular pode tomar a placa de vídeo de volta com o app em segundo plano.
-        tela.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
-        tela.addEventListener('webglcontextrestored', montar);
-        return function (video) {
-            if (gl.isContextLost()) return;
-            gl.viewport(0, 0, tela.width, tela.height);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        };
-    }
-
+    /* ---------------- Desenho na página: junta a cor e a transparência ---------------- */
     function criarPintor2D(tela) {
         var ctx = tela.getContext('2d');
         if (!ctx) return null;
@@ -157,13 +124,203 @@
         };
     }
 
-    var ultimoDesenho = { video: null, tempo: -1 };
+    // Copiar o vídeo antes de haver imagem nova pode prender a página: espera
+    // o aviso do navegador. Sem aviso por 1 s (vídeo recusado), desenha assim mesmo.
+    var ultimoDesenho = { video: null, tempo: -1, desde: 0 };
+    function avisarImagem(video) {
+        if (!video.requestVideoFrameCallback) return;
+        video.requestVideoFrameCallback(function () {
+            video._imagem = true;
+            avisarImagem(video);
+        });
+    }
     function desenhar() {
+        if (fora) {
+            if (ultimoDesenho.video !== desenhado && desenhado) desenhado.mostrar();
+            ultimoDesenho.video = desenhado;
+            return;
+        }
         if (!desenhado || desenhado.readyState < 2 || !pintor) return;
-        if (ultimoDesenho.video === desenhado && ultimoDesenho.tempo === desenhado.currentTime) return;
-        pintor(desenhado);
-        ultimoDesenho.video = desenhado;
+        if (ultimoDesenho.video !== desenhado) {
+            ultimoDesenho.video = desenhado;
+            ultimoDesenho.tempo = -1;
+            ultimoDesenho.desde = performance.now();
+        }
+        if (ultimoDesenho.tempo === desenhado.currentTime) return;
+        if (desenhado.requestVideoFrameCallback && !desenhado._imagem && performance.now() - ultimoDesenho.desde < 1000) return;
+        desenhado._imagem = false;
+        passo('desenhar', pintor, desenhado);
         ultimoDesenho.tempo = desenhado.currentTime;
+    }
+
+    /* ---------------- Desenho fora da página (fitbot-tela.js) ---------------- */
+    // Faz o papel de um <video> para o resto deste arquivo; quem toca é o worker.
+    function criarCanal(id) {
+        var base = 0, desde = 0, ritmo = 1, ordens = 0;
+        function mandar(op, extra) {
+            var m = extra || {};
+            m.op = op;
+            m.id = id;
+            ordens++;
+            fora.postMessage(m);
+        }
+        function agora() {
+            // Entre uma notícia e outra (200 ms), calcula; não passa muito disso.
+            return canal.paused ? base : base + Math.min(0.5, (performance.now() - desde) / 1000) * ritmo;
+        }
+        function marcar(t) { base = t; desde = performance.now(); }
+        var canal = {
+            fora: true, paused: true, ended: false, duration: 0, loop: false,
+            play: function () {
+                if (canal.ended) canal.voltar();
+                marcar(agora());
+                canal.paused = false;
+                mandar('tocar', { ritmo: ritmo });
+            },
+            pause: function () {
+                if (canal.paused) return;
+                marcar(agora());
+                canal.paused = true;
+                mandar('pausar');
+            },
+            voltar: function () {
+                canal.paused = true;
+                canal.ended = false;
+                marcar(0);
+                mandar('inicio');
+            },
+            mostrar: function () { mandar('mostrar'); },
+            baixar: function (url) {
+                canal.paused = true;
+                canal.ended = false;
+                ritmo = 1;
+                marcar(0);
+                mandar('carregar', { ficha: canal._ficha, url: url, loop: canal.loop, denovo: ultimaFalha > 0 && Date.now() - ultimaFalha < 60000 });
+            },
+            largar: function () {
+                canal.paused = true;
+                mandar('esvaziar', { ficha: canal._ficha });
+            },
+            noticia: function (n) {
+                if (n.n !== ordens) return;
+                marcar(n.t);
+                if (n.fim) canal.ended = canal.paused = true;
+            },
+            acabar: function () { canal.ended = canal.paused = true; },
+        };
+        Object.defineProperty(canal, 'currentTime', { get: agora });
+        Object.defineProperty(canal, 'playbackRate', { set: function (r) {
+            marcar(agora());
+            ritmo = r;
+            if (!canal.paused) mandar('tocar', { ritmo: r });
+        } });
+        return canal;
+    }
+
+    function aoOuvir(evt) {
+        var m = evt.data, canal = canais[m.id];
+        silencio = 0;
+        if (m.vivo) {
+            for (var id in m.canais) canais[id].noticia(m.canais[id]);
+        } else if (m.semTela) desistirDeFora();
+        else if (canal && canal._ficha === m.ficha) {
+            if (m.pronto) {
+                jaFuncionou = true;
+                canal.duration = m.duracao;
+                if (canal._aoPronto) canal._aoPronto();
+            } else if (m.falha) {
+                if (m.falha === 'decodificador' && (!jaFuncionou || ++falhasFora >= 3)) { desistirDeFora(); return; }
+                // O que estava na tela para onde está; o próximo assume.
+                if (canal === desenhado) canal.acabar();
+                if (canal._aoFalhar) canal._aoFalhar();
+            }
+        }
+    }
+
+    // Decide uma vez por página onde desenhar. `continuar` é chamado já ou,
+    // se for preciso perguntar ao worker, em seguida.
+    function escolherDesenho(continuar) {
+        if (pintor || fora) { continuar(); return; }
+        if (escolhendo) escolhendo.terminate();
+        var novo = null, limite = null;
+        if (!semFora && window.Worker && window.VideoDecoder && elTela.transferControlToOffscreen) {
+            try { novo = new Worker(window.FitBotTela.url); } catch (e) { novo = null; }
+        }
+        if (!novo) { usarPagina(); continuar(); return; }
+        escolhendo = novo;
+        function decidir(pode) {
+            if (escolhendo !== novo) return;
+            escolhendo = null;
+            clearTimeout(limite);
+            if (pode) usarFora(novo); else { novo.terminate(); usarPagina(); }
+            continuar();
+        }
+        novo.onmessage = function (evt) { decidir(evt.data.pode); };
+        novo.onerror = function (evt) { evt.preventDefault(); decidir(false); };
+        limite = setTimeout(decidir, 3000, false);
+        novo.postMessage({ op: 'conferir' });
+    }
+
+    function usarFora(worker) {
+        fora = worker;
+        silencio = 0;
+        canais = [criarCanal(0), criarCanal(1), criarCanal(2)];
+        fora.onmessage = aoOuvir;
+        fora.onerror = function (evt) { evt.preventDefault(); desistirDeFora(); };
+        var tela = elTela.transferControlToOffscreen();
+        fora.postMessage({ op: 'tela', tela: tela }, [tela]);
+        usarVideos(canais);
+    }
+
+    function usarPagina() {
+        // Sem fitbot-tela.js (a internet falhou ao abrir a página), vai o jeito mais simples.
+        pintor = (window.FitBotTela && window.FitBotTela.criarPintor(elTela)) || criarPintor2D(elTela);
+        var videos = elPalcoTodo.querySelectorAll('video');
+        for (var i = 0; i < videos.length; i++) {
+            if (!videos[i]._avisando) avisarImagem(videos[i]);
+            videos[i]._avisando = true;
+        }
+        usarVideos(videos);
+    }
+
+    function usarVideos(lista) {
+        ativo = lista[0];
+        reserva = lista[1];
+        vAndar = lista[2];
+        vAndar.loop = true;
+        ultimoDesenho.video = null;
+    }
+
+    // Um canvas entregue ao worker não volta: põe outro igual no lugar.
+    function encerrarFora() {
+        if (escolhendo) { escolhendo.terminate(); escolhendo = null; }
+        if (!fora) return;
+        fora.terminate();
+        fora = null;
+        ativo = reserva = vAndar = desenhado = null;
+        var nova = elTela.cloneNode(false);
+        elTela.replaceWith(nova);
+        elTela = nova;
+    }
+
+    // O aparelho dizia que aceitava, mas falhou: passa a desenhar na página.
+    function desistirDeFora() {
+        var estava = aberto;
+        robo.fechar();
+        encerrarFora();
+        semFora = true;
+        if (estava) robo.abrir();
+    }
+
+    // O worker emudeceu com a página viva: o desenho prendeu. Desenhar na
+    // página prenderia o chat junto, então fica sem robô até recarregar.
+    function vigiarFora(dt) {
+        silencio += dt;
+        if (!fora || silencio < SILENCIO_MAX_S) return;
+        robo.fechar();
+        encerrarFora();
+        desligado = true;
+        if (window.FitLogPassos) FitLogPassos.relatar('robo_parado', 'O desenho do robô parou de responder; o chat seguiu sem ele');
     }
 
     /* ---------------- Onde ele está ---------------- */
@@ -228,13 +385,18 @@
 
     /* ---------------- Vídeos: um aparece, o outro carrega ---------------- */
     function tocar(video) {
-        var p = video.play();
+        var p = passo('tocar', function () { return video.play(); });
         if (p && p.catch) p.catch(function () {});
     }
 
     // Parado no primeiro quadro: sem isso o vídeo surge por um instante no
     // meio do movimento.
     function voltarAoInicio(video, continuar) {
+        if (video.fora) {
+            video.voltar();
+            continuar();
+            return;
+        }
         video.pause();
         if (video.currentTime < 0.02 && !video.seeking) {
             continuar();
@@ -265,7 +427,7 @@
         video._pronto = false;
 
         function falhou() {
-            video.removeEventListener('error', falhou);
+            if (!video.fora) video.removeEventListener('error', falhou);
             if (video._ficha !== ficha) return;
             video._cena = null;
             ultimaFalha = Date.now();
@@ -280,8 +442,18 @@
                 if (aoPronto) aoPronto();
             });
         }
+        var url = PASTA_VIDEOS + cena + '.mp4?v=' + VERSAO_VIDEOS;
+        if (video.fora) {
+            video._aoFalhar = falhou;
+            video._aoPronto = function () {
+                video._pronto = true;
+                if (aoPronto) aoPronto();
+            };
+            video.baixar(url);
+            return;
+        }
         video.addEventListener('error', falhou);
-        video.src = PASTA_VIDEOS + cena + '.mp4?v=' + VERSAO_VIDEOS;
+        passo('carregar ' + cena, function () { video.src = url; });
         // Toca já, escondido, só para o navegador ter o primeiro quadro. Tem de
         // ser aqui, sem esperar evento: o iPhone não baixa as imagens antes do
         // play e, com pouca energia, só o aceita dentro do toque da pessoa. Se
@@ -294,7 +466,7 @@
         video._ficha = (video._ficha || 0) + 1;
         video._cena = null;
         video._pronto = false;
-        video.pause();
+        if (video.fora) video.largar(); else video.pause();
     }
 
     function preparar() {
@@ -307,6 +479,7 @@
         ativo = reserva;
         reserva = antigo;
         ultimaCena = ativo._cena;
+        passo('trocar para ' + ultimaCena, function () {});
         ativo._pronto = false;
         decidiu = false;
         desenhado = ativo;
@@ -332,6 +505,7 @@
     function reagir(cena, calmo) {
         if (!aberto) return;
         pedido = { cena: cena, calmo: !!calmo || menosMovimento() };
+        if (!ativo) return;                      // ainda abrindo: liberar() atende
         if (caminhada) caminhada.parar = true;   // para no próximo passo
         atender();
     }
@@ -592,13 +766,15 @@
     /* ---------------- A cada quadro ---------------- */
     function viver(agora) {
         if (!aberto) return;
-        requestAnimationFrame(viver);
+        cancelAnimationFrame(proximoQuadro);   // nunca dois laços
+        proximoQuadro = requestAnimationFrame(viver);
         var dt = Math.min(0.05, Math.max(0, (agora - ultimoQuadro) / 1000));
         ultimoQuadro = agora;
         if (caminhada) continuarCaminhada(dt);
         if (voo) continuarVoo(dt);
         decidir();
         desenhar();
+        vigiarFora(dt);
     }
 
     // O que fazer agora? Pelo tempo do próprio vídeo, e não por relógio: se
@@ -642,11 +818,36 @@
             x = casa();
             posicionar(0);
             trocar();
+            liberar();
             return;
         }
         x = larguraTotal + 8;
         posicionar(0);
         andar(casa());
+    }
+
+    function comecar() {
+        presente = ocupado = decidiu = foraDoCanto = false;
+        ordem++;
+        desenhado = null;
+        ultimoPasseio = Date.now();
+        ultimoQuadro = performance.now();
+        silencio = 0;
+        ultimoDesenho.video = null;
+        if (fora) fora.postMessage({ op: 'acordado', sim: true });
+        if (!fora && !ativo.src) ativo.load();   // no toque: libera este também para tocar depois
+        if (!vAndar._cena) carregar(vAndar, 'andar');
+        carregar(reserva, jaAbriu ? sortear(['alo', 'tchau', 'saudacao'], ultimaCena) : 'alo');
+        jaAbriu = true;
+        viver(ultimoQuadro);
+        // "pensando" é a reação mais urgente: deixa baixado, menos para
+        // quem pediu economia de dados.
+        var o = ordem, rede = navigator.connection;
+        setTimeout(function () {
+            if (o === ordem && !(rede && rede.saveData) && window.fetch) {
+                fetch(PASTA_VIDEOS + 'pensando.mp4?v=' + VERSAO_VIDEOS).then(function (r) { return r.blob(); }).catch(function () {});
+            }
+        }, 2500);
     }
 
     /* ---------------- O que o chat chama ---------------- */
@@ -669,40 +870,24 @@
             elRobo.addEventListener('pointercancel', aoSoltar);
             // O iPhone pausa os vídeos quando o app vai para segundo plano.
             document.addEventListener('visibilitychange', acordar);
+            // O worker não é pausado junto com a página: sem isso ele seguiria
+            // desenhando em segundo plano.
+            document.addEventListener('visibilitychange', function () {
+                if (!fora || !aberto) return;
+                if (document.hidden && desenhado) desenhado.pause();
+                fora.postMessage({ op: 'acordado', sim: !document.hidden });
+            });
             window.addEventListener('resize', aoMudarTamanho);
             if (window.ResizeObserver) new ResizeObserver(aoMudarTamanho).observe(elRobo);
         },
         abrir: function () {
             if (!elPalcoTodo) return;
+            if (desligado) return;
             if (aberto) robo.fechar();   // reabriu antes de terminar de fechar
-            if (!pintor) {
-                // Só ao abrir o chat pela primeira vez: quem nunca abre não paga por isso.
-                pintor = criarPintorGL(elTela) || criarPintor2D(elTela);
-                var videos = elPalcoTodo.querySelectorAll('video');
-                ativo = videos[0];
-                reserva = videos[1];
-                vAndar = videos[2];
-                vAndar.loop = true;
-            }
             aberto = true;
-            presente = ocupado = decidiu = foraDoCanto = false;
-            ordem++;
-            desenhado = null;
-            ultimoPasseio = Date.now();
-            ultimoQuadro = performance.now();
-            if (!ativo.src) ativo.load();   // no toque: libera este também para tocar depois
-            if (!vAndar._cena) carregar(vAndar, 'andar');
-            carregar(reserva, jaAbriu ? sortear(['alo', 'tchau', 'saudacao'], ultimaCena) : 'alo');
-            jaAbriu = true;
-            requestAnimationFrame(viver);
-            // "pensando" é a reação mais urgente: deixa baixado, menos para
-            // quem pediu economia de dados.
-            var o = ordem, rede = navigator.connection;
-            setTimeout(function () {
-                if (o === ordem && !(rede && rede.saveData) && window.fetch) {
-                    fetch(PASTA_VIDEOS + 'pensando.mp4?v=' + VERSAO_VIDEOS).then(function (r) { return r.blob(); }).catch(function () {});
-                }
-            }, 2500);
+            var o = ordem;
+            // Só ao abrir o chat: quem nunca abre não paga por isso.
+            escolherDesenho(function () { if (aberto && o === ordem) comecar(); });
         },
         // Recepção (chat sem conversa): fica no centro do palco. Ao começar a
         // conversa, vai para o canto.
@@ -727,23 +912,25 @@
             if (presente) voar(larguraTotal + 8, 0, 300, 9, function () {});
         },
         fechar: function () {
+            if (!elPalcoTodo) return;
             aberto = presente = false;
             ordem++;
             ocupado = pensando = false;
             pedido = caminhada = voo = arrasto = null;
             toques = [];
             clearTimeout(digitandoTimeout);
-            if (!pintor) return;
             calar();
             elRobo.classList.remove('is-segurado');
             elPalco.classList.remove('is-atento');
             elPalcoTodo.classList.remove('is-presente');
             if (movimento) { movimento.onfinish = null; movimento.cancel(); movimento = null; }
+            if (!ativo) return;
             esvaziar(ativo);
             esvaziar(reserva);
             // A caminhada continua carregada para a próxima vez.
             if (vAndar._pronto) voltarAoInicio(vAndar, function () {});
             else esvaziar(vAndar);
+            if (fora) fora.postMessage({ op: 'acordado', sim: false });
         },
         // A câmera do celular vai abrir por cima do chat: além de parar, solta
         // os vídeos e a placa de vídeo, que ela pode precisar. "voltar" traz
@@ -751,6 +938,9 @@
         soltarTudo: function () {
             if (!aberto) return;
             robo.fechar();
+            solto = true;
+            encerrarFora();
+            if (!pintor) return;
             [ativo, reserva, vAndar].forEach(function (v) {
                 esvaziar(v);
                 v.removeAttribute('src');
@@ -761,7 +951,8 @@
             if (placa) placa.loseContext();
         },
         voltar: function () {
-            if (aberto || !pintor) return;
+            if (aberto || !solto) return;
+            solto = false;
             if (placa) placa.restoreContext();
             placa = null;
             robo.abrir();
@@ -800,6 +991,7 @@
         // Para os testes (tests/ux/fitbot.py).
         estado: function () {
             return {
+                desenho: fora ? 'fora' : pintor ? 'página' : null, parado: !aberto || !desenhado || desenhado.paused,
                 presente: presente, ocupado: ocupado, x: x, y: y, minX: minX(), maxX: maxX(), total: larguraTotal, largura: largura,
                 cena: !presente || !desenhado ? null : (desenhado === vAndar ? (caminhada ? 'andar' : 'parado') : ativo._cena),
             };

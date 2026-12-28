@@ -213,6 +213,50 @@
         }
     }
 
+    // =============================================
+    // Diário de passos: o que a página fazia quando travou
+    // =============================================
+    // medir(nome, fn, valor) roda fn(valor) e guarda quanto levou. O nome
+    // nunca leva conteúdo digitado pela pessoa.
+    var passos = [];
+    window.FitLogPassos = {
+        medir: function (nome, fazer, valor) {
+            var inicio = performance.now(), ultimo = passos[passos.length - 1];
+            try {
+                return fazer(valor);
+            } finally {
+                var levou = performance.now() - inicio;
+                // Repetido (o desenho, 24 vezes por segundo) ocupa um lugar só.
+                if (ultimo && ultimo.nome === nome && ultimo.levou < 300) {
+                    ultimo.fim = inicio + levou;
+                    ultimo.levou = levou;
+                } else {
+                    passos.push({ nome: nome, fim: inicio + levou, levou: levou });
+                    if (passos.length > 10) passos.shift();
+                }
+            }
+        },
+        relatar: function (tipo, mensagem) {
+            enviarRelato(tipo, mensagem, descreverPassos(performance.now(), 0));
+        }
+    };
+
+    function segundos(ms) { return (ms / 1000).toFixed(1).replace('.', ',') + ' s'; }
+
+    function descreverPassos(agora, gap) {
+        if (!passos.length) return null;
+        var pior = null;
+        passos.forEach(function (p) {
+            if (p.fim >= agora - gap && (!pior || p.levou > pior.levou)) pior = p;
+        });
+        var texto = !gap ? '' : pior && pior.levou > gap / 2
+            ? 'Passo que segurou a página: ' + pior.nome + ' (' + segundos(pior.levou) + ')\n'
+            : 'Nenhum passo anotado segurou a página.\n';
+        return texto + 'Últimos passos: ' + passos.map(function (p) {
+            return p.nome + ' (há ' + segundos(agora - p.fim) + ', levou ' + Math.round(p.levou) + ' ms)';
+        }).join('; ');
+    }
+
     var errosRecentes = [];
     function registrarErroEDecidir(tipo, mensagem, detalhes) {
         enviarRelato(tipo, mensagem, detalhes);
@@ -357,8 +401,9 @@
         }
 
         if (!document.hidden && gap > FREEZE_REPORT_MS) {
+            var diario = descreverPassos(performance.now(), gap);
             conferirTravamento(gap, function () {
-                enviarRelato('ui_travada', 'UI travada por ' + Math.round(gap) + 'ms', null);
+                enviarRelato('ui_travada', 'UI travada por ' + Math.round(gap) + 'ms', diario);
                 if (gap > FREEZE_RELOAD_MS) {
                     confirmarTravamentoAntesDeRecarregar();
                 }

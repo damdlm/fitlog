@@ -42,7 +42,7 @@ RETENCAO_DIAS = 30
 INTERVALO_MINIMO_TRATADO_S = 60
 _ultimo_tratado = {}
 
-TIPOS_FRONTEND_VALIDOS = {'js_error', 'promise_rejeitada', 'ui_travada', 'crash_anterior'}
+TIPOS_FRONTEND_VALIDOS = {'js_error', 'promise_rejeitada', 'ui_travada', 'crash_anterior', 'robo_parado'}
 
 FUSO_BR = ZoneInfo('America/Sao_Paulo')
 
