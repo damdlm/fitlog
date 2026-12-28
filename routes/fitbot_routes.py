@@ -61,6 +61,12 @@ def _chave_por_usuario_fitbot():
     return f"fitbot-chat-user-{current_user.id}"
 
 
+# Antes da autorização, a rota só devolve o pedido dela, sem chamar a IA:
+# não gasta uma das mensagens do minuto.
+def _sem_autorizacao():
+    return not PrivacidadeService.tem_consentimento_fitbot(current_user.id)
+
+
 @fitbot_bp.route("/dados")
 @login_required
 def dados_para_sugestoes():
@@ -71,8 +77,10 @@ def dados_para_sugestoes():
 
 @fitbot_bp.route("/chat", methods=["POST"])
 @login_required
-@limiter.limit(lambda: current_app.config.get("FITBOT_LIMITE_GLOBAL", "12 per minute"), key_func=_chave_global_fitbot)
-@limiter.limit("4 per minute", key_func=_chave_por_usuario_fitbot)
+@limiter.limit(lambda: current_app.config.get("FITBOT_LIMITE_GLOBAL", "12 per minute"),
+               key_func=_chave_global_fitbot, exempt_when=_sem_autorizacao)
+@limiter.limit(lambda: current_app.config.get("FITBOT_LIMITE_USUARIO", "8 per minute"),
+               key_func=_chave_por_usuario_fitbot, exempt_when=_sem_autorizacao)
 def chat():
     """
     Recebe uma mensagem (e opcionalmente uma foto em base64) e devolve

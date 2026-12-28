@@ -137,3 +137,32 @@ def test_link_no_menu_e_no_monitoramento(client, app):
     _admin(app, 'admin_fitbot_menu')
     _login(client, 'admin_fitbot_menu')
     assert 'href="/admin/fitbot"' in client.get('/admin/monitoramento').get_data(as_text=True)
+
+
+def test_limite_por_minuto_diz_quanto_esperar_e_nao_conta_a_autorizacao(client, app, ia_ok):
+    from extensions import limiter
+    from services.privacidade_service import PrivacidadeService, TIPO_FITBOT
+    with app.app_context():
+        uid = _criar_usuario('por_minuto').id
+        _criar_usuario('por_minuto_2')
+        PrivacidadeService.registrar_consentimento(uid, TIPO_FITBOT, concedido=False)
+    antes, limiter.enabled = limiter.enabled, True
+    try:
+        limiter.reset()
+        _login(client, 'por_minuto')
+        for _ in range(10):   # sem autorização: nunca é recusado nem conta
+            r = _perguntar(client)
+            assert r.status_code == 200 and r.get_json()['consentimento_necessario']
+        with app.app_context():
+            PrivacidadeService.registrar_consentimento(uid, TIPO_FITBOT, concedido=True)
+        assert [_perguntar(client).status_code for _ in range(10)] == [200] * 8 + [429] * 2
+        r = _perguntar(client).get_json()
+        assert 1 <= r['espere_s'] <= 60 and 'limite_atingido' not in r
+        assert len(ia_ok) == 8
+        # As recusas de um não tiram a vez do outro.
+        client.get('/auth/logout')
+        _login(client, 'por_minuto_2')
+        assert _perguntar(client).status_code == 200
+    finally:
+        limiter.reset()
+        limiter.enabled = antes

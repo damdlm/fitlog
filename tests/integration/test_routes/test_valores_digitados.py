@@ -105,7 +105,7 @@ def test_resposta_vazia_das_duas_ias_vira_aviso(client, ia, monkeypatch):
 
 
 def test_muitas_perguntas_no_minuto_explica_em_json(client, ia):
-    r = [client.post('/fitbot/chat', json={'mensagem': 'oi'}) for _ in range(5)][-1]
+    r = [client.post('/fitbot/chat', json={'mensagem': 'oi'}) for _ in range(9)][-1]
     assert r.status_code == 429 and 'Espere um pouco' in r.get_json()['resposta']
 
 

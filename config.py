@@ -263,6 +263,9 @@ class Config:
     # (30 e 15 RPM). Ao contratar plano pago, suba este valor pela
     # variável de ambiente (ex.: "60 per minute") -- sem mexer em código.
     FITBOT_LIMITE_GLOBAL = os.getenv('FITBOT_LIMITE_GLOBAL', '12 per minute')
+    # Por pessoa, dentro do teto acima: sobra espaço para os outros. O gasto é
+    # controlado pelas cotas diárias e pelo teto mensal (Admin > FitBot).
+    FITBOT_LIMITE_USUARIO = os.getenv('FITBOT_LIMITE_USUARIO', '8 per minute')
     # Limite de saída do FitBot (Groq). Nos gpt-oss o raciocínio conta
     # nesse limite -- com 500 a resposta podia vir cortada ou vazia.
     FITBOT_MAX_TOKENS = int(os.getenv('FITBOT_MAX_TOKENS', '1500'))

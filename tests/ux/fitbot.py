@@ -460,6 +460,49 @@ def falhas_do_servidor():
         c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
 
 
+def muitas_mensagens():
+    """Limite por minuto: um aviso só, com contagem; o envio volta sozinho e a pergunta fica no campo"""
+    with Sessao('cel') as s:
+        c = Chat(s)
+        c.abrir()
+        botao = c.pg.locator('#fitbotSendBtn')
+        bolhas = "() => [...document.querySelectorAll('.fitbot-msg:not(.fitbot-typing)')].map(m => m.innerText)"
+        # Recusa logo na primeira pergunta: a recepção continua lá.
+        for com_conversa in (False, True):
+            if com_conversa:
+                c.perguntar('oi')
+                c.responder()
+                c.pg.wait_for_selector('.fitbot-msg.from-bot >> text=Certo!')
+            antes = c.pg.evaluate(bolhas)
+            for _ in range(2):
+                c.perguntar('Bora')
+                c.pendentes.pop(0).fulfill(status=429, json={'ok': False, 'resposta': 'Muitos pedidos.', 'espere_s': 3})
+                c.pg.wait_for_selector('#fitbotEspera >> text=/Espere [123] segundo/')
+                assert botao.is_disabled() and c.pg.input_value('#fitbotTextarea') == 'Bora'
+                assert c.pg.evaluate(bolhas) == antes, 'a recusa virou balão'
+                # Enter e sugestão também esperam.
+                c.pg.evaluate("document.getElementById('fitbotForm').requestSubmit()")
+                if not com_conversa:
+                    c.pg.locator('.fitbot-sugestao').first.click()
+                c.pg.wait_for_timeout(300)
+                assert not c.pendentes and c.pg.evaluate(bolhas) == antes
+                c.pg.wait_for_selector('#fitbotEspera', state='hidden', timeout=5000)
+                assert botao.is_enabled()
+            assert c.pg.locator('#fitbotRecepcao').is_visible() != com_conversa
+        # Já escrevia outra coisa: não perde nem uma nem outra.
+        c.perguntar('primeira')
+        c.pg.fill('#fitbotTextarea', 'segunda')
+        c.pendentes.pop(0).fulfill(status=429, json={'ok': False, 'resposta': 'x', 'espere_s': 1})
+        c.pg.wait_for_selector('#fitbotEspera', state='visible')
+        assert c.pg.input_value('#fitbotTextarea') == 'segunda' and c.pg.evaluate(bolhas)[-1] == 'primeira'
+        c.pg.wait_for_selector('#fitbotEspera', state='hidden', timeout=5000)
+        c.pg.click('#fitbotSendBtn')
+        c.pg.wait_for_timeout(300)
+        assert [h['texto'] for h in c.pendentes[0].request.post_data_json['historico']] == ['oi', 'Certo!']
+        c.responder()
+        assert not [e for e in s.erros(c.pg) if 'status of 429' not in e], s.erros(c.pg)
+
+
 def foto():
     """Tocar na câmera abre a escolha de foto, que vai na pergunta; iPhone mostra o menu, Android vai direto à câmera"""
     import struct
@@ -713,7 +756,7 @@ def _na_pagina(situacao):
 
 # As que dependem do jeito de desenhar.
 DE_DESENHO = [conversa, toque, arrastar, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento, foto]
-SITUACOES = [foto, sugestoes, falhas_do_servidor, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento,
+SITUACOES = [foto, sugestoes, falhas_do_servidor, muitas_mensagens, limite_de_letras, consentimento, conversa, assuntos, toque, arrastar, recepcao, teclado, passeio, sem_rede, abrir_e_fechar, desenho, segundo_plano, video_bloqueado, menos_movimento,
              aparelho_sem_suporte, decodificador_cai, desenho_preso, video_ruim, passo_do_travamento] + [_na_pagina(f) for f in DE_DESENHO]
 
 

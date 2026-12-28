@@ -521,8 +521,20 @@
     color: var(--fl-c-txt2, #555);
 }
 
-.fitbot-limite[hidden] {
+.fitbot-limite[hidden],
+.fitbot-espera[hidden] {
     display: none;
+}
+
+/* Muitas mensagens no mesmo minuto: contagem até poder enviar de novo */
+.fitbot-espera {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--fl-c-txt2, #555);
 }
 
 .fitbot-image-preview img {

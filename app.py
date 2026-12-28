@@ -1,6 +1,8 @@
+import math
 import os
 import re
 import sys
+import time
 import secrets
 import logging
 from logging.handlers import RotatingFileHandler
@@ -1220,7 +1222,12 @@ def create_app(config_class=None):
             # Em JSON, com o motivo: a tela lê "erro" (ou "resposta", no
             # FitBot). Com o texto cru, ela dizia que faltava conexão.
             aviso = 'Muitos pedidos em pouco tempo. Espere um pouco e tente de novo.'
-            resposta = jsonify({'ok': False, 'erro': aviso, 'resposta': aviso})
+            corpo = {'ok': False, 'erro': aviso, 'resposta': aviso}
+            if caminho == '/fitbot/chat' and limiter.current_limit:
+                # O chat mostra a contagem até poder enviar de novo.
+                falta = math.ceil(limiter.current_limit.reset_at - time.time())
+                corpo['espere_s'] = max(1, min(60, falta))
+            resposta = jsonify(corpo)
             resposta.status_code = 429
             return resposta
         if caminho.startswith(("/billing/", "/exercicios-media/", "/professores-media/")):

@@ -935,6 +935,11 @@
                             <button type="button" class="btn btn-sm btn-link text-danger ms-auto" id="fitbotImageRemoveBtn">Remover</button>
                         </div>
                         <small class="fitbot-limite" id="fitbotLimite" role="status" hidden>Chegou ao limite de 1.000 caracteres.</small>
+                        <div class="fitbot-espera" id="fitbotEspera" hidden>
+                            <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                            <span id="fitbotEsperaTexto" role="status"></span>
+                            <span id="fitbotEsperaTempo" aria-hidden="true"></span>
+                        </div>
                         <form id="fitbotForm" class="fitbot-input-row">
                             <!-- O toque cai no próprio campo de arquivo (transparente, sobre o ícone):
                                  aberto por JavaScript e escondido, o iPhone pode não abrir a câmera. -->

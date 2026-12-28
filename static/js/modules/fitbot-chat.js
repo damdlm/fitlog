@@ -458,9 +458,9 @@
         if (el) el.hidden = elTextarea.value.length < elTextarea.maxLength;
     }
 
-    // Devolve false se já há uma pergunta em andamento.
+    // Devolve false se já há uma pergunta em andamento ou se precisa esperar.
     function enviarPergunta(texto, imagem) {
-        if (elWidget.classList.contains('is-thinking')) return false;
+        if (elWidget.classList.contains('is-thinking') || esperaAte > Date.now()) return false;
 
         adicionarMensagem('user', texto || '(foto enviada)', imagem);
 
@@ -483,6 +483,46 @@
         }
         setState('error');
         robo.erro();
+    }
+
+    // Passou do limite por minuto: em vez de um balão de erro por tentativa, um
+    // aviso só, com a contagem, e o envio desligado até lá. A pergunta sai da
+    // conversa e volta para o campo.
+    var esperaAte = 0, esperaRelogio = null;
+    function esperar(espereS, texto, imagem) {
+        if (historico.length && historico[historico.length - 1].papel === 'usuario') historico.pop();
+        if (!elTextarea.value && !imagemSelecionadaDataUrl) {
+            elTextarea.value = texto;
+            if (imagem) anexarImagem(imagem);
+            var bolhas = elMessages.querySelectorAll('.fitbot-msg.from-user');
+            if (bolhas.length) bolhas[bolhas.length - 1].remove();
+            for (var i = mensagensNaTela.length - 1; i >= 0; i--) {
+                if (mensagensNaTela[i].papel === 'user') { mensagensNaTela.splice(i, 1); break; }
+            }
+        }
+        salvarConversa();
+        setState('idle');
+        robo.parar();
+        esperaAte = Date.now() + espereS * 1000;
+        elSendBtn.disabled = true;
+        byId('fitbotEspera').hidden = false;
+        byId('fitbotEsperaTexto').textContent = 'Muitas mensagens seguidas.';
+        clearInterval(esperaRelogio);
+        esperaRelogio = setInterval(contarEspera, 250);
+        contarEspera();
+        if (!mensagensNaTela.length) mostrarRecepcao();
+    }
+
+    function contarEspera() {
+        var falta = Math.ceil((esperaAte - Date.now()) / 1000);
+        if (falta > 0) {
+            byId('fitbotEsperaTempo').textContent = 'Espere ' + falta + (falta === 1 ? ' segundo.' : ' segundos.');
+            return;
+        }
+        clearInterval(esperaRelogio);
+        esperaAte = 0;
+        elSendBtn.disabled = false;
+        byId('fitbotEspera').hidden = true;
     }
 
     // Resposta que não é do chat: tela de login, erro do servidor...
@@ -537,6 +577,11 @@
                     setState('idle');
                     robo.parar();
                     perguntarConsentimentoFitbot(dados.resposta);
+                    return;
+                }
+
+                if (dados.espere_s) {
+                    esperar(dados.espere_s, texto, imagem);
                     return;
                 }
 
