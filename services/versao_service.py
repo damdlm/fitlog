@@ -113,6 +113,45 @@ class VersaoService(BaseService):
             return None
     
     @staticmethod
+    def get_da_sessao(treino_id, data, user_id=None):
+        """Ficha à qual pertence um treino JÁ registrado nesta data, ou None.
+
+        Não é o mesmo que get_ativa_por_data: quando a ficha é trocada no dia
+        do treino (o aluno finaliza e cria outra, ou o professor usa
+        "Substituir agora"), a ativa da data já é a nova, e o treino feito de
+        manhã na antiga não podia mais ser editado."""
+        user_id = user_id or BaseService.get_current_user_id()
+        try:
+            treino_id = int(treino_id)
+        except (TypeError, ValueError):
+            return None
+        if not user_id:
+            return None
+        inicio = datetime(data.year, data.month, data.day)
+        return (VersaoGlobal.query
+                .join(RegistroTreino, RegistroTreino.versao_id == VersaoGlobal.id)
+                .filter(VersaoGlobal.user_id == user_id,
+                        RegistroTreino.user_id == user_id,
+                        RegistroTreino.treino_versao_id == treino_id,
+                        RegistroTreino.data_registro >= inicio,
+                        RegistroTreino.data_registro < inicio + timedelta(days=1))
+                .first())
+
+    @staticmethod
+    def get_trocada_no_dia(treino_id, data, user_id=None):
+        """Ficha do aluno que tem este treino e foi encerrada exatamente
+        nesta data, ou None."""
+        user_id = user_id or BaseService.get_current_user_id()
+        try:
+            treino_id = int(treino_id)
+        except (TypeError, ValueError):
+            return None
+        return (VersaoGlobal.query.join(TreinoVersao, TreinoVersao.versao_id == VersaoGlobal.id)
+                .filter(VersaoGlobal.user_id == user_id, TreinoVersao.id == treino_id,
+                        VersaoGlobal.data_inicio <= data, VersaoGlobal.data_fim == data)
+                .first())
+
+    @staticmethod
     def get_treinos(versao_id, user_id=None):
         """Retorna treinos de uma versão com prefixo nos IDs"""
         try:
@@ -341,18 +380,20 @@ class VersaoService(BaseService):
                 return resultado
 
             usuario_ids, base_ids = [], []
-            treino_id_por_ve = {}  # ('usuario'|'base', exercicio_id) -> treino_versao_id
-            ordem_map = {}
+            # ('usuario'|'base', exercicio_id) -> {treino_versao_id: posição}. O
+            # mesmo exercício pode estar em mais de um treino (A e C): com um
+            # treino só por exercício, ele sumia de todos menos do último.
+            posicoes = {}
             for idx, ve in enumerate(ve_list):
-                treino_id = ve.treino_versao_id
                 if ve.exercicio_usuario_id is not None:
+                    chave = ('usuario', ve.exercicio_usuario_id)
                     usuario_ids.append(ve.exercicio_usuario_id)
-                    treino_id_por_ve[('usuario', ve.exercicio_usuario_id)] = treino_id
-                    ordem_map[('usuario', ve.exercicio_usuario_id)] = idx
                 elif ve.exercicio_base_id is not None:
+                    chave = ('base', ve.exercicio_base_id)
                     base_ids.append(ve.exercicio_base_id)
-                    treino_id_por_ve[('base', ve.exercicio_base_id)] = treino_id
-                    ordem_map[('base', ve.exercicio_base_id)] = idx
+                else:
+                    continue
+                posicoes.setdefault(chave, {})[ve.treino_versao_id] = idx
 
             with db.session.no_autoflush:
                 if usuario_ids:
@@ -376,8 +417,7 @@ class VersaoService(BaseService):
                         ex.musculo = ex.musculo_nome
                         set_committed_value(ex, 'registros', registros_usuario_map.get(ex.id, []))
                         db.session.expunge(ex)
-                        t_id = treino_id_por_ve.get(('usuario', ex.id))
-                        if t_id in resultado:
+                        for t_id in posicoes.get(('usuario', ex.id), ()):
                             resultado[t_id].append(ex)
 
                 if base_ids:
@@ -399,12 +439,11 @@ class VersaoService(BaseService):
                         ex.musculo = ex.musculo_principal or 'N/A'
                         set_committed_value(ex, 'registros', registros_base_map.get(ex.id, []))
                         db.session.expunge(ex)
-                        t_id = treino_id_por_ve.get(('base', ex.id))
-                        if t_id in resultado:
+                        for t_id in posicoes.get(('base', ex.id), ()):
                             resultado[t_id].append(ex)
 
             for t_id, exs in resultado.items():
-                exs.sort(key=lambda x: ordem_map.get((x.tipo, x.id), 999))
+                exs.sort(key=lambda x: posicoes[(x.tipo, x.id)][t_id])
 
             return resultado
 
@@ -1343,6 +1382,7 @@ class VersaoService(BaseService):
                 descricao=exercicio_professor.descricao,
                 musculo_id=exercicio_professor.musculo_id,
                 observacoes=exercicio_professor.observacoes,
+                modo_registro=exercicio_professor.modo_registro,  # cardio continua cardio
                 copiado_de_professor_id=professor_id,
                 copiado_de_exercicio_id=exercicio_professor_id,
             )
@@ -1437,6 +1477,7 @@ class VersaoService(BaseService):
                         descricao=ex_admin.descricao,
                         musculo_id=ex_admin.musculo_id,
                         observacoes=ex_admin.observacoes,
+                        modo_registro=ex_admin.modo_registro,
                     )
                     db.session.add(copia)
                     db.session.flush()
@@ -1483,11 +1524,20 @@ class VersaoService(BaseService):
             return None
 
     @staticmethod
+    def ficha_vazia(versao_id):
+        """True se nenhum treino da ficha tem exercício (ou não há treinos)."""
+        return db.session.query(VersaoExercicio.id).join(
+            TreinoVersao, TreinoVersao.id == VersaoExercicio.treino_versao_id
+        ).filter(TreinoVersao.versao_id == versao_id).first() is None
+
+    @staticmethod
     def excluir_versao(versao_id, user_id=None):
         """Exclui uma versão inteira (e seus treinos/exercícios, via
         cascade). Só é permitido para versão já FINALIZADA (a versão
-        ativa precisa ser finalizada antes -- mesma regra do fluxo
-        antigo) e somente se não existir nenhum RegistroTreino vinculado:
+        ativa precisa ser finalizada antes) ou para a ativa que ainda está
+        vazia -- finalizar exige exercícios, então uma ficha criada por
+        engano não tinha saída: nem finalizava, nem excluía, nem deixava
+        criar outra. Em qualquer caso, somente se não existir nenhum RegistroTreino vinculado:
         histórico de treino já registrado nunca é apagado por aqui.
         """
         user_id = user_id or BaseService.get_current_user_id()
@@ -1498,7 +1548,7 @@ class VersaoService(BaseService):
         if not versao:
             raise ValueError("Ficha não encontrada.")
 
-        if versao.data_fim is None:
+        if versao.data_fim is None and not VersaoService.ficha_vazia(versao_id):
             raise ValueError("Não é possível excluir a ficha ativa. Finalize-a primeiro.")
 
         tem_registros = db.session.query(RegistroTreino.id).filter_by(

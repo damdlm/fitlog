@@ -27,7 +27,7 @@ def _versao_finalizada_para(versao, data_obj):
     não dá pra COMEÇAR um registro novo a partir dele. Datas anteriores à
     finalização continuam aceitas (lançamento retroativo dentro do
     período da versão). Editar o que já foi registrado, pelo calendário,
-    é liberado em salvar_registro (ver _edicao_de_sessao_existente).
+    é liberado em salvar_registro (ver _versao_da_sessao_editada).
     """
     return (
         versao is not None
@@ -36,23 +36,20 @@ def _versao_finalizada_para(versao, data_obj):
     )
 
 
-def _edicao_de_sessao_existente(veio_do_calendario, data_original, treino_id):
-    """True se o POST é a edição (pelo modal do calendário) de uma sessão
-    que JÁ está registrada: veio com data_original e existem registros desse
-    treino naquela data, na versão que valia nela.
+def _versao_da_sessao_editada(veio_do_calendario, data_original, treino_id):
+    """Ficha da sessão que o POST está editando (pelo modal do calendário),
+    ou None se não é edição de uma sessão JÁ registrada: precisa vir com
+    data_original e existirem registros desse treino naquela data.
 
     Só o campo data_original não basta: sem checar que a sessão existe, ele
     serviria de atalho para registrar treino novo numa versão finalizada.
     """
     if not veio_do_calendario:
-        return False
+        return None
     data_ok, data_original_obj = validar_data(data_original)
     if not data_ok:
-        return False
-    versao_original = VersaoService.get_ativa_por_data(data_original_obj)
-    if versao_original is None:
-        return False
-    return bool(RegistroService.get_by_data(treino_id, versao_original.id, data_original_obj))
+        return None
+    return VersaoService.get_da_sessao(treino_id, data_original_obj)
 
 
 def _msg_versao_finalizada(versao):
@@ -453,8 +450,22 @@ def salvar_registro():
         flash(data_obj, "danger")
         return _redirect_apos_salvar(sucesso=False)
     
-    # Descobrir versão ativa na data
-    versao_ativa = VersaoService.get_ativa_por_data(data_obj)
+    # Descobrir versão ativa na data. Editando uma sessão que já existe, vale
+    # a ficha DELA enquanto a data couber no período dessa ficha: se a ficha
+    # foi trocada no mesmo dia, a ativa da data já é outra.
+    versao_da_sessao = _versao_da_sessao_editada(veio_do_calendario, data_original, treino_id)
+    if versao_da_sessao is not None and versao_da_sessao.data_inicio <= data_obj \
+            and (versao_da_sessao.data_fim is None or data_obj <= versao_da_sessao.data_fim):
+        versao_ativa = versao_da_sessao
+    else:
+        versao_ativa = VersaoService.get_ativa_por_data(data_obj)
+        if not veio_do_calendario:
+            # Ficha trocada com o treino em andamento (o professor usou
+            # "Substituir agora") ou esperando internet para enviar: o que foi
+            # feito é da ficha antiga. Sem isto, Salvar perdia o treino.
+            trocada = VersaoService.get_trocada_no_dia(treino_id, data_obj)
+            if trocada is not None and versao_ativa is not None and versao_ativa.id != trocada.id:
+                versao_ativa = versao_da_sessao = trocada
     
     if not versao_ativa:
         flash(f"Não há ficha ativa para {data_obj.strftime('%d/%m/%Y')}", "danger")
@@ -463,7 +474,7 @@ def salvar_registro():
     # Versão finalizada bloqueia só o registro NOVO. Editar pelo calendário
     # uma sessão que já existe (mesmo treino, mesma versão, na data
     # original) é sempre permitido, inclusive no dia da finalização.
-    if not _edicao_de_sessao_existente(veio_do_calendario, data_original, treino_id) \
+    if versao_da_sessao is None \
             and _versao_finalizada_para(versao_ativa, data_obj):
         flash(f"{_msg_versao_finalizada(versao_ativa)}. Cadastre uma nova ficha para registrar treinos.", "danger")
         return _redirect_apos_salvar(sucesso=False, data_para_exibir=data_obj.isoformat())
@@ -656,6 +667,14 @@ def salvar_registro():
                 ) or None
                 tempo_treino = RegistroService._resolver_tempo_treino(tempo_treino, tempo_antigo)
 
+        # O que já estava salvo e não aparece na tela continua salvo.
+        mantidos = RegistroService.manter_fora_da_tela(
+            RegistroService.get_by_data(treino_id, versao_ativa.id, data_original_obj or data_obj),
+            dados_exercicios,
+            chaves_na_tela=None if veio_do_calendario else
+            {f"{ex.prefixo}{ex.id}" for ex in exercicios} | set(chaves_avulsas_form),
+        )
+
         if RegistroService.salvar_registros(
             treino_id=treino_id,
             versao_id=versao_ativa.id,
@@ -671,7 +690,13 @@ def salvar_registro():
                     data=data_original_obj,
                 )
             logger.info(f"Treino {treino_id} salvo para {data_registro} (versão {versao_ativa.numero_versao})")
-            flash(f"✅ Treino salvo para {data_obj.strftime('%d/%m/%Y')}!", "success")
+            aviso = ''
+            if mantidos and veio_do_calendario:
+                aviso = ' O registro antigo de exercício que mudou de tipo continua salvo.'
+            elif mantidos:
+                aviso = (' O exercício extra deste dia continua salvo (para mudar, use o Calendário).' if mantidos == 1
+                         else f' Os {mantidos} exercícios extras deste dia continuam salvos (para mudar, use o Calendário).')
+            flash(f"✅ Treino salvo para {data_obj.strftime('%d/%m/%Y')}!{aviso}", "success")
             NotificacaoService.notificar_professor(
                 current_user,
                 tipo='treino_finalizado',

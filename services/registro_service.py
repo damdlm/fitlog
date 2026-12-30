@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from .base_service import BaseService, CacheService
 from .analytics_service import AnalyticsService
 import logging
-from services.cardio import volume_da_serie
+from services.cardio import eh_cardio, volume_da_serie
 
 logger = logging.getLogger(__name__)
 
@@ -253,6 +253,47 @@ class RegistroService(BaseService):
         if dados.get('cardio'):
             return bool(dados.get('duracao_segundos'))
         return dados.get('carga') is not None and bool(dados.get('repeticoes'))
+
+    @staticmethod
+    def manter_fora_da_tela(registros, dados_exercicios, chaves_na_tela=None):
+        """Salvar substitui a sessão inteira do dia. O que já estava salvo e a
+        tela não mostrou precisa ir junto, senão some sem aviso:
+
+        - exercício fora da ficha (o avulso do "+ Exercício", ou um que saiu da
+          ficha depois do treino): a tela de registro não o mostra ao reabrir
+          o dia. `chaves_na_tela` diz o que ela mostrou; None = mostrou tudo
+          (calendário);
+        - exercício que mudou de "carga" para "tempo" (ou o contrário) depois
+          do treino: a linha abre vazia nas duas telas.
+
+        Acrescenta esses registros em `dados_exercicios` e devolve quantos."""
+        enviados = {(d.get('tipo'), d.get('exercicio_id')) for d in dados_exercicios.values()}
+        modelo = next(iter(dados_exercicios.values()))
+        mantidos = 0
+        for r in registros:
+            tipo, ex_id, letra = (('usuario', r.exercicio_usuario_id, 'u') if r.exercicio_usuario_id is not None
+                                  else ('base', r.exercicio_base_id, 'b'))
+            series = sorted(r.series or [], key=lambda s: s.ordem or 0)
+            if ex_id is None or not series or (tipo, ex_id) in enviados:
+                continue
+            cardio = series[0].eh_cardio
+            exercicio = r.exercicio if tipo == 'usuario' else r.exercicio_base
+            mudou_de_modo = exercicio is not None and cardio != eh_cardio(exercicio)
+            # Cardio fora da ficha volta na tela (ver _cardios_fora_da_ficha).
+            fora_da_tela = chaves_na_tela is not None and not cardio and f'{letra}_{ex_id}' not in chaves_na_tela
+            if not (mudou_de_modo or fora_da_tela):
+                continue
+            dado = {'tipo': tipo, 'exercicio_id': ex_id, 'data_registro': modelo.get('data_registro')}
+            if cardio:
+                dado.update(cardio=True, num_series=1, duracao_segundos=series[0].duracao_segundos,
+                            distancia_km=series[0].distancia_km, intensidade=series[0].intensidade)
+            else:
+                dado.update(carga=series[0].carga, repeticoes=max(s.repeticoes or 0 for s in series),
+                            num_series=len(series),
+                            series_individuais=[{'carga': s.carga, 'repeticoes': s.repeticoes} for s in series])
+            dados_exercicios[f'mantido_{r.id}'] = dado
+            mantidos += 1
+        return mantidos
 
     @staticmethod
     def _dia_da_sessao(dados_exercicios):

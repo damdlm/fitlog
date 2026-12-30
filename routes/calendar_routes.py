@@ -338,7 +338,8 @@ def api_evento_dados_edicao():
     if not data_valida:
         return jsonify({"erro": data_obj}), 400
 
-    versao_ativa = VersaoService.get_ativa_por_data(data_obj)
+    versao_ativa = VersaoService.get_da_sessao(treino_id, data_obj) \
+        or VersaoService.get_ativa_por_data(data_obj)
     if not versao_ativa:
         return jsonify({"erro": f"Não há ficha ativa para {data_obj.strftime('%d/%m/%Y')}."}), 404
 

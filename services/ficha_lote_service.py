@@ -164,6 +164,9 @@ class FichaLoteService:
                 ids.append(i)
         if not ids:
             raise ValueError('Marque pelo menos um aluno.')
+        if tipo == 'versao' and VersaoService.ficha_vazia(origem.id):
+            # Aplicar encerraria a ficha do aluno e deixaria uma sem nada no lugar.
+            raise ValueError('Esta ficha ainda não tem exercícios. Monte os treinos antes de aplicar.')
         if len(ids) > MAX_ALUNOS_POR_ENVIO:
             raise ValueError(f'Escolha no máximo {MAX_ALUNOS_POR_ENVIO} alunos por vez.')
 
@@ -381,6 +384,8 @@ class FichaLoteService:
             tipo, origem = FichaLoteService._origem_do_envio(envio)
             if not tipo:
                 raise ValueError('a ficha de origem foi excluída')
+            if tipo == 'versao' and VersaoService.ficha_vazia(origem.id):
+                raise ValueError('a ficha de origem está sem exercícios')
             nova = FichaLoteService._trocar_ficha(envio.professor_id, envio.aluno_id, tipo, origem,
                                                   envio.descricao, envio.validade_meses)
         except Exception:

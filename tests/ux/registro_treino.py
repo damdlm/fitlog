@@ -170,7 +170,17 @@ def mover_por_cima():
         assert t.gravado(0, ontem) == [(77, 7)] and t.gravado(0) == [(30, 12)]
 
 
-SITUACOES = [carga_quebrada, serie_fora_do_limite, falta_um_valor, toque_duplo, editar_no_calendario, mover_por_cima]
+def link_da_notificacao():
+    """O link ?data= da notificação abre o treino daquele dia (antes só
+    abria o calendário, quando o mês era o atual)."""
+    with Sessao('cel') as s:
+        t = Treino(s, lambda m, t: _sessao(m, t, MEIA_NOITE, t.ex[0], [(30, 12)]))
+        t.pg.goto(s.url(f'/calendar/calendario?data={HOJE}'))
+        t.pg.wait_for_selector('#eventoModal.show', timeout=8000)
+
+
+SITUACOES = [carga_quebrada, serie_fora_do_limite, falta_um_valor, toque_duplo, editar_no_calendario, mover_por_cima,
+             link_da_notificacao]
 
 
 def main():

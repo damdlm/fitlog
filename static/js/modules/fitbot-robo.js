@@ -914,6 +914,9 @@
         fechar: function () {
             if (!elPalcoTodo) return;
             aberto = presente = false;
+            // Sem isto, ao voltar da câmera o quadro já marcado rodava com os
+            // vídeos soltos (vAndar nulo) e dava erro.
+            cancelAnimationFrame(proximoQuadro);
             ordem++;
             ocupado = pensando = false;
             pedido = caminhada = voo = arrasto = null;

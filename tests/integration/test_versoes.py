@@ -12,7 +12,7 @@ e as regras novas de clonar_versao/excluir_versao.
 import pytest
 from datetime import date, timedelta
 
-from models import db, User, VersaoGlobal, TreinoVersao, VersaoExercicio, ExercicioUsuario
+from models import db, User, VersaoGlobal, TreinoVersao, VersaoExercicio, ExercicioSistema, ExercicioUsuario
 
 
 def _criar_aluno(username='aluno1', email='aluno1@teste.com'):
@@ -265,10 +265,27 @@ class TestExcluirVersao:
         with app.app_context():
             assert db.session.get(VersaoGlobal, versao_id) is None
 
+    def test_exclui_versao_ativa_vazia(self, aluno_client, app, aluno):
+        # Sem exercícios ela não finaliza; se também não excluísse, uma ficha
+        # criada por engano impediria criar qualquer outra.
+        aluno_client.post('/aluno/cadastrar-treinos/versao', data={'descricao': 'Engano'})
+        with app.app_context():
+            versao_id = VersaoGlobal.query.filter_by(user_id=aluno).first().id
+        assert 'Excluir ficha vazia' in aluno_client.get('/aluno/cadastrar-treinos').get_data(as_text=True)
+        aluno_client.post(f'/aluno/versao/{versao_id}/excluir')
+        with app.app_context():
+            assert db.session.get(VersaoGlobal, versao_id) is None
+
     def test_bloqueia_excluir_versao_ativa(self, aluno_client, app, aluno):
         aluno_client.post('/aluno/cadastrar-treinos/versao', data={'descricao': 'Ativa'})
         with app.app_context():
             versao_id = VersaoGlobal.query.filter_by(user_id=aluno).first().id
+            exercicio = ExercicioSistema(id_original='0001', nome='Supino', grupo_muscular='Peito')
+            treino = TreinoVersao(versao_id=versao_id, codigo='A', nome_treino='A', descricao_treino='', ordem=0)
+            db.session.add_all([exercicio, treino])
+            db.session.flush()
+            db.session.add(VersaoExercicio(treino_versao_id=treino.id, exercicio_base_id=exercicio.id, ordem=0))
+            db.session.commit()
 
         resp = aluno_client.post(f'/aluno/versao/{versao_id}/excluir', follow_redirects=True)
         assert 'Finalize-a primeiro' in resp.get_data(as_text=True)

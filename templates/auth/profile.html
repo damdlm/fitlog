@@ -86,20 +86,20 @@
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                     
                                     <div class="mb-3">
-                                        <label class="form-label fw-bold">Nome Completo</label>
-                                        <input type="text" name="nome_completo" class="form-control" 
+                                        <label class="form-label fw-bold" for="perfil-nome">Nome Completo</label>
+                                        <input type="text" name="nome_completo" id="perfil-nome" class="form-control" 
                                                value="{{ user.nome_completo or '' }}">
                                     </div>
                                     
                                     <div class="mb-3">
-                                        <label class="form-label fw-bold">Usuário</label>
-                                        <input type="text" name="username" class="form-control" value="{{ user.username }}"
+                                        <label class="form-label fw-bold" for="perfil-usuario">Usuário</label>
+                                        <input type="text" name="username" id="perfil-usuario" class="form-control" value="{{ user.username }}"
                                                maxlength="80" autocapitalize="none" autocorrect="off" spellcheck="false">
                                         <small class="text-muted">Você pode entrar com ele ou com o e-mail. Letras minúsculas, números, ponto ou sublinhado.</small>
                                     </div>
                                     
                                     <div class="mb-3">
-                                        <label class="form-label fw-bold">E-mail</label>
+                                        <label class="form-label fw-bold" for="perfil-email">E-mail</label>
                                         <input type="email" name="email" id="perfil-email" class="form-control" data-sugerir-email value="{{ user.email }}" data-original="{{ user.email }}" required>
                                     </div>
 

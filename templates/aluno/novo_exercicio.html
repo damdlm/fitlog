@@ -26,8 +26,8 @@
             </div>
 
             <div class="mb-3">
-                <label class="form-label fw-bold">Músculo</label>
-                <select name="musculo" class="form-select" required>
+                <label class="form-label fw-bold" for="exMusculo">Músculo</label>
+                <select name="musculo" id="exMusculo" class="form-select" required>
                     <option value="">Selecione...</option>
                     {% for musculo in musculos %}
                     <option value="{{ musculo }}">{{ musculo }}</option>

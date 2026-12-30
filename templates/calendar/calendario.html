@@ -293,7 +293,7 @@
     // Meses (chave "YYYY-MM") cujos eventos já foram buscados no backend,
     // pra nunca refazer a mesma requisição ao navegar de volta a um mês
     // já visitado.
-    const mesesCarregados = new Set();
+    const mesesCarregados = new Map();
 
     // Base da API de eventos -- quando um professor está vendo o
     // calendário de um aluno, esta URL já vem com ?aluno_id=... (ver
@@ -449,16 +449,17 @@
     // carregado), não refaz a requisição.
     function carregarMes(ano, mes) {
         const chave = chaveMes(ano, mes);
+        // Guarda a promessa do carregamento: se datesSet e o carregamento
+        // inicial pedirem o mesmo mês quase ao mesmo tempo, só uma
+        // requisição sai e os dois esperam por ela. Antes o segundo seguia
+        // na hora, sem os eventos, e o link da notificação (?data=) abria o
+        // calendário sem abrir o treino do dia.
         if (mesesCarregados.has(chave)) {
-            return Promise.resolve();
+            return mesesCarregados.get(chave);
         }
-        // Marca como carregado já aqui (antes do fetch resolver) pra
-        // evitar corrida: se datesSet e o carregamento inicial pedirem
-        // o mesmo mês quase ao mesmo tempo, só uma requisição sai.
-        mesesCarregados.add(chave);
 
         const url = urlEventosDoMes(ano, mes);
-        return fetch(url)
+        const carregando = fetch(url)
             .then(response => response.json())
             .then(data => {
                 eventos = eventos.concat(data);
@@ -473,6 +474,8 @@
                     FitLogUtils.showToast('Erro ao carregar calendário', 'danger');
                 }
             });
+        mesesCarregados.set(chave, carregando);
+        return carregando;
     }
 
     // Carrega todos os meses que se sobrepõem ao intervalo [inicio, fim),

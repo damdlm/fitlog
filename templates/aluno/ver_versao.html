@@ -988,12 +988,25 @@
     </a>
 </div>
 {% endif %}
-{% if esta_ativa %}
+{% if esta_ativa and total_ex.value == 0 %}
+{# Ficha vazia não dá para finalizar: sem isto, criada por engano, prendia o aluno nela. #}
+<div class="text-center mt-3 ct-so-edicao">
+    <button type="button" class="btn btn-outline-danger btn-sm" id="btnExcluirFichaVazia"
+            data-confirm-url="{{ excluir_url }}"
+            data-confirm-title="Excluir esta ficha?"
+            data-confirm-text="Ela ainda não tem exercícios. Depois é só escolher uma ficha pronta ou montar outra."
+            data-confirm-variant="danger"
+            data-confirm-icon="bi-trash"
+            data-confirm-label="Sim, excluir">
+        <i class="bi bi-trash"></i> Excluir ficha vazia
+    </button>
+</div>
+{% elif esta_ativa %}
 <div class="text-center mt-3 ct-so-edicao">
     <button type="button" class="btn btn-danger btn-sm" id="btnFinalizarFicha"
             data-confirm-url="{{ finalizar_url }}"
             data-confirm-title="Finalizar esta ficha?"
-            data-confirm-text="Depois de finalizada, ela sai do modo de edição rápida e passa a fazer parte do seu histórico. Você ainda pode editá-la por aqui depois, se precisar."
+            data-confirm-text="Ela vai para o histórico e não pode mais ser alterada. Os treinos registrados continuam salvos, e dá para clonar a ficha quando quiser."
             data-confirm-variant="danger"
             data-confirm-icon="bi-flag"
             data-confirm-label="Sim, finalizar">

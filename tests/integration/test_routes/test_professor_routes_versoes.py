@@ -560,6 +560,11 @@ class TestVersaoExcluirAluno:
             prof_id, aluno_id, username = _setup_prof_aluno(app, 'pr_excluir2')
             v = _criar_versao(aluno_id, numero=1, data_inicio=date.today())  # ativa
             versao_id = v.id
+            # Com exercício: a ativa ainda vazia pode ser excluída.
+            tv = _criar_treino_versao(versao_id)
+            db.session.add(VersaoExercicio(treino_versao_id=tv.id, ordem=0,
+                                           exercicio_usuario_id=_criar_exercicio(aluno_id).id))
+            db.session.commit()
 
         _login(client, username)
         client.post(f'/professor/aluno/{aluno_id}/versao/{versao_id}/excluir', follow_redirects=True)

@@ -22,8 +22,8 @@
             </div>
             
             <div class="mb-3">
-                <label class="form-label fw-bold">Músculo</label>
-                <select name="musculo" class="form-select" required>
+                <label class="form-label fw-bold" for="exMusculo">Músculo</label>
+                <select name="musculo" id="exMusculo" class="form-select" required>
                     <option value="">Selecione...</option>
                     {% set musculo_atual = exercicio.musculo_ref.nome_exibicao if exercicio.musculo_ref else None %}
                     {% for musculo in musculos %}
