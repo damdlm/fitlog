@@ -90,6 +90,7 @@ def cadastrar_treinos():
         ficha_pronta_url=url_for('aluno.cadastrar_treinos_ficha_pronta', **extra),
         criar_url=url_for('aluno.cadastrar_treinos_criar_versao', **extra),
         ficha_atual=versao_ativa if trocando else None,
+        ficha_para_voltar=None if trocando else VersaoService.ficha_para_voltar(current_user.id),
     )
 
 

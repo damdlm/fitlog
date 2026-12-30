@@ -988,6 +988,19 @@
     </a>
 </div>
 {% endif %}
+{% if esta_ativa and ficha_para_voltar %}
+<div class="text-center mt-3 ct-so-edicao">
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnDesfazerTroca"
+            data-confirm-url="{{ url_for('aluno.versao_voltar', versao_id=ficha_para_voltar.id) }}"
+            data-confirm-title="Desfazer a troca?"
+            data-confirm-text="{{ ficha_para_voltar.descricao }} volta a ser sua ficha, com o histórico dela. {{ versao.descricao }} será excluída."
+            data-confirm-variant="primary"
+            data-confirm-icon="bi-arrow-counterclockwise"
+            data-confirm-label="Sim, desfazer">
+        <i class="bi bi-arrow-counterclockwise"></i> Desfazer troca
+    </button>
+</div>
+{% endif %}
 {% if esta_ativa and total_ex.value == 0 %}
 {# Ficha vazia não dá para finalizar: sem isto, criada por engano, prendia o aluno nela. #}
 <div class="text-center mt-3 ct-so-edicao">
@@ -1016,7 +1029,7 @@
     <button type="button" class="btn btn-danger btn-sm" id="btnFinalizarFicha"
             data-confirm-url="{{ finalizar_url }}"
             data-confirm-title="Finalizar esta ficha?"
-            data-confirm-text="Ela vai para o histórico e não pode mais ser alterada. Os treinos registrados continuam salvos, e dá para clonar a ficha quando quiser."
+            data-confirm-text="Ela vai para o histórico e não pode mais ser alterada. Os treinos registrados continuam salvos. Se mudar de ideia, dá para voltar a ela por 7 dias."
             data-confirm-variant="danger"
             data-confirm-icon="bi-flag"
             data-confirm-label="Sim, finalizar">

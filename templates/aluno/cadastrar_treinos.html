@@ -100,6 +100,14 @@
     <span>Escolha a nova ficha. <strong>{{ ficha_atual.descricao }}</strong> vai para o histórico e os treinos registrados continuam salvos.</span>
     <a href="{{ url_for('aluno.cadastrar_treinos') }}" class="btn btn-sm btn-outline-secondary">Manter a atual</a>
 </div>
+{% elif ficha_para_voltar %}
+<div class="ct-trocando" id="ctVoltarFicha">
+    <span>Você encerrou <strong>{{ ficha_para_voltar.descricao }}</strong> em {{ ficha_para_voltar.data_fim.strftime('%d/%m') }}. Mudou de ideia?</span>
+    <form method="post" action="{{ url_for('aluno.versao_voltar', versao_id=ficha_para_voltar.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-counterclockwise"></i> Voltar para ela</button>
+    </form>
+</div>
 {% endif %}
 {% include "_fichas_prontas.html" %}
 <div class="ct-empty-card">

@@ -6,11 +6,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from models import (db, AlunoProfessor, ExercicioUsuario, Notificacao, RegistroTreino, SolicitacaoVinculo, User, VersaoGlobal)
+from models import (db, AlunoProfessor, ExercicioSistema, ExercicioUsuario, Notificacao, RegistroTreino,
+                    SolicitacaoVinculo, TreinoVersao, User, VersaoGlobal)
+from services.ficha_lote_service import FichaLoteService
 from services.versao_service import VersaoService
 from tests.integration.test_routes.test_sessao_do_dia_e_ficha_vazia import (_campos, _ficha, _salvar, _sessao,
                                                                             cenario)  # noqa: F401
-from tests.unit.test_services.test_exercicio_service_extra import _criar_usuario
+from tests.unit.test_services.test_exercicio_service_extra import _criar_exercicio_base, _criar_usuario
 from utils.format_utils import data_atual
 
 
@@ -148,6 +150,112 @@ class TestTrocarDeFicha:
         avisos = Notificacao.query.filter_by(destinatario_id=prof.id).all()
         assert [a.titulo for a in avisos] == ['Aluno trocou de ficha']
         assert '"Ficha 1" por "Nova fase"' in avisos[0].mensagem
+
+
+def _trocar_por_modelo(prof_id, aluno_id, trocar=False):
+    """Uma ficha pronta qualquer, com os exercícios dela no catálogo."""
+    from data.fichas_prontas import FICHAS_POR_SLUG
+    modelo = FICHAS_POR_SLUG['full-body']
+    for id_original in {e[0] for t in modelo['treinos'] for e in t['exercicios']}:
+        db.session.add(ExercicioSistema(id_original=id_original, nome=f'Ex {id_original}'))
+    db.session.commit()
+    if trocar:
+        return VersaoService.criar_de_modelo('full-body', user_id=aluno_id, trocar=True)
+    return FichaLoteService._trocar_ficha(prof_id, aluno_id, 'modelo', 'full-body', modelo['nome'], None)
+
+
+class TestDesfazerTroca:
+    """Voltar para a ficha anterior sem criar cópia (30/12/2026)."""
+
+    _fichas = TestTrocarDeFicha._fichas
+
+    def _trocar(self, client):
+        client.post('/aluno/cadastrar-treinos/versao?trocar=1', data={'descricao': 'Nova fase'})
+
+    def _voltar(self, client, c):
+        return client.post(f"/aluno/versao/{c['versao']}/voltar", follow_redirects=True).get_data(as_text=True)
+
+    def _oferece(self, client):
+        html = client.get('/aluno/cadastrar-treinos').get_data(as_text=True)
+        return 'btnDesfazerTroca' in html or 'ctVoltarFicha' in html
+
+    def test_volta_a_mesma_ficha_com_o_historico(self, client, cenario):  # noqa: F811
+        _salvar(client, cenario, _campos(cenario['supino']))
+        self._trocar(client)
+        assert self._oferece(client)
+        for _ in range(2):   # toque duplo
+            self._voltar(client, cenario)
+        assert self._fichas(cenario['uid']) == [('Ficha 1', True)]
+        assert cenario['supino'] in _sessao(cenario['uid'])
+        assert not self._oferece(client)
+
+    def test_depois_de_excluir_a_nova(self, client, cenario):  # noqa: F811
+        self._trocar(client)
+        nova = VersaoService.get_ativa(user_id=cenario['uid']).id
+        client.post(f'/aluno/versao/{nova}/excluir')
+        assert 'ctVoltarFicha' in client.get('/aluno/cadastrar-treinos').get_data(as_text=True)
+        self._voltar(client, cenario)
+        assert self._fichas(cenario['uid']) == [('Ficha 1', True)]
+
+    @pytest.mark.parametrize('dias,pode', [(7, True), (8, False)])
+    def test_prazo(self, client, cenario, dias, pode):  # noqa: F811
+        db.session.get(VersaoGlobal, cenario['versao']).data_fim = data_atual() - timedelta(days=dias)
+        db.session.commit()
+        assert self._oferece(client) is pode
+        self._voltar(client, cenario)
+        assert self._fichas(cenario['uid']) == [('Ficha 1', pode)]
+
+    def _nao_volta(self, client, c):
+        antes = self._fichas(c['uid'])
+        assert not self._oferece(client)
+        assert 'Não dá mais para voltar' in self._voltar(client, c)
+        assert self._fichas(c['uid']) == antes
+
+    def test_nao_apaga_ficha_nova_ja_usada(self, client, cenario):  # noqa: F811
+        self._trocar(client)
+        nova = VersaoService.get_ativa(user_id=cenario['uid'])
+        client.post(f'/aluno/cadastrar-treinos/{nova.id}/treino',
+                    data={'nome_treino': 'A', 'exercicios[]': [cenario['supino']]})
+        treino = db.session.query(TreinoVersao.id).filter_by(versao_id=nova.id).scalar()
+        _salvar(client, {**cenario, 'treino': treino}, _campos(cenario['supino']))
+        assert _sessao(cenario['uid'])
+        self._nao_volta(client, cenario)
+
+    @pytest.mark.parametrize('origem', ['ficha', 'modelo'])
+    def test_nao_apaga_ficha_que_veio_do_professor(self, client, cenario, origem):  # noqa: F811
+        """"Substituir agora" não é troca do aluno: não oferece desfazer."""
+        prof = _criar_usuario('prof_volta', 'professor')
+        db.session.add(AlunoProfessor(aluno_id=cenario['uid'], professor_id=prof.id))
+        do_prof, _ = _ficha(prof.id, [_criar_exercicio_base('Leg press')])
+        if origem == 'ficha':
+            FichaLoteService._trocar_ficha(prof.id, cenario['uid'], 'versao', db.session.get(VersaoGlobal, do_prof),
+                                           'Do professor', None)
+        else:
+            _trocar_por_modelo(prof.id, cenario['uid'])
+        self._nao_volta(client, cenario)
+
+    @pytest.mark.parametrize('como', ['modelo', 'clone'])
+    def test_desfaz_tambem_modelo_e_clone(self, client, cenario, como):  # noqa: F811
+        if como == 'clone':
+            self._trocar(client)
+            atual = VersaoService.get_ativa(user_id=cenario['uid']).id
+            client.post(f"/aluno/cadastrar-treinos/{atual}/treino",
+                        data={'nome_treino': 'A', 'exercicios[]': [cenario['supino']]})
+            client.post(f"/aluno/versao/{cenario['versao']}/clonar?trocar=1")
+        else:
+            atual = cenario['versao']
+            _trocar_por_modelo(None, cenario['uid'], trocar=True)
+        assert VersaoService.get_ativa(user_id=cenario['uid']).id != atual
+        client.post(f'/aluno/versao/{atual}/voltar')
+        assert VersaoService.get_ativa(user_id=cenario['uid']).id == atual
+
+    def test_ficha_de_outra_pessoa(self, client, cenario):  # noqa: F811
+        outro = _criar_usuario('outro_volta')
+        alheia, _ = _ficha(outro.id, [])
+        db.session.get(VersaoGlobal, alheia).data_fim = data_atual()
+        db.session.commit()
+        assert 'Ficha não encontrada' in self._voltar(client, {'versao': alheia})
+        assert self._fichas(outro.id) == [('Ficha 1', False)]
 
 
 @pytest.mark.parametrize('acao,tipo', [('aprovar', 'vinculo_aprovado'), ('recusar', 'vinculo_recusado')])

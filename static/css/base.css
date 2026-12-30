@@ -1400,6 +1400,7 @@ body.has-bottom-nav {
    mesmo modal é reaproveitado pra qualquer confirmação. */
 .fl-confirm-content.variant-danger { border-color: #dc3545; }
 .fl-confirm-content.variant-warning { border-color: #F59E0B; }
+.fl-confirm-content.variant-primary { border-color: #F28C33; } /* tema: fixo */
 .fl-confirm-content.variant-info { border-color: #0EA5E9; }
 .fl-confirm-icon {
     width: 56px;
@@ -1413,6 +1414,7 @@ body.has-bottom-nav {
 }
 .fl-confirm-icon.variant-danger { background: rgba(220, 53, 69, 0.12); color: var(--fl-c-txt-vermelho, #dc3545); }
 .fl-confirm-icon.variant-warning { background: var(--fl-c-tint-laranja, #FEF3E2); color: #F59E0B; }
+.fl-confirm-icon.variant-primary { background: var(--fl-c-tint-laranja, #FEF3E2); color: #F28C33; } /* tema: fixo */
 .fl-confirm-icon.variant-info { background: var(--fl-c-sup2, #E7F3FE); color: #0EA5E9; }
 .fl-confirm-title {
     font-weight: 700;
@@ -1435,6 +1437,7 @@ body.has-bottom-nav {
 .fl-confirm-btn-primary.variant-danger { background: #dc3545; }
 .fl-confirm-btn-primary.variant-warning { background: #F59E0B; }
 .fl-confirm-btn-primary.variant-info { background: #0EA5E9; }
+.fl-confirm-btn-primary.variant-primary { background: #B45309; } /* tema: fixo */
 .fl-confirm-btn-primary:hover,
 .fl-confirm-btn-primary:focus {
     color: #fff;

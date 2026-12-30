@@ -121,6 +121,7 @@ def render_ficha_aluno(versao, na_ficha_ativa):
         clonar_url=url_for('aluno.versao_clonar', versao_id=versao.id, **({'trocar': 1} if ficha_em_uso else {})),
         ficha_em_uso=ficha_em_uso,
         trocar_url=url_for('aluno.cadastrar_treinos', trocar=1),
+        ficha_para_voltar=None if versao.data_fim else VersaoService.ficha_para_voltar(current_user.id),
         excluir_url=url_for('aluno.versao_excluir', versao_id=versao.id),
         novo_exercicio_url=url_for('aluno.novo_exercicio'),
         catalogo_url=url_for('aluno.catalogo_cards'),
@@ -363,6 +364,34 @@ def versao_clonar(versao_id):
         logger.exception("Erro inesperado ao clonar versão")
         flash('Não foi possível concluir a operação.', 'danger')
     return redirect(url_for('aluno.ver_versao', versao_id=versao_id))
+
+
+@aluno_bp.route('/versao/<int:versao_id>/voltar', methods=['POST'])
+@login_required
+@limiter.limit("20 per hour", key_func=_chave_por_usuario)
+def versao_voltar(versao_id):
+    """Desfaz a troca de ficha: reativa a anterior, sem criar cópia."""
+    if not current_user.pode_gerenciar_treino_proprio():
+        return _acesso_negado()
+
+    try:
+        versao = VersaoService.voltar_para_ficha(versao_id, user_id=current_user.id)
+        flash(f'Pronto! "{versao.descricao}" voltou a ser sua ficha.', 'success')
+        NotificacaoService.notificar_professor(
+            current_user,
+            tipo='versao_editada',
+            titulo='Aluno voltou para a ficha anterior',
+            mensagem=f'{current_user.nome_completo or current_user.username} voltou para a ficha '
+                     f'"{versao.descricao[:60]}".',
+            url=url_for('professor.ver_versao_aluno', aluno_id=current_user.id, versao_id=versao.id),
+            chave_agrupamento=f'versao_voltar:{versao.id}',
+        )
+    except ValueError as e:
+        flash(str(e), 'danger')
+    except Exception:
+        logger.exception("Erro inesperado ao voltar para a ficha anterior")
+        flash('Não foi possível concluir a operação.', 'danger')
+    return redirect(url_for('aluno.cadastrar_treinos'))
 
 
 @aluno_bp.route('/versao/<int:versao_id>/excluir', methods=['POST'])

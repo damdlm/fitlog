@@ -1094,6 +1094,11 @@ class VersaoGlobal(db.Model):
     # a validade for alterada, pra permitir alertar de novo se fizer
     # sentido com o novo prazo.
     alerta_expiracao_enviado_em = db.Column(db.DateTime(timezone=True), nullable=True)
+    # Ficha que esta substituiu quando a PRÓPRIA pessoa trocou (vazio se veio
+    # do professor ou não houve troca). Ver VersaoService.ficha_para_voltar.
+    substituiu_id = db.Column(
+        db.Integer, db.ForeignKey('versoes_globais.id', name='fk_versoes_globais_substituiu_id', ondelete='SET NULL'),
+        nullable=True)
 
     treinos = db.relationship('TreinoVersao', backref='versao_ref', lazy=True, cascade='all, delete-orphan')
     registros = db.relationship('RegistroTreino', backref='versao_ref', lazy=True, cascade='all, delete-orphan')

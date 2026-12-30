@@ -661,11 +661,12 @@ class VersaoService(BaseService):
         apagá-la levaria o histórico junto (cascade).
         Sem `trocar`, recusa.
 
-        Devolve a ficha igual criada agora há pouco, se for toque duplo: sem
-        isso o segundo toque encerraria a que acabou de nascer."""
+        Devolve (ficha igual criada agora há pouco, id da que foi encerrada).
+        A primeira só vem em toque duplo: sem isso o segundo toque encerraria
+        a que acabou de nascer."""
         atual = VersaoService.get_ativa(user_id=user_id)
         if not atual:
-            return None
+            return None, None
         if not trocar:
             raise ValueError(
                 f"Já existe uma ficha ativa (v{atual.numero_versao} - "
@@ -674,15 +675,17 @@ class VersaoService(BaseService):
         if VersaoGlobal.query.filter(
                 VersaoGlobal.id == atual.id, VersaoGlobal.descricao == nova_descricao,
                 VersaoGlobal.created_at >= datetime.now(timezone.utc) - timedelta(seconds=SEGUNDOS_TOQUE_DUPLO)).first():
-            return atual
+            return atual, None
+        encerrada_id = None
         for v in VersaoGlobal.query.filter_by(user_id=user_id, data_fim=None).all():
             usada = db.session.query(RegistroTreino.id).filter_by(versao_id=v.id).first() is not None
             if VersaoService.ficha_vazia(v.id) and not usada:
                 db.session.delete(v)
             else:
                 v.data_fim = data_atual()
+                encerrada_id = v.id
         db.session.flush()
-        return None
+        return None, encerrada_id
 
     @staticmethod
     def create_livre(descricao, user_id=None, validade_meses=None, trocar=False):
@@ -715,7 +718,7 @@ class VersaoService(BaseService):
         validade_meses = VersaoService._validar_validade_meses(validade_meses)
 
         BaseService.travar_usuario(user_id)
-        repetida = VersaoService._liberar_ficha_atual(user_id, trocar, descricao)
+        repetida, substituiu_id = VersaoService._liberar_ficha_atual(user_id, trocar, descricao)
         if repetida:
             return repetida
 
@@ -731,6 +734,7 @@ class VersaoService(BaseService):
                 data_fim=None,
                 user_id=user_id,
                 validade_meses=validade_meses,
+                substituiu_id=substituiu_id,
             )
             db.session.add(nova_versao)
             db.session.commit()
@@ -806,7 +810,7 @@ class VersaoService(BaseService):
             raise ValueError("Ficha pronta não encontrada.")
 
         BaseService.travar_usuario(user_id)
-        repetida = VersaoService._liberar_ficha_atual(user_id, trocar, modelo['nome'])
+        repetida, substituiu_id = VersaoService._liberar_ficha_atual(user_id, trocar, modelo['nome'])
         if repetida:
             return repetida
 
@@ -829,6 +833,7 @@ class VersaoService(BaseService):
                 data_inicio=data_atual(),
                 data_fim=None,
                 user_id=user_id,
+                substituiu_id=substituiu_id,
             )
             db.session.add(versao)
             db.session.flush()
@@ -1191,7 +1196,7 @@ class VersaoService(BaseService):
 
         BaseService.travar_usuario(user_id)
         descricao_clone = f"{origem.descricao} (cópia)"[:200]
-        repetida = VersaoService._liberar_ficha_atual(user_id, trocar, descricao_clone, acao='clonar')
+        repetida, substituiu_id = VersaoService._liberar_ficha_atual(user_id, trocar, descricao_clone, acao='clonar')
         if repetida:
             return repetida
 
@@ -1211,6 +1216,7 @@ class VersaoService(BaseService):
                 # data_inicio já reinicia agora, então o prazo (se
                 # houver) volta a contar do zero a partir de hoje.
                 validade_meses=origem.validade_meses,
+                substituiu_id=substituiu_id,
             )
             db.session.add(nova_versao)
             db.session.flush()
@@ -1610,6 +1616,51 @@ class VersaoService(BaseService):
             db.session.rollback()
             logger.exception(f"Erro ao excluir versão {versao_id}")
             raise ValueError("Não foi possível excluir a ficha.")
+
+    DIAS_PARA_VOLTAR_A_FICHA = 7
+
+    @staticmethod
+    def ficha_para_voltar(user_id):
+        """Ficha encerrada que ainda dá para reativar (desfazer a troca), ou
+        None. É a última encerrada, há até DIAS_PARA_VOLTAR_A_FICHA. Com outra
+        ficha ativa, só se foi a própria pessoa que trocou esta por ela
+        (substituiu_id) e ela não tem treino registrado: voltar apaga a nova,
+        e isso não pode custar histórico nem o trabalho do professor."""
+        anterior = VersaoGlobal.query.filter(
+            VersaoGlobal.user_id == user_id, VersaoGlobal.data_fim.isnot(None),
+        ).order_by(VersaoGlobal.data_fim.desc(), VersaoGlobal.id.desc()).first()
+        if anterior is None or anterior.data_fim < data_atual() - timedelta(days=VersaoService.DIAS_PARA_VOLTAR_A_FICHA):
+            return None
+        for nova in VersaoGlobal.query.filter_by(user_id=user_id, data_fim=None).all():
+            if nova.substituiu_id != anterior.id or RegistroTreino.query.filter_by(versao_id=nova.id).first():
+                return None
+        return anterior
+
+    @staticmethod
+    def voltar_para_ficha(versao_id, user_id):
+        """Desfaz a troca: a ficha volta a ser a ativa (a mesma, sem cópia) e a
+        que entrou no lugar é apagada. Recebe o id, e não "a anterior", para
+        um toque repetido não desfazer também a troca de antes."""
+        BaseService.travar_usuario(user_id)
+        versao = VersaoGlobal.query.filter_by(id=versao_id, user_id=user_id).first()
+        if versao is None:
+            raise ValueError("Ficha não encontrada.")
+        if versao.data_fim is None:
+            return versao   # toque duplo: já voltou
+        permitida = VersaoService.ficha_para_voltar(user_id)
+        if permitida is None or permitida.id != versao.id:
+            raise ValueError("Não dá mais para voltar para esta ficha. Você pode clonar ela em Minhas fichas.")
+        try:
+            for nova in VersaoGlobal.query.filter_by(user_id=user_id, data_fim=None).all():
+                db.session.delete(nova)
+            versao.data_fim = None
+            db.session.commit()
+            logger.info(f"Ficha {versao_id} reativada pelo usuário {user_id} (troca desfeita)")
+            return versao
+        except Exception:
+            db.session.rollback()
+            logger.exception(f"Erro ao reativar a ficha {versao_id}")
+            raise ValueError("Não foi possível voltar para a ficha.")
 
     # Quantos dias antes do vencimento o alerta de expiração dispara
     # (ver alertar_expiracoes). Uma janela só, não é obrigatório rodar o
