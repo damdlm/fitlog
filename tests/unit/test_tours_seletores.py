@@ -51,6 +51,6 @@ def test_itens_do_menu_existem_com_o_mesmo_nome():
 
 def test_toda_tela_com_tutorial_liga_o_botao():
     """Botão "?" sem o tour (ou com o id trocado) não faria nada ao tocar."""
-    ligados = set(re.findall(r"ligarBotao\('(\w+)'", '\n'.join(_ler(p) for p in TOURS)))
+    ligados = set(re.findall(r"(?:ligarBotao|getElementById)\('(btnTour\w+)'", '\n'.join(_ler(p) for p in TOURS)))
     botoes = set(re.findall(r'id="(btnTour\w+)"', '\n'.join(_ler(p) for p in (RAIZ / 'templates').rglob('*.html'))))
     assert botoes == ligados

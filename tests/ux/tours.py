@@ -10,12 +10,16 @@ conferência rápida, sem navegador, é tests/unit/test_tours_seletores.py.
 """
 import sys
 import traceback
-from datetime import timedelta
+from datetime import date, timedelta
 
 from tests.ux.harness import Sessao
 from utils.format_utils import _agora_brasil
 
 HOJE = _agora_brasil().date()
+
+# A Sessao diz que todo tutorial já foi visto; isto volta à leitura real do aparelho.
+LEITURA_REAL = ("Storage.prototype.getItem = function (k) {"
+                " return Object.prototype.hasOwnProperty.call(this, k) ? this[k] : null; };")
 
 MEDIR = """() => {
     const p = document.querySelector('.driver-popover'), a = document.querySelector('.driver-active-element');
@@ -179,6 +183,55 @@ def troca_de_ficha():
         exigir(titulos(pg), 'Mudou de ideia?')
 
 
+def _avaliacoes(quantas, nascimento=date(1994, 3, 2)):
+    from tests.ux.avaliacao_fisica import preparar
+    return preparar(quantas, nascimento=nascimento)
+
+
+def _abrir_avaliacao(s, tamanho=None):
+    pg = s.entrar('ana')
+    pg.emulate_media(reduced_motion='reduce')
+    if tamanho:
+        pg.set_viewport_size(tamanho)
+    pg.goto(s.url('/aluno/avaliacao-fisica'))
+    pg.wait_for_selector('#painel > *')
+    return pg
+
+
+def avaliacao_fisica():
+    """Avaliação Física: tela, formulário, sem avaliação, uma só e menor de 18"""
+    pequeno = {'width': 360, 'height': 640}
+    for cen, tamanho in (('cel', None), ('cel', pequeno), ('desk', None)):
+        with Sessao(cen, preparar=_avaliacoes(3)) as s:
+            pg = _abrir_avaliacao(s, tamanho)
+            pg.wait_for_selector('#carrega', state='detached', timeout=60000)
+            exigir(titulos(pg), 'O seu corpo em 3D', 'Onde passa cada medida', 'Aparência', 'Poses', 'Linha do tempo',
+                   'Comparar', 'Compartilhar', 'Números', 'Nova avaliação')
+            pg.eval_on_selector('#painel [data-nova]', 'e => e.click()')
+            pg.wait_for_selector('#fAv')
+            exigir(titulos(pg), 'Peso e altura', 'Como medir', 'Só as que quiser', 'Dobras cutâneas', 'Salvar')
+            assert pg.locator('#fAv').count(), 'o tutorial fechou o formulário'
+    with Sessao('cel', preparar=_avaliacoes(1, date(HOJE.year - 15, 1, 1))) as s:
+        pg = _abrir_avaliacao(s)
+        pg.wait_for_selector('#carrega', state='detached', timeout=60000)
+        lista = titulos(pg)
+        exigir(lista, 'Aparência', 'Linha do tempo')
+        assert not {'Comparar', 'Compartilhar', 'Poses'} & set(lista), lista
+    with Sessao('cel', preparar=_avaliacoes(0)) as s:
+        pg = _abrir_avaliacao(s)
+        assert titulos(pg) == ['Comece por aqui']
+        pg.context.add_init_script(LEITURA_REAL)
+        pg.goto(s.url('/aluno/avaliacao-fisica'))
+        pg.wait_for_timeout(2500)
+        assert not pg.locator('.driver-popover').count(), 'abriu sozinho sem ter o que mostrar'
+        pg.eval_on_selector('#painel [data-nova]', 'e => e.click()')
+        pg.fill('#f_peso', '62')
+        pg.fill('#f_alt', '164')
+        pg.wait_for_timeout(500)
+        pg.eval_on_selector('#btSalvar', 'e => e.click()')
+        pg.wait_for_selector('.driver-popover', timeout=30000)   # a primeira foi salva: mostra a tela
+
+
 def abre_sozinho():
     """abre só uma vez, e nunca por cima de uma janela aberta"""
     with Sessao('cel') as s:
@@ -188,11 +241,8 @@ def abre_sozinho():
             dia = max(r.data_registro for r in m.RegistroTreino.query.filter_by(user_id=ana)).date()
             assert dia > HOJE - timedelta(days=30)
         pg = s.entrar('ana')
-        # A Sessao desliga os tutoriais; aqui volta a leitura real do aparelho.
         pg.context.add_init_script(
-            "Storage.prototype.getItem = function (k) {"
-            " return Object.prototype.hasOwnProperty.call(this, k) ? this[k] : null; };"
-            f"localStorage.setItem('fitlog:tour:calendario:v1:{ana}:detalhes', '1');")
+            LEITURA_REAL + f"localStorage.setItem('fitlog:tour:calendario:v1:{ana}:detalhes', '1');")
         pg.goto(s.url(f'/calendar/calendario?data={dia}'))
         pg.wait_for_selector('#eventoModal.show', timeout=8000)
         pg.wait_for_timeout(4000)
@@ -211,7 +261,7 @@ def abre_sozinho():
 
 
 SITUACOES = [menu_aluno, menu_professor, telas_do_aluno, celular_pequeno, telas_do_professor,
-             troca_de_ficha, abre_sozinho]
+             troca_de_ficha, avaliacao_fisica, abre_sozinho]
 
 
 def main():

@@ -8,9 +8,12 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ static_v('css/avaliacao-fisica.css') }}">
+<link rel="stylesheet" href="{{ static_v('vendor/driverjs/driver.css') }}">
+<link rel="stylesheet" href="{{ static_v('css/registrar-treino-tour.css') }}">
 {% endblock %}
 
 {% block content %}
+<button type="button" class="rt-tour-ajuda" id="btnTourAvaliacao" data-tour-pagina>Tutorial</button>
 <div class="avf{% if not dados.avaliacoes %} sem-avaliacao{% endif %}" id="avf"
      data-aparencia="{{ url_for('aluno.api_avaliacao_fisica_aparencia') }}"
      data-api="{{ url_for('aluno.api_avaliacao_fisica_salvar') }}"
@@ -55,4 +58,8 @@
 {% block scripts %}
 {% include 'compartilhar/_script.html' %}
 <script src="{{ static_v('js/avaliacao-fisica.min.js') }}" defer></script>
+<script src="{{ static_v('vendor/driverjs/driver.js.iife.js') }}"></script>
+<script src="{{ static_v('js/fl-tour-core.js') }}"></script>
+<script src="{{ static_v('js/avaliacao-fisica-tour.js') }}"
+        data-user-id="{{ current_user.id if current_user.is_authenticated else 'anon' }}"></script>
 {% endblock %}

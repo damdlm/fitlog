@@ -53,26 +53,34 @@
 
     // Em celular pequeno o Driver.js deixa o alvo encostado embaixo, atrás da
     // barra de navegação (ou no alto, atrás do cabeçalho). Só rola a página.
-    function tirarDeTrasDasBarras(el) {
+    // barraTopo: o que mais a tela prende no alto (cfg.barraTopo).
+    function tirarDeTrasDasBarras(el, barraTopo) {
         for (var p = el; p && p !== document.body; p = p.parentElement) {
             var pos = window.getComputedStyle(p).position;
             if (pos === 'fixed' || pos === 'sticky') return;  // não anda com a página
         }
         var folga = 14;
+        var preso = 0;
+        (barraTopo || []).forEach(function (sel) {
+            var b = document.querySelector(sel);
+            if (visivel(b) && window.getComputedStyle(b).position === 'sticky') {
+                preso = Math.max(preso, (parseFloat(window.getComputedStyle(b).top) || 0) + b.offsetHeight);
+            }
+        });
         var barra = document.querySelector('.bottom-nav');
         var topo = document.querySelector('.navbar');
         var limiteBaixo = (visivel(barra) ? barra.getBoundingClientRect().top : window.innerHeight) - folga;
-        var limiteAlto = (visivel(topo) ? Math.max(0, topo.getBoundingClientRect().bottom) : 0) + folga;
+        var limiteAlto = Math.max(preso, visivel(topo) ? topo.getBoundingClientRect().bottom : 0) + folga;
         var r = el.getBoundingClientRect();
         if (r.height > limiteBaixo - limiteAlto) return;
         if (r.bottom > limiteBaixo) window.scrollBy(0, r.bottom - limiteBaixo);
         else if (r.top < limiteAlto) window.scrollBy(0, r.top - limiteAlto);
     }
 
-    function garantirVisivelNoContainer(el) {
+    function garantirVisivelNoContainer(el, barraTopo) {
         if (!el || !el.getBoundingClientRect) return;
         var cont = ancestralRolavel(el);
-        if (!cont) { tirarDeTrasDasBarras(el); return; }
+        if (!cont) { tirarDeTrasDasBarras(el, barraTopo); return; }
         var margem = 12;
         var c = cont.getBoundingClientRect();
         var r = el.getBoundingClientRect();
@@ -190,11 +198,11 @@
                 stagePadding: 6,
                 stageRadius: 10,
                 popoverClass: 'fl-tour',
-                onHighlightStarted: function (el) { garantirVisivelNoContainer(el); },
+                onHighlightStarted: function (el) { garantirVisivelNoContainer(el, cfg.barraTopo); },
                 onHighlighted: function (el) {
                     // O Driver.js pode mexer na rolagem do contêiner depois de
                     // onHighlightStarted (ex: janela com a lista grande); refaz.
-                    garantirVisivelNoContainer(el);
+                    garantirVisivelNoContainer(el, cfg.barraTopo);
                     // Dois recálculos: gráficos e imagens podem mudar a
                     // altura da página logo depois da rolagem.
                     [250, 800].forEach(function (ms) {
@@ -202,7 +210,7 @@
                             // "Próximo" rápido: o ajuste do passo anterior
                             // puxaria a rolagem de volta para ele.
                             if (!instanciaAtiva || instanciaAtiva.getActiveElement() !== el) return;
-                            garantirVisivelNoContainer(el);
+                            garantirVisivelNoContainer(el, cfg.barraTopo);
                             instanciaAtiva.refresh();
                         }, ms);
                     });
