@@ -16,7 +16,7 @@
     font-size: 1.2rem;
     box-shadow: 0 2px 8px rgba(242, 140, 51, 0.45);
     position: relative;
-    overflow: hidden; /* garante que a imagem do ícone não estoure o círculo */
+    overflow: visible; /* a bolinha de online fica na borda: escondido, saía cortada */
     transition: transform .2s ease, filter .2s ease;
 }
 
@@ -44,13 +44,14 @@
 .fitbot-toggle-btn::after {
     content: "";
     position: absolute;
-    bottom: 1px;
-    right: 1px;
-    width: 10px;
-    height: 10px;
+    bottom: -1px;
+    right: -1px;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
     border-radius: 50%;
     background: #2ecc71;
-    border: 2px solid var(--fl-c-borda, #fff);
+    border: 2px solid var(--fl-c-sup, #fff); /* cor do cabeçalho */
 }
 
 /* ---- Modal ---- */
