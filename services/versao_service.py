@@ -655,8 +655,10 @@ class VersaoService(BaseService):
     @staticmethod
     def _liberar_ficha_atual(user_id, trocar, nova_descricao, acao='criar'):
         """Antes de criar uma ficha (chamar já com travar_usuario). Sem ficha
-        ativa, não faz nada. Com `trocar`, encerra a ativa hoje (vazia: apaga,
-        não há histórico a guardar), sem commit: quem chama grava tudo junto.
+        ativa, não faz nada. Com `trocar`, encerra a ativa hoje, sem commit:
+        quem chama grava tudo junto. Só apaga a que está vazia E nunca teve
+        treino registrado: a ficha pode ter sido esvaziada depois de usada, e
+        apagá-la levaria o histórico junto (cascade).
         Sem `trocar`, recusa.
 
         Devolve a ficha igual criada agora há pouco, se for toque duplo: sem
@@ -674,7 +676,8 @@ class VersaoService(BaseService):
                 VersaoGlobal.created_at >= datetime.now(timezone.utc) - timedelta(seconds=SEGUNDOS_TOQUE_DUPLO)).first():
             return atual
         for v in VersaoGlobal.query.filter_by(user_id=user_id, data_fim=None).all():
-            if VersaoService.ficha_vazia(v.id):
+            usada = db.session.query(RegistroTreino.id).filter_by(versao_id=v.id).first() is not None
+            if VersaoService.ficha_vazia(v.id) and not usada:
                 db.session.delete(v)
             else:
                 v.data_fim = data_atual()
@@ -1419,6 +1422,13 @@ class VersaoService(BaseService):
             )
             db.session.add(copia)
             db.session.flush()
+
+        elif (copia.copiado_de_exercicio_id == exercicio_professor_id
+              and copia.modo_registro != exercicio_professor.modo_registro
+              and not RegistroTreino.query.filter_by(exercicio_usuario_id=copia.id).first()):
+            # Cópias feitas até 30/12/2026 nasciam sempre como "carga". Com
+            # treino registrado não muda: o histórico é daquele tipo.
+            copia.modo_registro = exercicio_professor.modo_registro
 
         cache[exercicio_professor_id] = copia.id
         return copia.id

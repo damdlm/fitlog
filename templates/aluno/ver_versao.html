@@ -991,6 +991,11 @@
 {% if esta_ativa and total_ex.value == 0 %}
 {# Ficha vazia não dá para finalizar: sem isto, criada por engano, prendia o aluno nela. #}
 <div class="text-center mt-3 ct-so-edicao">
+    {% if trocar_url %}{# esvaziada depois de usada não dá para excluir: a saída é trocar #}
+    <a href="{{ trocar_url }}" class="btn btn-outline-primary btn-sm me-1" id="btnTrocarFichaVazia">
+        <i class="bi bi-arrow-repeat"></i> Trocar de ficha
+    </a>
+    {% endif %}
     <button type="button" class="btn btn-outline-danger btn-sm" id="btnExcluirFichaVazia"
             data-confirm-url="{{ excluir_url }}"
             data-confirm-title="Excluir esta ficha?"

@@ -617,6 +617,10 @@ def recusar_solicitacao(solicitacao_id):
         flash('Você não tem permissão para recusar esta solicitação.', 'danger')
         return redirect(url_for('professor.solicitacoes'))
     
+    # Mesma trava de aprovar: toques repetidos não repetem o aviso ao aluno, e
+    # aceitar e recusar ao mesmo tempo não deixam o vínculo com pedido recusado.
+    BaseService.travar_usuario(solicitacao.professor_id)
+    db.session.refresh(solicitacao)
     if solicitacao.status != 'pendente':
         flash('Esta solicitação já foi processada.', 'warning')
         return redirect(url_for('professor.solicitacoes'))

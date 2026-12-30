@@ -2,13 +2,13 @@
 treino de antes da primeira ficha, troca de ficha num passo e aviso ao
 aluno da resposta do professor. (Sessão ao trocar a senha:
 tests/security/test_sessions.py.)"""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
-from models import (db, AlunoProfessor, ExercicioUsuario, Notificacao, SolicitacaoVinculo, User, VersaoGlobal)
+from models import (db, AlunoProfessor, ExercicioUsuario, Notificacao, RegistroTreino, SolicitacaoVinculo, User, VersaoGlobal)
 from services.versao_service import VersaoService
-from tests.integration.test_routes.test_sessao_do_dia_e_ficha_vazia import (_campos, _salvar, _sessao,
+from tests.integration.test_routes.test_sessao_do_dia_e_ficha_vazia import (_campos, _ficha, _salvar, _sessao,
                                                                             cenario)  # noqa: F401
 from tests.unit.test_services.test_exercicio_service_extra import _criar_usuario
 from utils.format_utils import data_atual
@@ -122,6 +122,16 @@ class TestTrocarDeFicha:
         client.post('/aluno/cadastrar-treinos/versao?trocar=1', data={'descricao': 'Certa'})
         assert self._fichas(cenario['uid']) == [('Ficha 1', False), ('Certa', True)]
 
+    def test_ficha_esvaziada_depois_de_usada_mantem_o_historico(self, client, cenario):  # noqa: F811
+        """Apagar a ficha sem exercícios levava junto os treinos registrados nela."""
+        _salvar(client, cenario, _campos(cenario['supino']))
+        client.post(f"/aluno/versao/{cenario['versao']}/treino/{cenario['treino']}", data={'nome_treino': 'A'})
+        assert VersaoService.ficha_vazia(cenario['versao'])
+        assert 'btnTrocarFichaVazia' in client.get('/aluno/cadastrar-treinos').get_data(as_text=True)
+        client.post('/aluno/cadastrar-treinos/versao?trocar=1', data={'descricao': 'Nova fase'})
+        assert self._fichas(cenario['uid']) == [('Ficha 1', False), ('Nova fase', True)]
+        assert cenario['supino'] in _sessao(cenario['uid'])
+
     def test_voltar_para_uma_antiga(self, client, cenario):  # noqa: F811
         antiga = cenario['versao']
         client.post('/aluno/cadastrar-treinos/versao?trocar=1', data={'descricao': 'Nova fase'})
@@ -155,3 +165,42 @@ def test_aluno_e_avisado_da_resposta(client, app, acao, tipo):
     avisos = Notificacao.query.filter_by(destinatario_id=aluno_id).all()
     assert [a.tipo for a in avisos] == [tipo]
     client.post('/auth/logout')
+
+
+def test_recusar_confere_o_pedido_de_novo_com_a_trava(client, app, monkeypatch):
+    """Quatro toques em "Recusar" mandavam até quatro avisos, e recusar junto
+    com aceitar podia deixar o vínculo ativo com o pedido "recusado"."""
+    from services.base_service import BaseService
+    prof, aluno = _criar_usuario('prof_trava', 'professor'), _criar_usuario('aluno_trava')
+    pedido = SolicitacaoVinculo(aluno_id=aluno.id, professor_id=prof.id)
+    db.session.add(pedido)
+    db.session.commit()
+    aluno_id, pedido_id = aluno.id, pedido.id
+    client.post('/auth/login', data={'username': 'prof_trava', 'password': 'SenhaForte123!'})
+
+    def outro_toque_chegou_antes(_uid):
+        db.session.execute(db.text("UPDATE solicitacoes_vinculo SET status = 'aprovado' WHERE id = :i"), {'i': pedido_id})
+    monkeypatch.setattr(BaseService, 'travar_usuario', staticmethod(outro_toque_chegou_antes))
+    client.post(f'/professor/solicitacao/{pedido_id}/recusar')
+    assert Notificacao.query.filter_by(destinatario_id=aluno_id).count() == 0
+
+
+@pytest.mark.parametrize('com_historico', [False, True])
+def test_copia_antiga_do_exercicio_de_tempo_e_acertada(app, com_historico):
+    """Cópias feitas até 30/12/2026 nasceram como "carga"."""
+    prof, aluno = _criar_usuario('prof_copia', 'professor'), _criar_usuario('aluno_copia')
+    remo = ExercicioUsuario(usuario_id=prof.id, nome='Remo', modo_registro='tempo')
+    db.session.add(remo)
+    db.session.flush()
+    copia = ExercicioUsuario(usuario_id=aluno.id, nome='Remo', modo_registro='carga',
+                             copiado_de_professor_id=prof.id, copiado_de_exercicio_id=remo.id)
+    db.session.add(copia)
+    db.session.commit()
+    if com_historico:
+        versao, (treino,) = _ficha(aluno.id, [copia])
+        db.session.add(RegistroTreino(treino_versao_id=treino, versao_id=versao, periodo='x', semana=1,
+                                      exercicio_usuario_id=copia.id, user_id=aluno.id,
+                                      data_registro=datetime.now()))
+        db.session.commit()
+    assert VersaoService._resolver_exercicio_do_aluno(remo.id, prof.id, aluno.id, {}) == copia.id
+    assert copia.modo_registro == ('carga' if com_historico else 'tempo')

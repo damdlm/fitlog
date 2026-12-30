@@ -424,7 +424,8 @@ def responder_ficha_sugerida(envio_id):
     try:
         nova = FichaLoteService.responder_sugestao(envio_id, current_user, aceitar)
     except ValueError as e:
-        flash(str(e), 'warning')
+        motivo = str(e)   # em minúscula: também é gravado como motivo do envio
+        flash(motivo[:1].upper() + motivo[1:], 'warning')
         return redirect(url_for('aluno.dashboard'))
     except Exception:
         logger.exception(f'Erro ao responder a sugestão {envio_id}')
