@@ -64,7 +64,16 @@
                 element: '.dash-quick-tile[href*="estatisticas"]',
                 popover: {
                     title: 'Estatísticas',
-                    description: 'Volume, recordes e desempenho por treino do aluno, com filtro de período.',
+                    description: 'Mapa muscular, volume por músculo, evolução, cardio e desempenho por treino do aluno.',
+                    side: 'top', align: 'center'
+                }
+            },
+            {
+                element: '.dash-quick-tile[href*="pesoCorporal"]',
+                popover: {
+                    title: 'Peso',
+                    description: 'A média dos últimos 7 dias e quanto mudou. Toque para ver o gráfico '
+                        + 'ou lançar uma pesagem dele.',
                     side: 'top', align: 'center'
                 }
             },

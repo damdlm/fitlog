@@ -35,6 +35,12 @@
         return null;
     }
 
+    // Janela (modal) ou painel do Bootstrap aberto ou abrindo na tela.
+    function janelaAberta() {
+        return document.body.classList.contains('modal-open')
+            || !!document.querySelector('.modal.show, .offcanvas.show, .offcanvas.showing');
+    }
+
     function ancestralRolavel(el) {
         var p = el.parentElement;
         while (p && p !== document.body && p !== document.documentElement) {
@@ -45,10 +51,28 @@
         return null;
     }
 
+    // Em celular pequeno o Driver.js deixa o alvo encostado embaixo, atrás da
+    // barra de navegação (ou no alto, atrás do cabeçalho). Só rola a página.
+    function tirarDeTrasDasBarras(el) {
+        for (var p = el; p && p !== document.body; p = p.parentElement) {
+            var pos = window.getComputedStyle(p).position;
+            if (pos === 'fixed' || pos === 'sticky') return;  // não anda com a página
+        }
+        var folga = 14;
+        var barra = document.querySelector('.bottom-nav');
+        var topo = document.querySelector('.navbar');
+        var limiteBaixo = (visivel(barra) ? barra.getBoundingClientRect().top : window.innerHeight) - folga;
+        var limiteAlto = (visivel(topo) ? Math.max(0, topo.getBoundingClientRect().bottom) : 0) + folga;
+        var r = el.getBoundingClientRect();
+        if (r.height > limiteBaixo - limiteAlto) return;
+        if (r.bottom > limiteBaixo) window.scrollBy(0, r.bottom - limiteBaixo);
+        else if (r.top < limiteAlto) window.scrollBy(0, r.top - limiteAlto);
+    }
+
     function garantirVisivelNoContainer(el) {
         if (!el || !el.getBoundingClientRect) return;
         var cont = ancestralRolavel(el);
-        if (!cont) return;
+        if (!cont) { tirarDeTrasDasBarras(el); return; }
         var margem = 12;
         var c = cont.getBoundingClientRect();
         var r = el.getBoundingClientRect();
@@ -65,6 +89,8 @@
         var instanciaAtiva = null;
         var desligarReposicionamento = null;
         var rolagemInicial = 0;
+        var restaurarRolagem = false;
+        var faseAtiva = null;
 
         function jaViu(fase) {
             try {
@@ -121,6 +147,24 @@
             };
         }
 
+        // Fecha e limpa tudo uma vez só. O Driver.js não chama onDestroyed quando
+        // o balão é fechado durante a animação de entrada (o X logo que ele
+        // aparece): o tutorial voltava a cada visita e o "?" parava de abrir.
+        function encerrar(fase) {
+            var instancia = instanciaAtiva;
+            if (!instancia) return;
+            instanciaAtiva = null;
+            try { instancia.destroy(); } catch (e) { /* já destruído */ }
+            marcarVisto(fase);
+            if (cfg.aoEncerrar) cfg.aoEncerrar(fase);
+            if (restaurarRolagem) window.scrollTo(0, rolagemInicial);
+            document.documentElement.style.scrollBehavior = '';
+            if (desligarReposicionamento) {
+                desligarReposicionamento();
+                desligarReposicionamento = null;
+            }
+        }
+
         function iniciar(fase) {
             if (instanciaAtiva) return;
             var passos = resolverPassos(fase);
@@ -129,7 +173,7 @@
             rolagemInicial = window.pageYOffset || 0;
             var reduzir = window.matchMedia
                 && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            var restaurarRolagem = !(cfg.fasesModal && cfg.fasesModal.indexOf(fase) !== -1);
+            restaurarRolagem = !(cfg.fasesModal && cfg.fasesModal.indexOf(fase) !== -1);
 
             instanciaAtiva = lib.driver({
                 steps: passos,
@@ -155,7 +199,9 @@
                     // altura da página logo depois da rolagem.
                     [250, 800].forEach(function (ms) {
                         window.setTimeout(function () {
-                            if (!instanciaAtiva) return;
+                            // "Próximo" rápido: o ajuste do passo anterior
+                            // puxaria a rolagem de volta para ele.
+                            if (!instanciaAtiva || instanciaAtiva.getActiveElement() !== el) return;
                             garantirVisivelNoContainer(el);
                             instanciaAtiva.refresh();
                         }, ms);
@@ -166,6 +212,9 @@
                     var total = passos.length;
                     if (popover.previousButton) {
                         popover.previousButton.style.display = atual === 1 ? 'none' : '';
+                    }
+                    if (popover.closeButton) {
+                        popover.closeButton.setAttribute('aria-label', 'Fechar tutorial');
                     }
                     if (popover.footer) {
                         var barra = popover.footer.querySelector('.fl-tour-barra');
@@ -179,17 +228,13 @@
                         barra.firstChild.style.width = Math.round((atual / total) * 100) + '%';
                     }
                 },
-                onDestroyed: function () {
-                    marcarVisto(fase);
-                    instanciaAtiva = null;
-                    if (cfg.aoEncerrar) cfg.aoEncerrar(fase);
-                    if (restaurarRolagem) window.scrollTo(0, rolagemInicial);
-                    if (desligarReposicionamento) {
-                        desligarReposicionamento();
-                        desligarReposicionamento = null;
-                    }
-                }
+                // X, toque fora, Esc ou Concluir: com este gancho quem fecha somos nós.
+                onDestroyStarted: function () { encerrar(fase); }
             });
+            faseAtiva = fase;
+            // O Bootstrap deixa a rolagem da página suave: em tela longa o
+            // balão ficava solto quase 1 s até a página chegar no alvo.
+            document.documentElement.style.scrollBehavior = 'auto';
             if (cfg.aoIniciar) cfg.aoIniciar(fase);
             desligarReposicionamento = ligarReposicionamento();
             instanciaAtiva.drive();
@@ -198,15 +243,22 @@
         // Espera "ms" e, se houver o teste "pronto", continua esperando (até
         // 8 s) o conteúdo existir antes de abrir: em rede lenta o passo não é
         // mais pulado por um atraso fixo curto demais.
+        // Passeio da página não abre por cima de uma janela (ex.: link da
+        // notificação que já abre o treino do dia): fica para a próxima visita.
         function iniciarAposAtraso(fase, ms, pronto) {
+            var faseDeJanela = !!(cfg.fasesModal && cfg.fasesModal.indexOf(fase) !== -1);
+            function abrir() {
+                if (jaViu(fase) || (!faseDeJanela && janelaAberta())) return;
+                iniciar(fase);
+            }
             window.setTimeout(function () {
                 if (jaViu(fase)) return;
-                if (!pronto) { iniciar(fase); return; }
+                if (!pronto) { abrir(); return; }
                 var limite = Date.now() + 8000;
                 (function verificar() {
                     var ok = false;
                     try { ok = !!pronto(); } catch (e) { ok = false; }
-                    if (ok || Date.now() >= limite) { if (!jaViu(fase)) iniciar(fase); return; }
+                    if (ok || Date.now() >= limite) { abrir(); return; }
                     window.setTimeout(verificar, 150);
                 })();
             }, ms);
@@ -218,9 +270,7 @@
         }
 
         function destruir() {
-            if (instanciaAtiva) {
-                try { instanciaAtiva.destroy(); } catch (e) { /* já destruído */ }
-            }
+            encerrar(faseAtiva);
         }
 
         return {

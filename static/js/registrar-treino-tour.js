@@ -41,8 +41,9 @@
                 element: '#linhaTreinoSelect',
                 popover: {
                     title: 'Escolha o treino',
-                    description: 'Toque no treino que você vai fazer. Os exercícios '
-                        + 'carregam na hora e o modo treino começa em seguida.',
+                    description: 'Toque no treino que você vai fazer. O <b>Sugerido</b> é o próximo da sua '
+                        + 'ficha, mas você escolhe o que quiser. Na tela seguinte dá para conferir '
+                        + 'os exercícios antes de começar.',
                     side: 'top',
                     align: 'center'
                 }
@@ -96,8 +97,9 @@
                 popover: {
                     title: 'Cronômetro e ações',
                     description: 'O tempo do treino corre aqui e é salvo junto. '
-                        + '<b>Pausar</b> para o relógio, <b>Salvar</b> grava o treino ao terminar e a '
-                        + '<b>seta</b> minimiza: use o resto do app e volte pela barra laranja.',
+                        + '<b>Pausar</b> para o relógio e <b>Salvar</b> grava o treino e mostra o resumo, '
+                        + 'pronto para compartilhar. A <b>seta</b> minimiza: use o resto do app e volte '
+                        + 'pela barra laranja.',
                     side: 'bottom',
                     align: 'center'
                 }
@@ -121,7 +123,7 @@
                     title: 'O exercício aberto',
                     description: 'Carga e repetições de cada série, já preenchidas conforme a escolha do início '
                         + '(último treino, melhor treino ou meta); <b>Anterior</b> mostra a última vez e você '
-                        + 'marca cada série ao terminar. No alto: <b>Vou treinar hoje</b> (desligue para pular), '
+                        + 'marca cada série ao terminar. <b>Adicionar série</b> aumenta a tabela. No alto: <b>Vou treinar hoje</b> (desligue para pular), '
                         + 'o <b>i</b> com o passo a passo e o ícone de imagem com o vídeo.',
                     side: 'right',
                     align: 'start'
@@ -201,7 +203,7 @@
                 element: '#btnCancelarTreino',
                 popover: {
                     title: 'Desistir do treino',
-                    description: 'No fim da lista: descarta o que foi registrado agora (pede confirmação). '
+                    description: 'Descarta o que foi registrado agora (pede confirmação). '
                         + 'Num treino já salvo que você está editando, vira <b>Cancelar edição</b>.',
                     side: 'top',
                     align: 'center'

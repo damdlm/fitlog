@@ -34,7 +34,7 @@
                 element: '.sv-acoes .btn-success',
                 popover: {
                     title: 'Aprovar',
-                    description: 'Aceita o aluno. Ele passa para a sua lista de <b>Meus alunos</b> e você já pode montar o treino dele.',
+                    description: 'Aceita o aluno. Ele passa para a sua lista de <b>Meus alunos</b>, você já pode montar o treino dele e ele recebe um aviso.',
                     side: 'top', align: 'start'
                 }
             },
@@ -42,7 +42,7 @@
                 element: '.sv-acoes .btn-outline-danger',
                 popover: {
                     title: 'Recusar',
-                    description: 'Recusa o pedido. O app sempre pede confirmação antes.',
+                    description: 'Recusa o pedido, com confirmação. O aluno recebe um aviso.',
                     side: 'top', align: 'end'
                 }
             },

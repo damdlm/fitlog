@@ -21,8 +21,29 @@
     function passosSemVersao() {
         return [
             {
+                element: '#ctTrocandoFicha',
+                popover: {
+                    title: 'Trocar de ficha',
+                    description: 'Escolha uma ficha pronta ou monte outra: a atual só vai para o histórico '
+                        + 'quando a nova for criada. <b>Manter a atual</b> desiste da troca.',
+                    side: 'bottom',
+                    align: 'center'
+                }
+            },
+            {
+                element: '#ctVoltarFicha',
+                popover: {
+                    title: 'Mudou de ideia?',
+                    description: 'Por 7 dias dá para voltar à ficha que você encerrou. '
+                        + 'Ela volta como estava, com o histórico.',
+                    side: 'bottom',
+                    align: 'center'
+                }
+            },
+            {
                 // E2: só aparece quando há fichas prontas na tela
-                element: '#fichasProntas .fp-card',
+                // Tela baixa: o cartão inteiro e o balão não cabem juntos.
+                element: window.innerHeight < 720 ? '#fichasProntas .fp-card h3' : '#fichasProntas .fp-card',
                 popover: {
                     title: 'Comece com uma ficha pronta',
                     description: 'Escolha um modelo e toque em "Usar esta ficha": os treinos já vêm '

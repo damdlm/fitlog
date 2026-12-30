@@ -9,7 +9,7 @@
  * superior no desktop) e conforme o perfil (aluno/professor). Cada passo
  * lista seletores alternativos e o motor usa o primeiro que estiver
  * visível; o que não existir para o perfil/dispositivo fica de fora.
- * data-contexto="professor" ajusta só o texto do passo do perfil.
+ * data-contexto="professor" ajusta os textos.
  */
 (function () {
     'use strict';
@@ -18,7 +18,15 @@
     var scriptEl = document.currentScript;
     var doProfessor = (scriptEl && scriptEl.getAttribute('data-contexto')) === 'professor';
 
+    // Celular: barra de baixo (a do professor é diferente da do aluno).
+    // Computador: menu lateral, pelo aria-label -- o title sai do item
+    // enquanto o mouse está em cima dele (ver base.html).
+    function noMenu(rotulo) { return 'a.mega-trigger[aria-label="' + rotulo + '"]'; }
+    function naBarra(destino) { return '.bottom-nav a[href$="' + destino + '"]'; }
+
     function passos() {
+        var celular = window.FlTour.visivel(document.querySelector('.bottom-nav'));
+        var assinatura = document.querySelector('#userMenuDropdownWrapper a[href*="assinatura"]') ? ', assinatura' : '';
         return [
             {
                 element: ['.bottom-nav', '.navbar-nav'],
@@ -29,24 +37,48 @@
                 }
             },
             {
-                element: ['a.mega-trigger[title="Painel"]'],
+                element: [naBarra('/professor/dashboard'), noMenu('Painel')],
                 popover: {
                     title: 'Painel',
                     description: 'O resumo dos seus alunos: quem treinou hoje, quem está parado e o que precisa de atenção.',
-                    side: 'bottom', align: 'center'
-                }
-            },
-            {
-                element: ['.bottom-nav a.bottom-nav-item:first-child', 'a.mega-trigger[title="Dashboard"]'],
-                popover: {
-                    title: 'Início',
-                    description: 'Seu resumo pessoal: quantos dias você treinou na semana, '
-                        + 'o gráfico de constância e o seu <b>último treino</b>, com o tempo que levou.',
                     side: 'top', align: 'center'
                 }
             },
             {
-                element: ['.bottom-nav a[href*="calend"]', 'a.mega-trigger[title="Calendário"]'],
+                element: [naBarra('/professor/alunos'), noMenu('Meus Alunos')],
+                popover: {
+                    title: 'Seus alunos',
+                    description: 'Monte fichas, veja o histórico e acompanhe cada aluno.'
+                        + (celular ? ' O número vermelho mostra os pedidos de vínculo esperando resposta.' : ''),
+                    side: 'top', align: 'center'
+                }
+            },
+            {
+                element: [noMenu('Solicitações')],
+                popover: {
+                    title: 'Solicitações',
+                    description: 'Pedidos de novos alunos que querem treinar com você. O número vermelho indica quantos aguardam resposta.',
+                    side: 'bottom', align: 'center'
+                }
+            },
+            {
+                element: [naBarra('/aluno/dashboard'), noMenu('Início')],
+                popover: {
+                    title: doProfessor && celular ? 'Meu treino' : 'Início',
+                    description: 'O seu <b>treino de hoje</b>, com o botão para começar, a semana, o peso e os últimos treinos.',
+                    side: 'top', align: 'center'
+                }
+            },
+            {
+                element: [noMenu('Cadastrar Treinos')],
+                popover: {
+                    title: 'Cadastrar treinos',
+                    description: 'A sua ficha: os treinos A, B, C... e os exercícios de cada um.',
+                    side: 'bottom', align: 'center'
+                }
+            },
+            {
+                element: ['.bottom-nav a[href*="calend"]', noMenu('Calendário')],
                 popover: {
                     title: 'Calendário',
                     description: 'Veja os dias em que treinou, abra o que foi feito em cada um e corrija '
@@ -58,16 +90,17 @@
                 element: ['.bottom-nav-cta', '.btn-registrar-treino'],
                 popover: {
                     title: 'Registrar treino',
-                    description: 'O botão <b>+</b> abre o seu treino do dia para anotar cargas, '
-                        + 'repetições e séries enquanto você treina.',
+                    description: (celular ? 'O botão <b>+</b>' : 'Este botão')
+                        + ' abre o ' + (doProfessor ? 'seu próprio treino' : 'seu treino do dia')
+                        + ' para anotar cargas, repetições e séries enquanto você treina.',
                     side: 'top', align: 'center'
                 }
             },
             {
-                element: ['.bottom-nav a[href*="estatistica"]', 'a.mega-trigger[title="Estatísticas"]'],
+                element: ['.bottom-nav a[href*="estatistica"]', noMenu('Estatísticas')],
                 popover: {
-                    title: 'Progresso e estatísticas',
-                    description: 'Gráficos de volume, recordes e força para você enxergar a sua evolução.',
+                    title: 'Estatísticas',
+                    description: 'Mapa muscular, volume, cardio e peso para você enxergar a sua evolução.',
                     side: 'top', align: 'center'
                 }
             },
@@ -75,40 +108,17 @@
                 element: ['.bottom-nav button[data-bs-target="#offcanvasMais"]'],
                 popover: {
                     title: 'Ajustes',
-                    description: 'Abre o painel com o resto do menu: cadastrar treinos, '
-                        + 'seus exercícios e o ranking.',
+                    description: 'O resto do menu: ' + (doProfessor ? 'o seu calendário, as suas estatísticas, ' : '')
+                        + 'cadastrar treinos, seus exercícios e o ranking.',
                     side: 'top', align: 'center'
-                }
-            },
-            {
-                element: ['a.mega-trigger[title="Cadastrar Treinos"]'],
-                popover: {
-                    title: 'Cadastrar treinos',
-                    description: 'Aqui você monta as fichas do seu treino (A, B, C...) e escolhe os exercícios.',
-                    side: 'bottom', align: 'center'
-                }
-            },
-            {
-                element: ['a.mega-trigger[title="Meus Alunos"]'],
-                popover: {
-                    title: 'Meus alunos',
-                    description: 'Lista dos seus alunos: veja o histórico, edite treinos e acompanhe cada um.',
-                    side: 'bottom', align: 'center'
-                }
-            },
-            {
-                element: ['a.mega-trigger[title="Solicitações"]'],
-                popover: {
-                    title: 'Solicitações',
-                    description: 'Pedidos de novos alunos que querem treinar com você. O número vermelho indica quantos aguardam resposta.',
-                    side: 'bottom', align: 'center'
                 }
             },
             {
                 element: '.fitbot-toggle-btn',
                 popover: {
                     title: 'FitBot',
-                    description: 'O assistente do FitLog: tire dúvidas sobre treino e sobre o app conversando com ele.',
+                    description: 'O assistente do FitLog: tire dúvidas sobre treino e sobre o app, ou mande a '
+                        + '<b>foto de um aparelho</b> para saber como usar.',
                     side: 'bottom', align: 'end'
                 }
             },
@@ -116,7 +126,7 @@
                 element: '#notificacoesDropdownWrapper',
                 popover: {
                     title: 'Notificações',
-                    description: 'O sino avisa quando algo acontece, como mudanças no seu treino. '
+                    description: 'O sino avisa quando algo acontece, como ' + (doProfessor ? 'um novo pedido de vínculo. ' : 'mudanças no seu treino. ')
                         + 'O número vermelho mostra quantas você ainda não leu.',
                     side: 'bottom', align: 'end'
                 }
@@ -125,18 +135,11 @@
                 element: '#userMenuDropdownWrapper',
                 popover: {
                     title: 'Seu perfil',
-                    description: doProfessor
-                        ? 'Seu perfil, assinatura e a sua página pública. No celular, aqui também ficam o Painel, os alunos e as solicitações.'
-                        : 'Seu perfil, assinatura, professor e a opção de sair da conta.',
+                    description: 'Seu perfil' + assinatura
+                        + (doProfessor ? ', a sua página pública'
+                            : (celular ? ', seu professor, a tabela de progresso e a avaliação física' : ''))
+                        + ', o tema claro ou escuro e a opção de sair.',
                     side: 'bottom', align: 'end'
-                }
-            },
-            {
-                element: '.home-tips',
-                popover: {
-                    title: 'Dicas de treino',
-                    description: 'Dicas rápidas que se alternam sozinhas. Dá para arrastar o cartão pela tela se ele estiver atrapalhando.',
-                    side: 'top', align: 'center'
                 }
             }
         ];
@@ -145,6 +148,9 @@
     var tour = window.FlTour.criar({
         tela: 'inicio',
         scriptEl: scriptEl,
+        // v2 (dez/2026) só para o professor: no celular o antigo explicava
+        // "Início" apontando para o Painel, então abre de novo uma vez.
+        versao: doProfessor ? 'v2' : 'v1',
         passos: { pagina: passos }
     });
 

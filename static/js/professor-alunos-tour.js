@@ -104,6 +104,16 @@
 
         passos.push(
             {
+                element: '#gaBtnFichaVarios',
+                popover: {
+                    title: 'Ficha para vários',
+                    description: 'Aplique a mesma ficha em vários alunos de uma vez: escolha a ficha, '
+                        + 'marque os alunos e quando ela começa a valer.',
+                    side: 'bottom',
+                    align: 'center'
+                }
+            },
+            {
                 element: '#gaBtnSolicitacoes',
                 popover: {
                     title: 'Solicitações',

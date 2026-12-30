@@ -60,7 +60,8 @@
                 popover: {
                     title: 'Clonar a ficha',
                     description: 'Cria uma nova ficha ativa com os mesmos treinos e exercícios. '
-                        + 'Só dá para clonar se não houver outra ficha ativa ' + (doProfessor ? 'para o aluno.' : 'no momento.'),
+                        + (doProfessor ? 'Só dá para clonar se o aluno não tiver outra ficha ativa.'
+                            : 'Se houver outra ativa, ela vai para o histórico.'),
                     side: 'bottom',
                     align: 'start'
                 }
@@ -93,7 +94,7 @@
                 popover: {
                     title: 'Editar o treino',
                     description: 'Abre a janela para mudar o nome do treino e marcar ou '
-                        + 'desmarcar exercícios.',
+                        + 'desmarcar exercícios, com a meta de cada um.',
                     side: 'bottom',
                     align: 'end'
                 }
@@ -130,11 +131,41 @@
                 }
             },
             {
+                element: '#btnDesfazerTroca',
+                popover: {
+                    title: 'Desfazer a troca',
+                    description: 'Volta para a ficha anterior, com o histórico, e apaga esta. '
+                        + 'Vale por 7 dias, enquanto você não registrar treino nesta.',
+                    side: 'top',
+                    align: 'center'
+                }
+            },
+            {
+                element: ['#btnTrocarFicha', '#btnTrocarFichaVazia'],
+                popover: {
+                    title: 'Trocar de ficha',
+                    description: 'Escolha outra ficha em um passo só. Esta vai para o histórico '
+                        + 'e os treinos registrados continuam salvos.',
+                    side: 'top',
+                    align: 'center'
+                }
+            },
+            {
+                element: '#btnExcluirFichaVazia',
+                popover: {
+                    title: 'Excluir ficha vazia',
+                    description: 'Criou por engano? Enquanto não tiver exercícios, a ficha pode ser apagada.',
+                    side: 'top',
+                    align: 'center'
+                }
+            },
+            {
                 element: '#btnFinalizarFicha',
                 popover: {
                     title: 'Finalizar a ficha',
                     description: 'Quando essa fase do treino acabar, finalize a ficha: ela vai para o '
-                        + 'histórico e você pode criar a próxima. O app pede confirmação antes.',
+                        + 'histórico e você pode criar a próxima.'
+                        + (doProfessor ? ' O app pede confirmação antes.' : ' Se mudar de ideia, dá para voltar a ela por 7 dias.'),
                     side: 'top',
                     align: 'center'
                 }

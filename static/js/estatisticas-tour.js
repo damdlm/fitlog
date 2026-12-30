@@ -4,8 +4,8 @@
  * (Driver.js local) e o tema css/registrar-treino-tour.css.
  *
  * Passeio único ("pagina"): atalhos, mapa muscular, volume por músculo,
- * evolução do volume (filtros e como ler o gráfico), cardio e o botão de
- * compartilhar. Seções sem dados ficam de fora (o motor ignora passos cujo
+ * evolução do volume (filtros e como ler o gráfico), cardio e peso.
+ * Com data-contexto="professor" entra o desempenho por treino. Seções sem dados ficam de fora (o motor ignora passos cujo
  * elemento não está visível).
  */
 (function () {
@@ -13,6 +13,8 @@
     if (!window.FlTour) return;
 
     var scriptEl = document.currentScript;
+    // O professor vê a mesma tela com os dados de um aluno, sem compartilhar.
+    var doProfessor = (scriptEl && scriptEl.getAttribute('data-contexto')) === 'professor';
 
     function passos() {
         return [
@@ -20,7 +22,7 @@
                 element: '.est-atalhos',
                 popover: {
                     title: 'Atalhos',
-                    description: 'Vá direto ao mapa muscular, aos músculos, ao volume ou ao cardio.',
+                    description: 'Vá direto ao mapa muscular, aos músculos, ao volume, ao cardio ou ao peso.',
                     side: 'bottom', align: 'center'
                 }
             },
@@ -32,6 +34,15 @@
                         + 'Troque a semana nas setas ou veja o <b>Previsto na ficha</b>. '
                         + '<b>Recuperação</b>: quem ainda se recupera e quem já pode treinar.',
                     side: 'bottom', align: 'center'
+                }
+            },
+            {
+                element: '#btnCompartilharMapa',
+                popover: {
+                    title: 'Compartilhar',
+                    description: 'Cada seção tem este botão: gera uma imagem pronta para o WhatsApp ou o '
+                        + 'Instagram, nos temas Light, Tech ou Rock.',
+                    side: 'left', align: 'center'
                 }
             },
             {
@@ -71,19 +82,29 @@
                 }
             },
             {
-                element: '#btnCompartilharMapa',
+                element: '#estDesempenhoTreino .card-header',
                 popover: {
-                    title: 'Compartilhar',
-                    description: 'Cada seção tem este botão: gera uma imagem pronta para o WhatsApp ou o '
-                        + 'Instagram, nos temas Light, Tech ou Rock.',
-                    side: 'left', align: 'center'
+                    title: 'Desempenho por treino',
+                    description: 'Um cartão por treino (A, B, C...) com exercícios, registros e volume. '
+                        + 'Em <b>Ficha</b> você escolhe uma ficha do aluno ou todas.',
+                    side: 'bottom', align: 'center'
+                }
+            },
+            {
+                element: '#pesoCorporal .card-header',
+                popover: {
+                    title: 'Peso corporal',
+                    description: (doProfessor ? '<b>Lançar peso</b> registra uma pesagem do aluno. '
+                        : '<b>Pesagem</b> registra o peso de hoje ou de outro dia. ')
+                        + 'O gráfico mostra a média de 7 dias, sem o sobe e desce de um dia para o outro.',
+                    side: 'top', align: 'center'
                 }
             }
         ];
     }
 
     var tour = window.FlTour.criar({
-        tela: 'estatisticas',
+        tela: doProfessor ? 'professor-estatisticas-aluno' : 'estatisticas',
         scriptEl: scriptEl,
         // v2 (dez/2026): passos revistos (atalhos, leitura do gráfico,
         // cardio, compartilhar) -- abre de novo uma vez para todos.

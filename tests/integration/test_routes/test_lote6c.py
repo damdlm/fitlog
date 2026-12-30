@@ -214,7 +214,7 @@ class TestTelaDoAluno:
     def test_tutorial_tem_o_passo_das_fichas_prontas(self):
         with open('static/js/cadastrar-treinos-tour.js', encoding='utf-8') as f:
             src = f.read()
-        assert "element: '#fichasProntas .fp-card'" in src
+        assert "'#fichasProntas .fp-card'" in src
 
 
 class TestTelaDoProfessor:

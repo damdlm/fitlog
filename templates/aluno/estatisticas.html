@@ -40,9 +40,7 @@
     {% endif %}
 </div>
 {% else %}
-{% if not aluno_alvo %}
 <button type="button" class="rt-tour-ajuda" id="btnTourEstatisticas" data-tour-pagina>Tutorial</button>
-{% endif %}
 
 <!-- P5: atalhos para as seções, na ordem em que aparecem -->
 <nav class="est-atalhos is-simples" aria-label="Ir para a seção">
@@ -1081,11 +1079,10 @@ window.CARDIO_SEMANA = {
     }, d => FitLogShare.compartilharCardio(d));
 </script>
 {% include 'compartilhar/_script.html' %}
-{% if not aluno_alvo %}
 <script src="{{ static_v('vendor/driverjs/driver.js.iife.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
 <script src="{{ static_v('js/estatisticas-tour.js') }}"
+        data-contexto="{{ 'professor' if aluno_alvo else 'aluno' }}"
         data-user-id="{{ current_user.id if current_user.is_authenticated else 'anon' }}"></script>
-{% endif %}
 {% endif %}
 {% endblock %}

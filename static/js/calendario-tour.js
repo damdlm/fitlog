@@ -73,7 +73,7 @@
                 popover: {
                     title: 'Evolução',
                     description: 'Quando ' + (doProfessor ? 'o aluno registrar' : 'você registrar')
-                        + ' treinos, o gráfico da <b>evolução da carga</b> aparece aqui.',
+                        + ' treinos, o gráfico com o <b>volume</b> e a <b>carga média</b> aparece aqui.',
                     side: 'top', align: 'center'
                 }
             },
@@ -82,8 +82,8 @@
                 visivelSe: graficoComDados,
                 popover: {
                     title: 'Evolução',
-                    description: 'O gráfico mostra a carga ao longo do tempo. Use os botões para ver '
-                        + '<b>todos os treinos</b> ou só um deles (A, B, C...).',
+                    description: 'O <b>volume total</b> (peso × repetições × séries) e a <b>carga média</b> ao longo do tempo. '
+                        + 'Veja <b>todos</b> os treinos ou só um deles (A, B, C...).',
                     side: 'top', align: 'center'
                 }
             },

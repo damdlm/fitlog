@@ -44,7 +44,8 @@
                 popover: {
                     title: 'O que precisa da sua atenção',
                     description: 'Um alerta por aluno: <b>sem treinar</b> há 7+ dias, <b>abaixo do ritmo</b> de costume, '
-                        + '<b>ficha para revisar</b> (60+ dias) e <b>recordes</b> da semana para parabenizar. '
+                        + '<b>ficha para revisar</b> (60+ dias), <b>sugestão sem resposta</b>, mudança de <b>peso</b> '
+                        + 'e <b>recordes</b> da semana para parabenizar. '
                         + 'Filtre por tipo, aja direto pelo aluno (ou pelo WhatsApp) e marque <b>Visto</b>: '
                         + 'o alerta some e só volta se a situação mudar.',
                     side: 'top', align: 'center'
@@ -70,7 +71,8 @@
                 element: alvo('#pdAcoesRapidas'),
                 popover: {
                     title: 'Ações rápidas',
-                    description: 'Adicione um aluno, abra a lista dos seus alunos ou responda às solicitações de vínculo.',
+                    description: 'Adicione um aluno, abra a sua lista, mande a mesma <b>ficha para vários</b> alunos de uma vez '
+                        + 'ou responda às solicitações de vínculo.',
                     side: 'top', align: 'center'
                 }
             }

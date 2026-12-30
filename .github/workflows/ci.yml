@@ -316,6 +316,10 @@ jobs:
         if: matrix.parte == '1/2'
         run: python -m tests.ux.digitacao
 
+      - name: Tutoriais (cada passo aponta para algo que está na tela)
+        if: matrix.parte == '0/2'
+        run: python -m tests.ux.tours
+
       - name: Robô do chat (reações, sem internet, abrir e fechar)
         run: python -m tests.ux.fitbot --parte ${{ matrix.parte }}
 
