@@ -62,10 +62,9 @@ def test_login_ok_estabelece_sessao_valida(sessions_app, sessions_client):
     assert sessions_client.get('/auth/profile').status_code == 200
 
 
-def test_troca_de_senha_invalida_a_propria_sessao_atual(sessions_app, sessions_client):
-    """Login -> captura sessão -> troca senha -> a MESMA sessão que fez
-    a troca também deve ficar inválida (a sessão em uso vira "antiga"
-    assim que a senha muda)."""
+def test_troca_de_senha_mantem_conectado_quem_trocou(sessions_app, sessions_client):
+    """Quem troca a senha acabou de provar que a sabe: continua conectado
+    neste aparelho (decisão de 30/12/2026). Os outros caem, ver abaixo."""
     _cria_usuario(sessions_app)
     sessions_client.post('/auth/login', data={
         'username': 'sessuser', 'password': 'SenhaOriginal123',
@@ -78,16 +77,12 @@ def test_troca_de_senha_invalida_a_propria_sessao_atual(sessions_app, sessions_c
         'confirm_password': 'SenhaNovaForte123',
     }, follow_redirects=True)
 
-    # A mesma sessão (cookie) não deve mais acessar rota autenticada --
-    # o login_required deve redirecionar (302) por current_user não
-    # estar mais autenticado.
-    resp = sessions_client.get('/auth/profile', follow_redirects=False)
-    assert resp.status_code == 302
+    assert sessions_client.get('/auth/profile', follow_redirects=False).status_code == 200
 
 
 def test_troca_de_senha_invalida_sessao_de_outro_dispositivo(sessions_app):
     """Login dispositivo A / login dispositivo B (dois clients) -> troca
-    de senha via A -> ambas as sessões (A e B) ficam inválidas."""
+    de senha via A -> a de B fica inválida e a de A continua."""
     _cria_usuario(sessions_app, username='doisdispositivos')
 
     client_a = sessions_app.test_client()
@@ -109,7 +104,7 @@ def test_troca_de_senha_invalida_sessao_de_outro_dispositivo(sessions_app):
         'confirm_password': 'SenhaNovaForte123',
     }, follow_redirects=True)
 
-    assert client_a.get('/auth/profile', follow_redirects=False).status_code == 302
+    assert client_a.get('/auth/profile', follow_redirects=False).status_code == 200
     assert client_b.get('/auth/profile', follow_redirects=False).status_code == 302
 
     # A nova senha continua funcionando para um novo login

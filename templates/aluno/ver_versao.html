@@ -685,7 +685,7 @@
         <button type="button" class="btn btn-sm btn-outline-primary"
                 data-confirm-url="{{ clonar_url }}"
                 data-confirm-title="Clonar esta ficha?"
-                data-confirm-text="Cria uma nova ficha ativa com os mesmos treinos e exercícios desta. Só é possível se você não tiver nenhuma ficha ativa no momento."
+                data-confirm-text="Cria uma nova ficha ativa com os mesmos treinos e exercícios desta. {% if ficha_em_uso %}A atual, {{ ficha_em_uso.descricao }}, vai para o histórico.{% elif not trocar_url %}Só é possível se não houver nenhuma ficha ativa no momento.{% endif %}"
                 data-confirm-variant="primary"
                 data-confirm-icon="bi-copy"
                 data-confirm-label="Sim, clonar">
@@ -1003,6 +1003,11 @@
 </div>
 {% elif esta_ativa %}
 <div class="text-center mt-3 ct-so-edicao">
+    {% if trocar_url %}
+    <a href="{{ trocar_url }}" class="btn btn-outline-primary btn-sm me-1" id="btnTrocarFicha">
+        <i class="bi bi-arrow-repeat"></i> Trocar de ficha
+    </a>
+    {% endif %}
     <button type="button" class="btn btn-danger btn-sm" id="btnFinalizarFicha"
             data-confirm-url="{{ finalizar_url }}"
             data-confirm-title="Finalizar esta ficha?"

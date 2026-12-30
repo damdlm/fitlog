@@ -67,6 +67,18 @@
     /* E2: fichas prontas acima do "montar do zero" */
     .ct-sem-ficha { max-width: 880px; margin: 16px auto 40px; }
     .ct-sem-ficha .ct-empty-card { margin: 0 auto; }
+    .ct-trocando {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+        background: var(--fl-c-sup, white);
+        border: 1px solid var(--ct-line);
+        border-left: 4px solid var(--ct-orange);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 18px;
+        font-size: 0.92rem;
+        color: var(--ct-ink);
+    }
+    .ct-trocando span { flex: 1 1 220px; }
     .ct-empty-card h2 { font-size: 1.2rem; font-weight: 700; color: var(--ct-ink); margin-bottom: 6px; }
     .ct-empty-card p { color: var(--ct-muted); font-size: 0.92rem; margin-bottom: 22px; }
     .ct-empty-form .form-control { border-radius: 10px; padding: 0.7rem 1rem; }
@@ -83,6 +95,12 @@
 
 {# ================= ESTADO A: sem versão ativa ================= #}
 <div class="ct-sem-ficha">
+{% if ficha_atual %}
+<div class="ct-trocando" id="ctTrocandoFicha">
+    <span>Escolha a nova ficha. <strong>{{ ficha_atual.descricao }}</strong> vai para o histórico e os treinos registrados continuam salvos.</span>
+    <a href="{{ url_for('aluno.cadastrar_treinos') }}" class="btn btn-sm btn-outline-secondary">Manter a atual</a>
+</div>
+{% endif %}
 {% include "_fichas_prontas.html" %}
 <div class="ct-empty-card">
     <div class="ct-empty-icon"><i class="bi bi-flag"></i></div>
@@ -91,7 +109,7 @@
         <i class="bi bi-question-circle"></i> Tutorial
     </button>
     <p>Dê um nome pra essa fase do seu treino. A data de início é hoje, e você escolhe depois quantos treinos ela vai ter.</p>
-    <form method="post" action="{{ url_for('aluno.cadastrar_treinos_criar_versao') }}" class="ct-empty-form text-start">
+    <form method="post" action="{{ criar_url }}" class="ct-empty-form text-start">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-3">
             <label for="descricao" class="form-label fw-bold">Descrição da ficha</label>

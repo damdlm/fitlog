@@ -591,6 +591,12 @@ def aprovar_solicitacao(solicitacao_id):
 
     db.session.commit()
     
+    professor = solicitacao.professor
+    nome_professor = professor.nome_completo or professor.username
+    NotificacaoService.notificar_aluno(
+        aluno_id, professor, tipo='vinculo_aprovado', titulo='Seu pedido foi aceito',
+        mensagem=f'{nome_professor} agora acompanha seus treinos.', url=url_for('aluno.meu_professor'))
+
     logger.info(f"Solicitação {solicitacao_id} aprovada pelo professor {current_user.id}")
     flash(f'Solicitação de {solicitacao.aluno.nome_completo or solicitacao.aluno.username} aprovada!', 'success')
     return redirect(url_for('professor.solicitacoes'))
@@ -619,6 +625,13 @@ def recusar_solicitacao(solicitacao_id):
     solicitacao.data_resposta = datetime.now(timezone.utc)
     db.session.commit()
     
+    professor = solicitacao.professor
+    nome_professor = professor.nome_completo or professor.username
+    NotificacaoService.notificar_aluno(
+        solicitacao.aluno_id, professor, tipo='vinculo_recusado', titulo='Seu pedido não foi aceito',
+        mensagem=f'{nome_professor} não pôde aceitar seu pedido agora. Você pode procurar outro professor.',
+        url=url_for('aluno.buscar_professores'))
+
     logger.info(f"Solicitação {solicitacao_id} recusada pelo professor {current_user.id}")
     flash('Solicitação recusada.', 'info')
     return redirect(url_for('professor.solicitacoes'))

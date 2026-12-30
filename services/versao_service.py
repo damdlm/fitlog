@@ -90,9 +90,13 @@ class VersaoService(BaseService):
             BaseService.handle_error(e, "Erro ao buscar versão ativa")
             return None
     
+    DIAS_ANTES_DA_PRIMEIRA_FICHA = 7
+
     @staticmethod
     def get_ativa_por_data(data, user_id=None):
-        """Retorna a versão ativa em uma data específica"""
+        """Retorna a versão ativa em uma data específica. Até
+        DIAS_ANTES_DA_PRIMEIRA_FICHA antes do início da PRIMEIRA ficha vale
+        ela mesma: quem começa hoje pode lançar o treino de ontem."""
         try:
             from datetime import datetime
             user_id = user_id or BaseService.get_current_user_id()
@@ -100,7 +104,7 @@ class VersaoService(BaseService):
                 return None
             if isinstance(data, str):
                 data = datetime.strptime(data, '%Y-%m-%d').date()
-            return VersaoGlobal.query.filter(
+            versao = VersaoGlobal.query.filter(
                 VersaoGlobal.user_id == user_id,
                 VersaoGlobal.data_inicio <= data,
                 (VersaoGlobal.data_fim.is_(None) | (VersaoGlobal.data_fim >= data))
@@ -108,6 +112,13 @@ class VersaoService(BaseService):
                 VersaoGlobal.data_fim.is_(None).desc(),
                 VersaoGlobal.data_inicio.desc()
             ).first()
+            if versao is None:
+                primeira = VersaoGlobal.query.filter_by(user_id=user_id).order_by(
+                    VersaoGlobal.data_inicio, VersaoGlobal.id).first()
+                folga = timedelta(days=VersaoService.DIAS_ANTES_DA_PRIMEIRA_FICHA)
+                if primeira and primeira.data_inicio - folga <= data < primeira.data_inicio:
+                    versao = primeira
+            return versao
         except Exception as e:
             BaseService.handle_error(e, f"Erro ao buscar versão ativa para data {data}")
             return None
@@ -642,7 +653,36 @@ class VersaoService(BaseService):
         return validade_meses
 
     @staticmethod
-    def create_livre(descricao, user_id=None, validade_meses=None):
+    def _liberar_ficha_atual(user_id, trocar, nova_descricao, acao='criar'):
+        """Antes de criar uma ficha (chamar já com travar_usuario). Sem ficha
+        ativa, não faz nada. Com `trocar`, encerra a ativa hoje (vazia: apaga,
+        não há histórico a guardar), sem commit: quem chama grava tudo junto.
+        Sem `trocar`, recusa.
+
+        Devolve a ficha igual criada agora há pouco, se for toque duplo: sem
+        isso o segundo toque encerraria a que acabou de nascer."""
+        atual = VersaoService.get_ativa(user_id=user_id)
+        if not atual:
+            return None
+        if not trocar:
+            raise ValueError(
+                f"Já existe uma ficha ativa (v{atual.numero_versao} - "
+                f"{atual.descricao}). Finalize-a antes de {acao} outra."
+            )
+        if VersaoGlobal.query.filter(
+                VersaoGlobal.id == atual.id, VersaoGlobal.descricao == nova_descricao,
+                VersaoGlobal.created_at >= datetime.now(timezone.utc) - timedelta(seconds=SEGUNDOS_TOQUE_DUPLO)).first():
+            return atual
+        for v in VersaoGlobal.query.filter_by(user_id=user_id, data_fim=None).all():
+            if VersaoService.ficha_vazia(v.id):
+                db.session.delete(v)
+            else:
+                v.data_fim = data_atual()
+        db.session.flush()
+        return None
+
+    @staticmethod
+    def create_livre(descricao, user_id=None, validade_meses=None, trocar=False):
         """
         Cria uma nova versão "livre" (sem campo de divisão, sem data de
         início/fim informados pelo usuário):
@@ -656,7 +696,8 @@ class VersaoService(BaseService):
         - só é permitida se o usuário não tiver nenhuma versão ativa no
           momento (nunca fecha silenciosamente a versão anterior --
           diferente de create(), que fazia isso; aqui exigimos que o
-          usuário finalize explicitamente antes de criar outra).
+          usuário finalize explicitamente antes de criar outra, ou que
+          peça a troca: trocar=True, ver _liberar_ficha_atual).
         """
         user_id = user_id or BaseService.get_current_user_id()
         if not user_id:
@@ -671,12 +712,9 @@ class VersaoService(BaseService):
         validade_meses = VersaoService._validar_validade_meses(validade_meses)
 
         BaseService.travar_usuario(user_id)
-        versao_atual = VersaoService.get_ativa(user_id=user_id)
-        if versao_atual:
-            raise ValueError(
-                f"Já existe uma ficha ativa (v{versao_atual.numero_versao} - "
-                f"{versao_atual.descricao}). Finalize-a antes de criar outra."
-            )
+        repetida = VersaoService._liberar_ficha_atual(user_id, trocar, descricao)
+        if repetida:
+            return repetida
 
         try:
             data_inicio = data_atual()
@@ -750,7 +788,7 @@ class VersaoService(BaseService):
         return fichas
 
     @staticmethod
-    def criar_de_modelo(slug, user_id):
+    def criar_de_modelo(slug, user_id, trocar=False):
         """Cria a ficha ativa do usuário a partir de um modelo pronto:
         ficha, treinos (A, B, C...), exercícios e metas, tudo numa
         transação só (ou nada fica criado). Mesmas regras de create_livre:
@@ -765,12 +803,9 @@ class VersaoService(BaseService):
             raise ValueError("Ficha pronta não encontrada.")
 
         BaseService.travar_usuario(user_id)
-        versao_atual = VersaoService.get_ativa(user_id=user_id)
-        if versao_atual:
-            raise ValueError(
-                f"Já existe uma ficha ativa (v{versao_atual.numero_versao} - "
-                f"{versao_atual.descricao}). Finalize-a antes de criar outra."
-            )
+        repetida = VersaoService._liberar_ficha_atual(user_id, trocar, modelo['nome'])
+        if repetida:
+            return repetida
 
         catalogo = VersaoService._catalogo_dos_modelos()
         treinos = []
@@ -1133,7 +1168,7 @@ class VersaoService(BaseService):
             raise ValueError("Não foi possível finalizar a ficha.")
 
     @staticmethod
-    def clonar_versao(versao_id, user_id=None):
+    def clonar_versao(versao_id, user_id=None, trocar=False):
         """Cria uma nova versão ATIVA copiando a estrutura (treinos +
         exercícios, com suas observações) de uma versão existente do
         mesmo usuário -- ativa ou finalizada. Não copia nenhum histórico
@@ -1141,7 +1176,7 @@ class VersaoService(BaseService):
         "zerada", só com a estrutura de treinos.
 
         Segue a mesma regra de create_livre: só é permitido se o usuário
-        não tiver nenhuma versão ativa no momento.
+        não tiver nenhuma versão ativa no momento, ou com trocar=True.
         """
         user_id = user_id or BaseService.get_current_user_id()
         if not user_id:
@@ -1152,19 +1187,15 @@ class VersaoService(BaseService):
             raise ValueError("Ficha não encontrada.")
 
         BaseService.travar_usuario(user_id)
-        versao_atual = VersaoService.get_ativa(user_id=user_id)
-        if versao_atual:
-            raise ValueError(
-                f"Já existe uma ficha ativa (v{versao_atual.numero_versao} - "
-                f"{versao_atual.descricao}). Finalize-a antes de clonar outra."
-            )
+        descricao_clone = f"{origem.descricao} (cópia)"[:200]
+        repetida = VersaoService._liberar_ficha_atual(user_id, trocar, descricao_clone, acao='clonar')
+        if repetida:
+            return repetida
 
         try:
             data_inicio = data_atual()
             ultima_versao = db.session.query(func.max(VersaoGlobal.numero_versao)) \
                 .filter_by(user_id=user_id).scalar() or 0
-
-            descricao_clone = f"{origem.descricao} (cópia)"[:200]
 
             nova_versao = VersaoGlobal(
                 numero_versao=ultima_versao + 1,

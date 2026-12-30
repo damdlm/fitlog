@@ -242,6 +242,10 @@
                 <i class="bi bi-plus-circle"></i>
             {% elif n.tipo == 'versao_finalizada' %}
                 <i class="bi bi-flag"></i>
+            {% elif n.tipo == 'vinculo_aprovado' %}
+                <i class="bi bi-person-check"></i>
+            {% elif n.tipo == 'vinculo_recusado' %}
+                <i class="bi bi-person-x"></i>
             {% elif n.tipo == 'versao_expirando' %}
                 <i class="bi bi-hourglass-split"></i>
             {% elif n.tipo == 'plano_vencido' %}

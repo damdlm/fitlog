@@ -792,5 +792,9 @@ def change_password():
     current_user.set_password(new_password)
     db.session.commit()
     logger.info(f"Senha alterada -- usuario {current_user.username}")
-    flash('Senha alterada com sucesso!', 'success')
+    # A troca derruba todas as sessões abertas (session_version). Este
+    # aparelho acabou de provar a senha: continua conectado, só ele.
+    login_user(current_user._get_current_object(), remember=session.permanent)
+    session['sv'] = current_user.session_version
+    flash('Senha alterada! Os outros aparelhos foram desconectados.', 'success')
     return redirect(url_for('auth.profile'))

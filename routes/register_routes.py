@@ -239,6 +239,7 @@ def registrar_treino():
     erro_versao = None
     treinos_disponiveis = []
     cardios_salvos = []
+    extras_salvos = []
     
     # Validar a data e converter para objeto date
     data_valida, data_obj = validar_data(data_selecionada_str)
@@ -319,23 +320,28 @@ def registrar_treino():
                 # Exercícios AVULSOS: lançados só nesta sessão específica
                 # (ver botão "Adicionar exercício" / ExercicioService.
                 # buscar_por_chaves), sem fazer parte da lista oficial do
-                # treino. NÃO ressurge sozinho a partir de um registro já
-                # salvo (mesmo do mesmo dia) -- só entra na tela quando
-                # está em ?avulso=u_5 na URL (o botão manda pra lá). Os
-                # dados salvos continuam intactos no banco pra
-                # histórico/calendário (ver editar treino do calendário,
-                # que mostra e permite editar avulsos normalmente) -- só
-                # a TELA DE REGISTRO não fica reoferecendo pra reeditar
-                # de novo sozinha a cada vez que a pessoa reabre o dia.
+                # treino. Entram os de ?avulso=u_5 na URL (o botão manda pra
+                # lá) e, desde 30/12/2026, os já salvos NESTE dia: quem
+                # reabre o treino vê tudo o que fez. Em outro dia não
+                # aparecem. extras_salvos vai no formulário para o servidor
+                # saber que a tela mostrou -- se a pessoa tirar, sai mesmo.
                 chaves_oficiais = {f"{ex.prefixo}{ex.id}" for ex in exercicios}
                 cardios_salvos = _cardios_fora_da_ficha(exercicios, registros_map, chaves_oficiais)
-                chaves_avulsas = {
-                    chave_url for chave_url in request.args.getlist("avulso")
-                    if chave_url not in chaves_oficiais
-                }
+                salvos_fora = [
+                    chave for chave, reg in registros_map.items()
+                    if chave not in chaves_oficiais and reg.series and not reg.series[0].eh_cardio
+                ]
+                # dict em vez de set: mantém a ordem, sem repetir
+                chaves_avulsas = [
+                    chave for chave in dict.fromkeys(salvos_fora + request.args.getlist("avulso"))
+                    if chave not in chaves_oficiais
+                ]
                 if chaves_avulsas:
-                    avulsos_map = ExercicioService.buscar_por_chaves(list(chaves_avulsas), current_user.id)
-                    exercicios = exercicios + list(avulsos_map.values())
+                    avulsos_map = ExercicioService.buscar_por_chaves(chaves_avulsas, current_user.id)
+                    exercicios = exercicios + [avulsos_map[c] for c in chaves_avulsas if c in avulsos_map]
+                    # O que mudou de carga para tempo abre vazio: não conta como mostrado.
+                    extras_salvos = [c for c in salvos_fora
+                                     if c in avulsos_map and avulsos_map[c].modo_registro != MODO_TEMPO]
                 
                 # Buscar histórico da ÚLTIMA sessão completa (carga, reps E
                 # número real de séries -- não uma janela fixa que pode
@@ -380,6 +386,7 @@ def registrar_treino():
         # Linha nova do "+ Cardio" já vem preenchida (último cardio ou padrão).
         cardio_inicial=cardio_inicial(current_user.id, opcoes_cardio) if opcoes_cardio else None,
         cardios_salvos=cardios_salvos,
+        extras_salvos=extras_salvos,
     )
 
 
@@ -672,7 +679,8 @@ def salvar_registro():
             RegistroService.get_by_data(treino_id, versao_ativa.id, data_original_obj or data_obj),
             dados_exercicios,
             chaves_na_tela=None if veio_do_calendario else
-            {f"{ex.prefixo}{ex.id}" for ex in exercicios} | set(chaves_avulsas_form),
+            {f"{ex.prefixo}{ex.id}" for ex in exercicios} | set(chaves_avulsas_form)
+            | set(request.form.getlist("extras_mostrados[]")),
         )
 
         if RegistroService.salvar_registros(

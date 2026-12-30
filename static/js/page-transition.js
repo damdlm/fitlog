@@ -5,18 +5,16 @@
      imediato, para o usuário confirmar que o clique foi registrado.
    - Ao navegar para outra página do próprio app (link interno ou
      submit de formulário), uma película escura com um loader em
-     forma de átomo é exibida por 2s antes da página seguinte
-     carregar de fato.
+     forma de átomo aparece enquanto a página seguinte carrega. A
+     espera antes de pedir a página é mínima (NAV_DELAY_MS).
    ============================================================ */
 (function () {
     'use strict';
 
     var OVERLAY_ID = 'flPageTransitionOverlay';
-    var NAV_DELAY_MS = 400;
-    // Atraso antes da própria película começar a aparecer quando o clique
-    // parte do menu mobile (barra inferior / painel "Mais") -- dá tempo do
-    // usuário ver o feedback de ripple no botão antes da tela escurecer.
-    var MENU_MOBILE_DELAY_MS = 300;
+    // Só o bastante para o toque ser percebido: era 400 (700 no menu do
+    // celular) e fazia o app parecer lento com o servidor respondendo em ~50.
+    var NAV_DELAY_MS = 150;
 
     function createOverlay() {
         var existing = document.getElementById(OVERLAY_ID);
@@ -49,10 +47,6 @@
     function hideOverlay() {
         var overlay = document.getElementById(OVERLAY_ID);
         if (overlay) overlay.classList.remove('fl-loader-visible');
-    }
-
-    function isMobileMenuTarget(el) {
-        return !!el.closest('.bottom-nav, .mais-sheet');
     }
 
     function addRipple(el, evt) {
@@ -102,13 +96,11 @@
         }
     }
 
-    function navegarComTransicao(href, atrasoInicial) {
+    function navegarComTransicao(href) {
+        showOverlay();
         window.setTimeout(function () {
-            showOverlay();
-            window.setTimeout(function () {
-                window.location.href = href;
-            }, NAV_DELAY_MS);
-        }, atrasoInicial || 0);
+            window.location.href = href;
+        }, NAV_DELAY_MS);
     }
 
     document.addEventListener('click', function (evt) {
@@ -122,10 +114,6 @@
         if (link && isInternalNavigableLink(link)) {
             evt.preventDefault();
             var href = link.getAttribute('href');
-            // Nos botões do menu mobile (barra inferior / painel "Mais"),
-            // espera 0,3s antes de a película de transição começar a
-            // aparecer, para o ripple do clique ficar visível primeiro.
-            var atrasoInicial = isMobileMenuTarget(link) ? MENU_MOBILE_DELAY_MS : 0;
 
             // Gancho opcional: uma página pode registrar
             // window.FitLogBeforeNavigate para interceptar a navegação
@@ -135,12 +123,12 @@
             // confirmar -- a navegação normal não acontece agora.
             if (typeof window.FitLogBeforeNavigate === 'function') {
                 var podeSeguir = window.FitLogBeforeNavigate(href, function () {
-                    navegarComTransicao(href, atrasoInicial);
+                    navegarComTransicao(href);
                 });
                 if (podeSeguir === false) return;
             }
 
-            navegarComTransicao(href, atrasoInicial);
+            navegarComTransicao(href);
             return;
         }
 

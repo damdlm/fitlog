@@ -38,6 +38,31 @@ def _chave_por_usuario():
     return f"cadastrar-treinos-{current_user.id}"
 
 
+def avisar_troca_de_ficha(anterior, nova):
+    """Professor fica sabendo que o aluno trocou de ficha sozinho. Devolve
+    False se não houve troca (sem ficha antes, ou toque duplo)."""
+    if anterior is None or anterior[0] == nova.id:
+        return False
+    NotificacaoService.notificar_professor(
+        current_user,
+        tipo='versao_finalizada',
+        titulo='Aluno trocou de ficha',
+        mensagem=f'{current_user.nome_completo or current_user.username} trocou a ficha '
+                 f'"{anterior[1][:60]}" por "{nova.descricao[:60]}".',
+        url=url_for('professor.ver_versao_aluno', aluno_id=current_user.id, versao_id=nova.id),
+        chave_agrupamento=f'versao_troca:{nova.id}',
+    )
+    return True
+
+
+def ficha_a_trocar():
+    """(trocar, (id, nome) da ficha atual ou None), pelo ?trocar=1 do pedido."""
+    if request.args.get('trocar') != '1':
+        return False, None
+    atual = VersaoService.get_ativa(user_id=current_user.id)
+    return True, (atual.id, atual.descricao) if atual else None
+
+
 @aluno_bp.route('/cadastrar-treinos')
 @login_required
 def cadastrar_treinos():
@@ -46,7 +71,8 @@ def cadastrar_treinos():
         return redirect(url_for('main.index'))
 
     versao_ativa = VersaoService.get_ativa(user_id=current_user.id)
-    if versao_ativa:
+    trocando = versao_ativa is not None and request.args.get('trocar') == '1'
+    if versao_ativa and not trocando:
         # T2: com ficha ativa, é a mesma tela de "Minhas fichas" > ficha
         # (ver_versao.html), com as ações voltando para cá.
         from .versao import render_ficha_aluno
@@ -55,11 +81,15 @@ def cadastrar_treinos():
         )
         return render_ficha_aluno(versao_ativa, na_ficha_ativa=True)
 
-    # Sem ficha ativa: fichas prontas (E2) e "Montar do zero".
+    # Sem ficha ativa, ou trocando a atual por outra num passo só: fichas
+    # prontas (E2) e "Montar do zero".
+    extra = {'trocar': 1} if trocando else {}
     return render_template(
         'aluno/cadastrar_treinos.html',
         fichas_prontas=VersaoService.fichas_prontas_para_tela(),
-        ficha_pronta_url=url_for('aluno.cadastrar_treinos_ficha_pronta'),
+        ficha_pronta_url=url_for('aluno.cadastrar_treinos_ficha_pronta', **extra),
+        criar_url=url_for('aluno.cadastrar_treinos_criar_versao', **extra),
+        ficha_atual=versao_ativa if trocando else None,
     )
 
 
@@ -72,18 +102,20 @@ def cadastrar_treinos_ficha_pronta():
         flash('Acesso negado.', 'danger')
         return redirect(url_for('main.index'))
     try:
-        versao = VersaoService.criar_de_modelo(request.form.get('modelo'), user_id=current_user.id)
+        trocar, anterior = ficha_a_trocar()
+        versao = VersaoService.criar_de_modelo(request.form.get('modelo'), user_id=current_user.id, trocar=trocar)
         flash(f'Ficha "{versao.descricao}" criada! Já dá para registrar o primeiro treino, '
               'e você pode trocar exercícios e metas quando quiser.', 'success')
-        NotificacaoService.notificar_professor(
-            current_user,
-            tipo='treino_adicionado',
-            titulo='Aluno criou uma ficha pronta',
-            mensagem=f'{current_user.nome_completo or current_user.username} começou a ficha '
-                     f'"{versao.descricao}" a partir de um modelo do FitLog.',
-            url=url_for('professor.ver_versao_aluno', aluno_id=current_user.id, versao_id=versao.id),
-            chave_agrupamento=f'versao_add_treino:{versao.id}',
-        )
+        if not avisar_troca_de_ficha(anterior, versao):
+            NotificacaoService.notificar_professor(
+                current_user,
+                tipo='treino_adicionado',
+                titulo='Aluno criou uma ficha pronta',
+                mensagem=f'{current_user.nome_completo or current_user.username} começou a ficha '
+                         f'"{versao.descricao}" a partir de um modelo do FitLog.',
+                url=url_for('professor.ver_versao_aluno', aluno_id=current_user.id, versao_id=versao.id),
+                chave_agrupamento=f'versao_add_treino:{versao.id}',
+            )
     except ValueError as e:
         flash(str(e), 'danger')
     except Exception:
@@ -103,8 +135,11 @@ def cadastrar_treinos_criar_versao():
     descricao = request.form.get('descricao', '')
     validade_meses = request.form.get('validade_meses') or None
     try:
-        VersaoService.create_livre(descricao, user_id=current_user.id, validade_meses=validade_meses)
+        trocar, anterior = ficha_a_trocar()
+        versao = VersaoService.create_livre(descricao, user_id=current_user.id, validade_meses=validade_meses,
+                                            trocar=trocar)
         flash('Ficha criada! Agora adicione os treinos.', 'success')
+        avisar_troca_de_ficha(anterior, versao)
     except ValueError as e:
         flash(str(e), 'danger')
     except Exception:

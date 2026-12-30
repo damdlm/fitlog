@@ -260,9 +260,9 @@ class RegistroService(BaseService):
         tela não mostrou precisa ir junto, senão some sem aviso:
 
         - exercício fora da ficha (o avulso do "+ Exercício", ou um que saiu da
-          ficha depois do treino): a tela de registro não o mostra ao reabrir
-          o dia. `chaves_na_tela` diz o que ela mostrou; None = mostrou tudo
-          (calendário);
+          ficha depois do treino) que não estava na tela, ex.: aberta antes de
+          ele ser salvo em outro aparelho. `chaves_na_tela` diz o que ela
+          mostrou; None = mostrou tudo (calendário);
         - exercício que mudou de "carga" para "tempo" (ou o contrário) depois
           do treino: a linha abre vazia nas duas telas.
 

@@ -38,6 +38,10 @@
                 return 'bi-plus-circle';
             case 'versao_finalizada':
                 return 'bi-flag';
+            case 'vinculo_aprovado':
+                return 'bi-person-check';
+            case 'vinculo_recusado':
+                return 'bi-person-x';
             case 'versao_expirando':
                 return 'bi-hourglass-split';
             case 'nota_fiscal_erro':

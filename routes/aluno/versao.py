@@ -18,6 +18,7 @@ from flask import render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 
 from . import aluno_bp
+from .cadastro_treinos import avisar_troca_de_ficha, ficha_a_trocar
 from extensions import limiter
 from services.versao_service import VersaoService
 from services.exercicio_service import ExercicioService
@@ -81,6 +82,8 @@ def render_ficha_aluno(versao, na_ficha_ativa):
     mesma tela; editar só vale para a ficha ativa (o service confere)."""
     treinos_versao = sorted(versao.treinos, key=lambda tv: tv.ordem or 0)
     treino_exercicios_map, treino_observacoes_map, treino_metas_map = mapas_da_ficha(treinos_versao)
+    # Clonar uma antiga com outra em uso: troca num passo só.
+    ficha_em_uso = VersaoService.get_ativa(user_id=current_user.id) if versao.data_fim else None
 
     if na_ficha_ativa:
         acoes = dict(
@@ -115,7 +118,9 @@ def render_ficha_aluno(versao, na_ficha_ativa):
         na_ficha_ativa=na_ficha_ativa,
         voltar_url=url_for('aluno.versoes'),
         voltar_label='Minhas Fichas',
-        clonar_url=url_for('aluno.versao_clonar', versao_id=versao.id),
+        clonar_url=url_for('aluno.versao_clonar', versao_id=versao.id, **({'trocar': 1} if ficha_em_uso else {})),
+        ficha_em_uso=ficha_em_uso,
+        trocar_url=url_for('aluno.cadastrar_treinos', trocar=1),
         excluir_url=url_for('aluno.versao_excluir', versao_id=versao.id),
         novo_exercicio_url=url_for('aluno.novo_exercicio'),
         catalogo_url=url_for('aluno.catalogo_cards'),
@@ -347,8 +352,10 @@ def versao_clonar(versao_id):
         return _acesso_negado()
 
     try:
-        nova_versao = VersaoService.clonar_versao(versao_id, user_id=current_user.id)
+        trocar, anterior = ficha_a_trocar()
+        nova_versao = VersaoService.clonar_versao(versao_id, user_id=current_user.id, trocar=trocar)
         flash(f'Ficha clonada como v{nova_versao.numero_versao}!', 'success')
+        avisar_troca_de_ficha(anterior, nova_versao)
         return redirect(url_for('aluno.ver_versao', versao_id=nova_versao.id))
     except ValueError as e:
         flash(str(e), 'danger')
