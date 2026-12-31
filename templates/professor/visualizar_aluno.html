@@ -231,6 +231,7 @@
                             {%- endif %}
                         </a>
                     </div>
+                    {% if avaliacao_situacao %}
                     <div class="col-6 col-md-4 col-lg">
                         <a href="{{ url_for('professor.avaliacao_fisica_aluno', aluno_id=aluno.id) }}" class="dash-quick-tile">
                             <i class="bi bi-person-standing"></i> Avaliação Física
@@ -242,6 +243,7 @@
                             </small>
                         </a>
                     </div>
+                    {% endif %}
                     <div class="col-6 col-md-4 col-lg">
                         <a href="{{ url_for('professor.calendario_aluno', aluno_id=aluno.id) }}" class="dash-quick-tile">
                             <i class="bi bi-calendar"></i> Calendário

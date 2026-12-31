@@ -192,7 +192,7 @@ def login():
 
 
 @auth_bp.route('/reset-password-request', methods=['GET', 'POST'])
-@limiter.limit("5 per hour")
+@limiter.limit("5 per hour", methods=["POST"])  # abrir a tela não conta
 def reset_password_request():
     """Solicitação de recuperação de senha: envia (ou loga, se SMTP não
     estiver configurado) um link de reset válido por 30 minutos."""

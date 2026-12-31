@@ -370,6 +370,10 @@ def cancelar_solicitacao(solicitacao_id):
         flash('Você não tem permissão para cancelar esta solicitação.', 'danger')
         return redirect(url_for('aluno.meu_professor'))
 
+    # Mesma trava de aceitar e recusar: sem ela, cancelar no instante em que o
+    # professor aceita dizia "cancelada" e o aluno ficava vinculado.
+    BaseService.travar_usuario(solicitacao.professor_id)
+    db.session.refresh(solicitacao)
     if solicitacao.status != 'pendente':
         flash('Esta solicitação já foi processada e não pode mais ser cancelada.', 'warning')
         return redirect(url_for('aluno.meu_professor'))

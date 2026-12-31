@@ -555,13 +555,15 @@ class PrivacidadeService:
             # Encerra qualquer vínculo ativo (como aluno ou como professor)
             # -- ninguém deve continuar tendo acesso aos dados de uma conta
             # que pediu para ser esquecida.
-            AlunoProfessor.query.filter(
+            from services.base_service import BaseService
+            for vinculo in AlunoProfessor.query.filter(
                 db.or_(
                     AlunoProfessor.aluno_id == user.id,
                     AlunoProfessor.professor_id == user.id,
                 ),
                 AlunoProfessor.ativo == True,
-            ).update({'ativo': False}, synchronize_session=False)
+            ).all():
+                BaseService.encerrar_vinculo(vinculo)
 
             SolicitacaoVinculo.query.filter(
                 db.or_(

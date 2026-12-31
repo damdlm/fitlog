@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template, request
 from flask_login import login_required
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from itertools import groupby
 from services.treino_service import TreinoService
 from services.exercicio_service import ExercicioService
@@ -62,6 +62,11 @@ def _get_versao_id(exercicio):
     return treino_ref.versao_id if treino_ref else None
 
 
+def _chave_semana(dia):
+    """Segunda-feira da semana de `dia`, em texto."""
+    return (dia - timedelta(days=dia.weekday())).isoformat()
+
+
 def _gerar_semanas_calendario(hoje, quantidade):
     """Gera as últimas `quantidade` semanas por CALENDÁRIO (mais antiga ->
     mais recente), e não a partir de quais semanas têm registro salvo.
@@ -73,16 +78,15 @@ def _gerar_semanas_calendario(hoje, quantidade):
     um bug visual: a largura das colunas era calculada supondo 3 semanas,
     então com menos colunas reais sobrava/vazava layout.
 
-    A chave de cada semana usa `data_para_periodo`/`data_para_semana`,
-    as MESMAS funções usadas em routes/register_routes.py ao salvar um
-    registro -- então bate exatamente com a chave gravada no banco
-    (`f"{periodo}_{semana}"`, ver EstatisticaService.preparar_dados_tabela).
+    A chave é a semana de segunda a domingo (`_chave_semana`), calculada da
+    data do treino. Antes era mês + semana: na semana em que o mês vira, os
+    treinos do lado do mês que não era o da coluna sumiam da tabela.
     `semana_do_mes` (1ª, 2ª, 3ª... para exibição) é calculada direto do
     dia do mês, não depende de existir registro naquela semana.
     """
     semanas = []
     for i in range(quantidade - 1, -1, -1):
-        data_semana = (hoje - timedelta(weeks=i)).date()
+        data_semana = hoje - timedelta(weeks=i)
         periodo = data_para_periodo(data_semana)
         semana_iso = data_para_semana(data_semana)
         semana_do_mes = ((data_semana.day - 1) // 7) + 1
@@ -90,7 +94,7 @@ def _gerar_semanas_calendario(hoje, quantidade):
             'periodo': periodo,
             'semana': semana_iso,
             'semana_do_mes': semana_do_mes,
-            'key': f"{periodo}_{semana_iso}",
+            'key': _chave_semana(data_semana),
         })
     return semanas
 
@@ -189,7 +193,7 @@ def visualizar_tabela():
     # registro (ver docstring de _gerar_semanas_calendario). É essa lista
     # que decide quantas/quais colunas a tabela mostra, não mais
     # `dados_tabela['semanas']` (que só tinha semanas com registro).
-    semanas = _gerar_semanas_calendario(datetime.now(timezone.utc), NUM_SEMANAS_HISTORICO)
+    semanas = _gerar_semanas_calendario(EstatisticaService.hoje_brasil(), NUM_SEMANAS_HISTORICO)
 
     # Agrupa os exercícios em blocos por treino -- cada bloco vira um grupo
     # de linhas com a mesma cor (zebra por bloco) e, entre um bloco e o
@@ -201,7 +205,15 @@ def visualizar_tabela():
         exercicios_grupo = []
         for ex in exs:
             chave_exercicio = f"{ex.tipo}_{ex.id}"
-            registros_ex = dados_tabela['registros_por_exercicio'].get(chave_exercicio, {})
+            # Pela data, e não por mês + semana. Mais de um na semana: vale o
+            # primeiro, como sempre foi.
+            registros_ex = {}
+            for registro in dados_tabela['registros_por_exercicio'].get(chave_exercicio, {}).values():
+                if registro['data_registro']:
+                    dia = datetime.fromisoformat(registro['data_registro']).date()
+                    atual = registros_ex.get(_chave_semana(dia))
+                    if atual is None or registro['data_registro'] < atual['data_registro']:
+                        registros_ex[_chave_semana(dia)] = registro
 
             semanas_ex = []
             cardio = False

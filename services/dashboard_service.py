@@ -172,14 +172,9 @@ class DashboardService(BaseService):
 
     @staticmethod
     def _alunos_novos_mes(professor_id, hoje):
-        # data_associacao é DateTime(timezone=True), guardada sempre em
-        # UTC (datetime.now(timezone.utc), ver professor_routes.py e
-        # auth_routes.py) -- por isso o limite aqui usa UTC (mesmo
-        # padrão já usado em EstatisticaService.get_progresso_ultimos_30_dias
-        # para filtrar RegistroTreino), em vez do fuso local usado só
-        # para decidir o que é "hoje" nas métricas baseadas em
-        # data_registro (que é naive de propósito).
-        inicio_mes = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # O mês vira à meia-noite de Brasília. Em UTC, das 21h do último dia
+        # em diante o card já mostrava zero aluno novo.
+        inicio_mes = hoje.replace(day=1, tzinfo=FUSO_BR).astimezone(timezone.utc)
         return (AlunoProfessor.query
                 .filter(AlunoProfessor.professor_id == professor_id,
                         AlunoProfessor.ativo == True,

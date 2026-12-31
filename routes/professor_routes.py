@@ -377,7 +377,8 @@ def visualizar_aluno(aluno_id):
     peso_tendencia = PesoService.tendencia(aluno.id, minimo_dias=21)
 
     from services.avaliacao_fisica_service import AvaliacaoFisicaService
-    avaliacao_situacao = AvaliacaoFisicaService.situacao_para_professor(aluno)
+    # None para o admin: ele abre a página do aluno, mas não a avaliação.
+    avaliacao_situacao = AvaliacaoFisicaService.situacao_para_professor(aluno) if _e_o_professor_de(aluno) else None
     return render_template('professor/visualizar_aluno.html',
                          aluno=aluno,
                          avaliacao_situacao=avaliacao_situacao,
@@ -1001,6 +1002,21 @@ def progresso_aluno(aluno_id):
                                    user_id=aluno.id)
 
 
+def _e_o_professor_de(aluno):
+    professor = aluno.get_professor()
+    return professor is not None and professor.id == current_user.id
+
+
+def _aluno_da_avaliacao(aluno_id):
+    """Como _aluno_ou_negar, mas sem a exceção do admin: o aluno autoriza
+    "só eu e o professor vinculado a mim"."""
+    aluno, negado = _aluno_ou_negar(aluno_id)
+    if negado or _e_o_professor_de(aluno):
+        return aluno, negado
+    flash('Só o professor do aluno vê a avaliação física dele.', 'warning')
+    return None, redirect(url_for('professor.visualizar_aluno', aluno_id=aluno_id))
+
+
 @professor_bp.route('/aluno/<int:aluno_id>/avaliacao-fisica')
 @login_required
 @professor_acesso_alunos_required
@@ -1009,7 +1025,7 @@ def avaliacao_fisica_aluno(aluno_id):
     lançar, editar, compartilhar nem mudar a aparência. Só com a permissão
     do aluno (AvaliacaoFisicaService.situacao_para_professor)."""
     from services.avaliacao_fisica_service import AvaliacaoFisicaService
-    aluno, negado = _aluno_ou_negar(aluno_id)
+    aluno, negado = _aluno_da_avaliacao(aluno_id)
     if negado:
         return negado
     situacao = AvaliacaoFisicaService.situacao_para_professor(aluno)
@@ -1038,7 +1054,7 @@ def pedir_avaliacao_fisica(aluno_id):
     """Avisa o aluno que o professor gostaria de ver a avaliação física.
     Um aviso por semana por aluno."""
     from services.avaliacao_fisica_service import AvaliacaoFisicaService
-    aluno, negado = _aluno_ou_negar(aluno_id)
+    aluno, negado = _aluno_da_avaliacao(aluno_id)
     if negado:
         return negado
     situacao = AvaliacaoFisicaService.situacao_para_professor(aluno)
@@ -1155,6 +1171,11 @@ def _chave_por_professor():
     return f"professor-versoes-{current_user.id}"
 
 
+# Só conta o envio, e não abrir a tela. Eram 10 por hora somando os dois: o
+# professor montava a ficha de 5 alunos e era barrado no sexto.
+LIMITE_FICHAS_DOS_ALUNOS = "100 per hour"
+
+
 @professor_bp.route('/aluno/<int:aluno_id>/versoes')
 @login_required
 @professor_acesso_alunos_required
@@ -1183,7 +1204,7 @@ def versoes_aluno(aluno_id):
 @professor_bp.route('/aluno/<int:aluno_id>/versao/nova', methods=['GET', 'POST'])
 @login_required
 @professor_acesso_alunos_required
-@limiter.limit("10 per hour", key_func=_chave_por_professor)
+@limiter.limit(LIMITE_FICHAS_DOS_ALUNOS, methods=['POST'], key_func=_chave_por_professor)
 def nova_versao_aluno(aluno_id):
     """Cria a primeira versão (ou a próxima, após finalizar a anterior)
     de um aluno -- faltava essa rota: as demais (editar/adicionar
@@ -1226,7 +1247,7 @@ def nova_versao_aluno(aluno_id):
 @professor_bp.route('/aluno/<int:aluno_id>/versao/ficha-pronta', methods=['POST'])
 @login_required
 @professor_acesso_alunos_required
-@limiter.limit("10 per hour", key_func=_chave_por_professor)
+@limiter.limit(LIMITE_FICHAS_DOS_ALUNOS, methods=['POST'], key_func=_chave_por_professor)
 def ficha_pronta_aluno(aluno_id):
     """E2: o professor cria a ficha do aluno a partir de um modelo pronto
     (data/fichas_prontas.py) e depois ajusta na tela da ficha."""
@@ -1258,7 +1279,7 @@ def ficha_pronta_aluno(aluno_id):
 @professor_bp.route('/aluno/<int:aluno_id>/versao/clonar-minha', methods=['GET', 'POST'])
 @login_required
 @professor_acesso_alunos_required
-@limiter.limit("10 per hour", key_func=_chave_por_professor)
+@limiter.limit(LIMITE_FICHAS_DOS_ALUNOS, methods=['POST'], key_func=_chave_por_professor)
 def clonar_minha_versao_aluno(aluno_id):
     """Permite ao professor escolher uma das SUAS PRÓPRIAS versões de
     treino (as que ele usa pra treinar por conta própria, ver
@@ -1581,7 +1602,7 @@ def versao_remover_treino_aluno(aluno_id, versao_id, treino_versao_id):
 @professor_bp.route('/aluno/<int:aluno_id>/versao/<int:versao_id>/finalizar', methods=['POST'])
 @login_required
 @professor_acesso_alunos_required
-@limiter.limit("10 per hour", key_func=_chave_por_professor)
+@limiter.limit(LIMITE_FICHAS_DOS_ALUNOS, methods=['POST'], key_func=_chave_por_professor)
 def versao_finalizar_aluno(aluno_id, versao_id):
     """Finaliza a versão ativa do aluno."""
     aluno, negado = _aluno_ou_negar(aluno_id)
@@ -1610,7 +1631,7 @@ def versao_finalizar_aluno(aluno_id, versao_id):
 @professor_bp.route('/aluno/<int:aluno_id>/versao/<int:versao_id>/clonar', methods=['POST'])
 @login_required
 @professor_acesso_alunos_required
-@limiter.limit("10 per hour", key_func=_chave_por_professor)
+@limiter.limit(LIMITE_FICHAS_DOS_ALUNOS, methods=['POST'], key_func=_chave_por_professor)
 def versao_clonar_aluno(aluno_id, versao_id):
     """Cria uma nova versão ativa para o aluno copiando a estrutura desta versão."""
     aluno, negado = _aluno_ou_negar(aluno_id)
@@ -1632,7 +1653,7 @@ def versao_clonar_aluno(aluno_id, versao_id):
 @professor_bp.route('/aluno/<int:aluno_id>/versao/<int:versao_id>/excluir', methods=['POST'])
 @login_required
 @professor_acesso_alunos_required
-@limiter.limit("10 per hour", key_func=_chave_por_professor)
+@limiter.limit(LIMITE_FICHAS_DOS_ALUNOS, methods=['POST'], key_func=_chave_por_professor)
 def versao_excluir_aluno(aluno_id, versao_id):
     """Exclui uma versão finalizada do aluno sem histórico de registro."""
     aluno, negado = _aluno_ou_negar(aluno_id)

@@ -89,6 +89,10 @@ def _vazio(valor):
     return valor is None or str(valor).strip() == ''
 
 
+# Contexto do registro que retira a permissão quando o vínculo termina.
+VINCULO_ENCERRADO = 'vínculo encerrado'
+
+
 class AvaliacaoFisicaService:
 
     # ------------------------------------------------------------------
@@ -118,11 +122,21 @@ class AvaliacaoFisicaService:
 
     @staticmethod
     def professor_permitido(usuario_id):
-        """True/False conforme a última escolha; None se nunca escolheu."""
+        """True/False conforme a última escolha; None se nunca escolheu, ou
+        se o vínculo em que ele permitiu já acabou."""
         from services.privacidade_service import TIPO_AVALIACAO_PROFESSOR
         ultimo = (ConsentimentoLGPD.query.filter_by(usuario_id=usuario_id, tipo=TIPO_AVALIACAO_PROFESSOR)
                   .order_by(ConsentimentoLGPD.criado_em.desc(), ConsentimentoLGPD.id.desc()).first())
-        return None if ultimo is None else bool(ultimo.concedido)
+        if ultimo is None or ultimo.contexto == VINCULO_ENCERRADO:
+            return None
+        return bool(ultimo.concedido)
+
+    @staticmethod
+    def encerrar_permissao(usuario_id):
+        """O vínculo acabou: a permissão era para aquele professor. O próximo
+        só vê se o aluno permitir de novo (a tela pergunta). Não dá commit."""
+        if AvaliacaoFisicaService.professor_permitido(usuario_id):
+            AvaliacaoFisicaService.permitir_professor(usuario_id, False, VINCULO_ENCERRADO, commit=False)
 
     @staticmethod
     def permitir_professor(usuario_id, permitir, contexto, commit=True):

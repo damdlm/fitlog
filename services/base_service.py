@@ -262,11 +262,14 @@ class BaseService:
     def encerrar_vinculo(vinculo):
         """Desativa o vínculo e cancela as fichas que esse professor deixou
         agendadas ou sugeridas para o aluno: sem isso, o ex-aluno ainda podia
-        aceitar uma ficha de quem não o atende mais. Não dá commit."""
+        aceitar uma ficha de quem não o atende mais. A permissão para ver a
+        Avaliação Física também acaba aqui. Não dá commit."""
         from datetime import datetime, timezone
         from models import FichaEnviada
+        from services.avaliacao_fisica_service import AvaliacaoFisicaService
 
         vinculo.ativo = False
+        AvaliacaoFisicaService.encerrar_permissao(vinculo.aluno_id)
         FichaEnviada.query.filter_by(
             aluno_id=vinculo.aluno_id, professor_id=vinculo.professor_id, status='pendente',
         ).update({'status': 'cancelada', 'motivo': 'o aluno não está mais vinculado',

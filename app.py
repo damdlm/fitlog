@@ -475,7 +475,7 @@ def create_app(config_class=None):
             return None
 
         if PrivacidadeService.precisa_aceitar_algum(flask_current_user.id):
-            return flask_redirect(flask_url_for('privacidade.aceite', next=flask_request.path))
+            return flask_redirect(flask_url_for('privacidade.aceite', next=flask_request.full_path.rstrip('?')))
 
         # Já está em dia -- guarda na sessão pra não bater no banco de
         # novo a cada request, até a próxima mudança de versão.
