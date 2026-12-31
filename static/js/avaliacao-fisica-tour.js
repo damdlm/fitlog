@@ -18,6 +18,9 @@
     if (!window.FlTour) return;
 
     var scriptEl = document.currentScript;
+    // 'aluno', 'professor' (o próprio corpo dele) ou 'leitura' (professor vendo um aluno).
+    var contexto = (scriptEl && scriptEl.getAttribute('data-contexto')) || 'aluno';
+    var leitura = contexto === 'leitura';
 
     function el(sel) { return document.querySelector(sel); }
     function noFormulario() { return !!el('#fAv'); }
@@ -30,10 +33,12 @@
             {
                 element: '#avf .ang',
                 popover: {
-                    title: 'O seu corpo em 3D',
-                    description: 'Desenhado com as suas medidas. <b>Arraste</b> para girar, ou use estes botões, '
+                    title: leitura ? 'O corpo do aluno em 3D' : 'O seu corpo em 3D',
+                    description: (leitura ? 'Desenhado com as medidas do aluno. ' : 'Desenhado com as suas medidas. ') + '<b>Arraste</b> para girar, ou use estes botões, '
                         + (window.FlTour.visivel(el('#avf [data-z]')) ? 'e aproxime no <b>+</b>.' : 'e aproxime com dois dedos.')
-                        + ' Só você vê esta tela.',
+                        + (leitura ? ' Aqui você só vê: quem lança é o aluno.'
+                            : (contexto === 'professor' ? ' Só você vê esta tela.'
+                                : ' Só você vê, e o seu professor, se você permitiu.')),
                     side: 'bottom', align: 'start'
                 }
             },
@@ -168,7 +173,7 @@
     }
 
     var tour = window.FlTour.criar({
-        tela: 'avaliacao-fisica',
+        tela: leitura ? 'professor-avaliacao-aluno' : 'avaliacao-fisica',
         scriptEl: scriptEl,
         // No celular o corpo e a dica ficam presos no alto com o formulário aberto.
         barraTopo: ['.avf.edit .corpo', '.avf.edit .guia'],
@@ -186,6 +191,8 @@
         });
         var painel = document.getElementById('painel');
         if (!painel) return;
+        // A pergunta sobre o professor vem antes do passeio.
+        if (el('#avfPergunta')) return;
         if (temAvaliacao()) { abrirNaPrimeiraVez(); return; }
         // Ainda sem avaliação: espera a primeira ser salva.
         var observador = new MutationObserver(function () {

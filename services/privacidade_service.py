@@ -56,6 +56,7 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------------
 TIPO_FITBOT = 'fitbot_ia'
 TIPO_AVALIACAO_FISICA = 'avaliacao_fisica'  # dado de saúde; revogar apaga as avaliações
+TIPO_AVALIACAO_PROFESSOR = 'avaliacao_fisica_professor'  # o professor do aluno pode ver as avaliações
 TIPO_COMPARTILHAMENTO_PROFESSOR = 'compartilhamento_professor'
 
 # ------------------------------------------------------------------
@@ -71,8 +72,8 @@ TIPO_COMPARTILHAMENTO_PROFESSOR = 'compartilhamento_professor'
 TIPO_TERMOS_USO = 'terms_of_use'
 TIPO_POLITICA_PRIVACIDADE = 'privacy_policy'
 
-VERSAO_TERMOS_USO = '2026-08-31'
-VERSAO_POLITICA_PRIVACIDADE = '2026-08-31'
+VERSAO_TERMOS_USO = '2026-12-31'
+VERSAO_POLITICA_PRIVACIDADE = '2026-12-31'
 
 DOCUMENTOS_VERSIONADOS = (
     (TIPO_TERMOS_USO, VERSAO_TERMOS_USO),

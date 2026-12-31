@@ -43,7 +43,7 @@
         {% endif %}
         <label class="comeco-aceite">
             <input type="checkbox" name="autorizo" value="1" required>
-            <span>Autorizo o FitLog a guardar as medidas do meu corpo, que são dados de saúde, para mostrar minha evolução. Só eu vejo. Posso retirar a autorização e apagar tudo em <a href="{{ url_for('privacidade.central') }}">Privacidade</a>.</span>
+            <span>Autorizo o FitLog a guardar as medidas do meu corpo, que são dados de saúde, para mostrar minha evolução. {% if current_user.is_aluno() %}Só eu e o professor vinculado a mim vemos; ele não vê se eu tiver menos de 18 anos, e posso desligar isso quando quiser.{% else %}Só eu vejo.{% endif %} Posso retirar a autorização e apagar tudo em <a href="{{ url_for('privacidade.central') }}">Privacidade</a>.</span>
         </label>
         <button type="submit" class="bt larg">Começar</button>
     </form>

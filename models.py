@@ -464,6 +464,9 @@ class ConsentimentoLGPD(db.Model):
                                             saúde), dado na primeira visita à
                                             tela Avaliação Física; revogar
                                             apaga as avaliações.
+           'avaliacao_fisica_professor' -- o aluno deixa o professor dele
+                                            ver a Avaliação Física (o último
+                                            registro vale: permitiu ou não).
            'exclusao_conta'             -- registro de auditoria de que a
                                             própria conta pediu para ser
                                             anonimizada (ver

@@ -5,6 +5,7 @@
 - POST   /aluno/api/avaliacoes-fisicas          -> grava a avaliação de uma data
 - DELETE /aluno/api/avaliacoes-fisicas/<id>     -> apaga uma avaliação
 - PUT    /aluno/api/avaliacao-fisica/aparencia  -> guarda a aparência do corpo
+- POST   /aluno/avaliacao-fisica/professor      -> deixa (ou não) o professor ver
 
 Regras: services/avaliacao_fisica_service.py. Tela: frontend/avaliacao3d/
 (fonte) e static/js/avaliacao-fisica.min.js (gerado).
@@ -33,8 +34,14 @@ def avaliacao_fisica():
     if not AvaliacaoFisicaService.pronto(current_user):
         return render_template('aluno/avaliacao_fisica_inicio.html',
                                nascimento_max=(hoje_brasil() - timedelta(days=3653)).isoformat())
+    # Quem autorizou quando o texto dizia "Só eu vejo" escolhe uma vez.
+    professor = current_user.get_professor() if current_user.is_aluno() else None
+    perguntar = (professor is not None and AvaliacaoFisicaService.idade(current_user) >= 18
+                 and (AvaliacaoFisicaService.professor_permitido(current_user.id) is None
+                      or (request.args.get('permitir') == '1'
+                          and not AvaliacaoFisicaService.professor_permitido(current_user.id))))
     peso_hoje = PesoCorporal.query.filter_by(usuario_id=current_user.id, data=hoje_brasil()).first()
-    resposta = make_response(render_template('aluno/avaliacao_fisica.html', dados={
+    resposta = make_response(render_template('aluno/avaliacao_fisica.html', perguntar_professor=professor if perguntar else None, dados={
         'usuario': {
             'id': current_user.id,
             'nome': current_user.nome_completo or current_user.username,
@@ -67,6 +74,23 @@ def avaliacao_fisica_comecar():
     except AvaliacaoInvalida as e:
         flash(str(e), 'warning')
     return redirect(url_for('aluno.avaliacao_fisica'))
+
+
+@aluno_bp.route('/avaliacao-fisica/professor', methods=['POST'])
+@login_required
+def avaliacao_fisica_professor():
+    """Formulário: permitir=1 ou 0. Vem da tela, do convite do professor ou
+    da Central de Privacidade (voltar=privacidade)."""
+    if not current_user.is_aluno() or not AvaliacaoFisicaService.consentiu(current_user.id):
+        flash('Acesso negado.', 'danger')
+        return redirect(url_for('main.index'))
+    permitir = request.form.get('permitir') == '1'
+    na_central = request.form.get('voltar') == 'privacidade'
+    AvaliacaoFisicaService.permitir_professor(
+        current_user.id, permitir, 'Central de Privacidade' if na_central else 'tela Avaliação Física')
+    flash('Seu professor pode ver a sua avaliação física.' if permitir
+          else 'Seu professor não vê a sua avaliação física.', 'success')
+    return redirect(url_for('privacidade.central' if na_central else 'aluno.avaliacao_fisica'))
 
 
 def _negado():

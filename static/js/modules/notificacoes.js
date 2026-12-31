@@ -40,6 +40,8 @@
                 return 'bi-flag';
             case 'vinculo_aprovado':
                 return 'bi-person-check';
+            case 'avaliacao_pedida':
+                return 'bi-person-standing';
             case 'vinculo_recusado':
                 return 'bi-person-x';
             case 'versao_expirando':

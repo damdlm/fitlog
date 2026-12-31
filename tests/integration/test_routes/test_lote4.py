@@ -121,7 +121,7 @@ class TestFichaNoLugarDeVersao:
         with open('templates/register/registrar_treino.html', encoding='utf-8') as f:
             assert 'versões do iOS' in f.read()
         with open('templates/privacidade/politica.html', encoding='utf-8') as f:
-            assert 'Versão 2026-08-31' in f.read()
+            assert 'Versão 2026-12-31' in f.read()
 
 
 class TestComecePorAqui:

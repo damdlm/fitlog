@@ -57,6 +57,10 @@ def central():
         "privacidade/central.html",
         fitbot_consentido=fitbot_consentido,
         avaliacao_consentida=AvaliacaoFisicaService.consentiu(current_user.id),
+        # None: menor de 18 ou professor, não há o que escolher.
+        avaliacao_professor=(bool(AvaliacaoFisicaService.professor_permitido(current_user.id))
+                             if current_user.is_aluno() and (AvaliacaoFisicaService.idade(current_user) or 0) >= 18
+                             else None),
     )
 
 

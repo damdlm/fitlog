@@ -434,6 +434,20 @@ def monitoramento():
     return render_template("admin/monitoramento.html", metricas=metricas)
 
 
+@admin_bp.route("/funil")
+@admin_required
+def funil():
+    """Do cadastro ao pagamento, por tipo de conta (services/funil_service.py)."""
+    from services.funil_service import PERIODOS, FunilService
+    dias = request.args.get("dias", type=int)
+    if dias not in PERIODOS:
+        dias = PERIODOS[0]
+    return render_template("admin/funil.html", dias=dias, periodos=PERIODOS, grupos=[
+        ("Alunos", "bi-person", FunilService.alunos(dias)),
+        ("Professores", "bi-person-badge", FunilService.professores(dias)),
+    ])
+
+
 @admin_bp.route("/fitbot", methods=["GET", "POST"])
 @admin_required
 def fitbot():

@@ -18,90 +18,131 @@
                 </h4>
             </div>
             <div class="card-body">
-                <p class="text-muted small">Versão 2026-08-31 — última atualização: agosto de 2026.</p>
+                <p class="text-muted small">Versão 2026-12-31 — última atualização: dezembro de 2026.</p>
 
-                <h5 class="mt-4" style="color: #F28C33;">1. Quem é o responsável pelos seus dados (controlador)</h5>
-                <p>
-                    CNPJ: <strong> 64.661.766/0001-08</strong><br>
-                    Endereço: <strong> Jaraguá do Sul - SC</strong><br>
-                    Contato para assuntos de privacidade: pela tela de <a href="{{ url_for('contato.index') if current_user.is_authenticated else url_for('auth.login') }}">Contato</a> do próprio FitLog.
-                </p>
+                <h5 class="mt-4" style="color: #F28C33;">1. Quem é o responsável pelos seus dados</h5>
+                <p>FitLog, CNPJ 64.661.766/0001-08, Jaraguá do Sul, SC. É quem decide como os seus dados são usados no FitLog (o controlador, na LGPD).</p>
+                <p>Para falar sobre privacidade, use a tela de <a href="{{ url_for('contato.index') if current_user.is_authenticated else url_for('contato.publico') }}">Contato</a>, com ou sem conta.</p>
 
-                <h5 class="mt-4" style="color: #F28C33;">2. Quais dados tratamos</h5>
-                <ul>
-                    <li><strong>Dados cadastrais:</strong> nome, tipo de usuário (aluno/professor), data de criação da conta.</li>
-                    <li><strong>Dados de autenticação:</strong> username, e-mail, senha (armazenada com hash, nunca em texto puro).</li>
-                    <li><strong>Dados de contato:</strong> e-mail e telefone.</li>
-                    <li><strong>Dados de treino:</strong> versões e treinos que você monta, exercícios, séries, cargas e repetições, histórico de execução.</li>
-                    <li><strong>Informações de evolução física:</strong> seu histórico de treino ao longo do tempo (usado para gráficos/estatísticas de progresso dentro do próprio app).</li>
-                    <li><strong>Dados de assinatura/pagamento:</strong> se você assinar um plano pago, CEP e CPF/CNPJ (exigidos pelo meio de pagamento) e identificadores da cobrança (nunca o número completo do cartão).</li>
-                    <li><strong>Dados técnicos e de segurança:</strong> endereço IP e registros de eventos de segurança (ex.: tentativas de login), usados só para proteger sua conta contra acesso indevido. Também mantemos um registro interno de travamentos/erros técnicos (URL, navegador usado e a mensagem do erro) para identificar e corrigir falhas do FitLog.</li>
-                    <li><strong>Informações fornecidas ao FitBot:</strong> as mensagens que você envia ao assistente e, se você optar por enviar, fotos de equipamentos de treino.</li>
-                    <li><strong>Imagens:</strong> só as fotos que você mesmo decide enviar ao FitBot para tirar dúvidas sobre um equipamento.</li>
-                </ul>
-
-                <h5 class="mt-4" style="color: #F28C33;">3. Para que usamos cada dado</h5>
+                <h5 class="mt-4" style="color: #F28C33;">2. Quais dados guardamos</h5>
                 <div class="table-responsive">
                 <table class="table table-sm">
-                    <thead>
-                        <tr><th>Finalidade</th><th>Base legal</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><td>Criar e gerenciar sua conta, autenticação</td><td>Execução do contrato com você</td></tr>
-                        <tr><td>Montar e acompanhar seus treinos, estatísticas</td><td>Execução do contrato com você</td></tr>
-                        <tr><td>Relacionamento professor/aluno (vínculo)</td><td>Execução do contrato + seu pedido de vínculo</td></tr>
-                        <tr><td>Cobrança/assinatura de planos pagos</td><td>Execução do contrato</td></tr>
-                        <tr><td>Segurança (prevenção a fraude e acesso indevido)</td><td>Legítimo interesse</td></tr>
-                        <tr><td>Atendimento via tela de Contato</td><td>Execução do contrato / legítimo interesse</td></tr>
-                        <tr><td>FitBot (envio de dados a IA de terceiros)</td><td>Seu consentimento específico, dado no primeiro uso do chat e revogável a qualquer momento</td></tr>
-                        <tr><td>Cumprimento de obrigações legais (ex.: fiscais)</td><td>Obrigação legal/regulatória</td></tr>
-                    </tbody>
+                <thead><tr><th>Dados</th><th>O que é</th><th>Quem informa</th></tr></thead>
+                <tbody>
+                <tr><td>Conta</td><td>Nome, usuário, e-mail, telefone, tipo de conta e senha (guardada embaralhada, nunca como você digitou)</td><td>Você, ou o professor que cadastrou você</td></tr>
+                <tr><td>Perfil</td><td>Data de nascimento e gênero</td><td>Você, se quiser; a Avaliação Física pede os dois</td></tr>
+                <tr><td>Treino</td><td>Fichas, exercícios, cargas, repetições, séries, cardio, tempo e datas dos treinos</td><td>Você ou o seu professor</td></tr>
+                <tr><td>Peso</td><td>Pesagens e datas</td><td>Você, se quiser, ou o seu professor</td></tr>
+                <tr><td>Avaliação Física (dado de saúde)</td><td>Peso, altura, medidas do corpo e dobras de pele</td><td>Você, só depois de autorizar</td></tr>
+                <tr><td>Vínculo</td><td>Quem é o seu professor ou os seus alunos, pedidos e fichas enviadas, e a nota que você dá ao professor</td><td>Você e o professor</td></tr>
+                <tr><td>Página do professor</td><td>Foto, frase, texto sobre você, CREF, especialidades, Instagram, cidade e localização aproximada pelo CEP</td><td>O professor</td></tr>
+                <tr><td>Assinatura</td><td>CPF ou CNPJ, telefone, CEP, número do endereço, plano, valores e datas. Do cartão, no máximo a bandeira e os 4 últimos números</td><td>Você, ao assinar um plano</td></tr>
+                <tr><td>Técnicos e de segurança</td><td>Endereço IP, navegador, tentativas de login, registros de erro e quantas mensagens você manda ao FitBot</td><td>O próprio uso do app</td></tr>
+                </tbody>
+                </table>
+                </div>
+                <p>As conversas com o FitBot não ficam guardadas no nosso banco. O histórico fica só na aba aberta do seu navegador.</p>
+
+                <h5 class="mt-4" style="color: #F28C33;">3. Para que usamos e com qual base legal</h5>
+                <div class="table-responsive">
+                <table class="table table-sm">
+                <thead><tr><th>Para quê</th><th>Base legal na LGPD</th></tr></thead>
+                <tbody>
+                <tr><td>Criar a conta e fazer login</td><td>Execução do contrato</td></tr>
+                <tr><td>Montar fichas, registrar treinos e peso, mostrar estatísticas</td><td>Execução do contrato</td></tr>
+                <tr><td>Ligar aluno e professor</td><td>Execução do contrato, a pedido do aluno</td></tr>
+                <tr><td>Avaliação Física, e mostrá-la ao seu professor</td><td>Seu consentimento específico, que você pode retirar quando quiser</td></tr>
+                <tr><td>FitBot</td><td>Seu consentimento, que você pode retirar quando quiser</td></tr>
+                <tr><td>Página pública e mapa de professores</td><td>Execução do contrato; o professor escolhe aparecer no mapa</td></tr>
+                <tr><td>Ranking “Melhores Alunos”</td><td>Legítimo interesse; você pode sair no seu perfil</td></tr>
+                <tr><td>Cobrança e nota fiscal</td><td>Execução do contrato e obrigação legal</td></tr>
+                <tr><td>Segurança e correção de erros</td><td>Legítimo interesse</td></tr>
+                <tr><td>Entender e melhorar o uso do app, com números somados (por exemplo, quantas contas novas registram um treino)</td><td>Legítimo interesse</td></tr>
+                <tr><td>Responder ao Contato</td><td>Execução do contrato ou legítimo interesse</td></tr>
+                </tbody>
                 </table>
                 </div>
 
-                <h5 class="mt-4" style="color: #F28C33;">4. FitBot e inteligência artificial</h5>
-                <p>O FitBot usa mais de um provedor de IA, dependendo do tipo de mensagem e da disponibilidade do serviço no momento:</p>
+                <h5 class="mt-4" style="color: #F28C33;">4. Peso e medidas do corpo</h5>
                 <ul>
-                    <li><strong>Groq</strong> (modelo Llama) — processa mensagens de texto.</li>
-                    <li><strong>Google Gemini</strong> — processa mensagens que incluem uma foto (ex.: foto de um equipamento) e, quando o Groq está perto do limite de uso ou indisponível, também mensagens de texto.</li>
-                    <li><strong>OpenAI</strong> (gpt-4o-mini) — usado como reserva automática, para texto ou imagem, caso o Groq ou o Gemini estejam indisponíveis no momento.</li>
+                <li>A Avaliação Física só funciona depois da sua autorização.</li>
+                <li>Altura, medidas, dobras e o corpo 3D aparecem para você e, <strong>se você permitir</strong>, para o seu professor enquanto durar o vínculo. Ele só vê: não lança nem apaga. Você desliga isso em Privacidade.</li>
+                <li>O professor não vê a avaliação de quem tem menos de 18 anos.</li>
+                <li>O peso anotado na avaliação entra também nas suas pesagens. O professor vinculado vê a evolução do seu peso e pode lançar uma pesagem.</li>
+                <li>Ao retirar a autorização em Privacidade, todas as avaliações são apagadas. As pesagens continuam, e você pode apagá-las.</li>
+                <li>Quando você cria uma imagem para compartilhar, é você quem escolhe para onde ela vai.</li>
                 </ul>
-                <p>Dependendo de qual desses provedores responder sua mensagem, os dados enviados a ele podem incluir: o texto da sua mensagem, seu nome (para personalizar a resposta), dados do seu treino atual (exercícios, cargas, repetições) e, se você enviar, a foto do equipamento. <strong>Não enviamos ao FitBot ou a esses provedores</strong> sua senha, tokens de acesso, CPF, endereço, telefone ou dados de cartão/pagamento — esses campos nunca fazem parte do contexto montado para a IA.</p>
 
-                <h5 class="mt-4" style="color: #F28C33;">5. Com quem compartilhamos</h5>
+                <h5 class="mt-4" style="color: #F28C33;">5. FitBot e inteligência artificial</h5>
+                <p>O FitBot usa empresas de inteligência artificial para responder. Se uma delas está no limite ou não responde, a próxima entra no lugar:</p>
                 <ul>
-                    <li><strong>Seu professor</strong>, se você tiver um vínculo ativo — só os dados de treino, nunca dados de outros alunos.</li>
-                    <li><strong>Groq, Google (Gemini) e OpenAI</strong>, provedores de IA que processam as mensagens enviadas ao FitBot (ver seção 4).</li>
-                    <li><strong>Asaas</strong>, nosso meio de pagamento, se você assinar um plano — nunca guardamos o número completo do seu cartão.</li>
-                    <li><strong>Resend</strong>, serviço usado para enviar e-mails transacionais (ex.: redefinição de senha).</li>
-                    <li><strong>Railway</strong>, provedor de infraestrutura onde o FitLog roda.</li>
-                    <li><strong>Sentry</strong>, ferramenta de monitoramento de erros técnicos -- configurada para não coletar automaticamente dados pessoais (IP, cookies ou dados de sessão); pode conter incidentalmente algum dado pessoal apenas se ele aparecer no texto de uma mensagem de erro específica.</li>
+                <li><strong>Mensagens de texto:</strong> Groq, Google (Gemini) e OpenAI.</li>
+                <li><strong>Mensagens com foto:</strong> Google (Gemini) e OpenAI.</li>
                 </ul>
-                <p>Não vendemos dados pessoais a terceiros e não usamos ferramentas de publicidade ou rastreamento de terceiros (analytics de anúncios, pixels de redes sociais, etc.).</p>
+                <p>Para responder, enviamos a sua mensagem, a conversa recente, a foto, se houver, o seu nome e um resumo dos seus treinos. Se você registra o peso, o resumo pode trazer a média, a última pesagem e a variação.</p>
+                <p>Quando usamos a versão gratuita do Gemini, o Google pode usar o conteúdo enviado para melhorar os produtos dele.</p>
+                <p>Quando é um professor que pergunta sobre os alunos dele, enviamos há quantos dias eles não treinam e há quanto tempo a ficha não é revista. No lugar dos nomes vai um número, como “Aluno #1”. A troca pode não reconhecer um apelido ou um sobrenome que o professor escrever na pergunta.</p>
+                <p><strong>Não enviamos</strong> senha, CPF, endereço, telefone, dados de pagamento nem as medidas da Avaliação Física. Evite escrever dados desse tipo na conversa.</p>
+                <p>Se você gravar um áudio na tela de Contato, a Groq transforma a fala em texto.</p>
 
-                <h5 class="mt-4" style="color: #F28C33;">6. Transferência internacional</h5>
-                <p>Groq, Google (Gemini), OpenAI e Asaas são empresas com operação internacional, e o processamento de dados enviados a elas pode ocorrer em servidores fora do Brasil, conforme a infraestrutura de cada uma. A localização exata dos servidores usados pela Railway (nosso provedor de hospedagem) para esta aplicação é <strong> US East (Virginia, USA) </strong>. Quando aplicável, essas transferências seguem as hipóteses previstas na LGPD (Art. 33) para transferência internacional de dados.</p>
-
-                <h5 class="mt-4" style="color: #F28C33;">7. Por quanto tempo guardamos</h5>
-                <p>Guardamos cada categoria de dado só pelo tempo necessário à finalidade que a justifica: enquanto sua conta estiver ativa; dados de cobrança pelo prazo exigido por obrigação legal/contratual. Ao excluir sua conta, seus dados de identificação são removidos e todo o seu histórico individual de treino (versões, treinos, cargas, repetições e exercícios próprios) é apagado — deixando de ficar acessível a qualquer professor vinculado ou a qualquer outra pessoa através do FitLog. Só continuam existindo, vinculados internamente à sua conta já anonimizada, os registros de que você aceitou os Termos/Política e de que pediu a exclusão — mantidos como comprovação exigida pela própria LGPD, sem uso além disso. Os prazos detalhados por categoria de dado estão documentados internamente em nossa Política de Retenção de Dados.</p>
-
-                <h5 class="mt-4" style="color: #F28C33;">8. Seus direitos</h5>
-                <p>Conforme a LGPD, você tem direito a: confirmação de que tratamos seus dados; acesso aos dados; correção de dados incompletos ou desatualizados; anonimização ou eliminação de dados desnecessários; portabilidade; eliminação dos dados tratados com base no seu consentimento; informação sobre com quem compartilhamos seus dados; e revogação do consentimento a qualquer momento. Você exerce a maioria desses direitos direto em <strong>Meu Perfil &gt; Privacidade</strong>:</p>
+                <h5 class="mt-4" style="color: #F28C33;">6. Quem pode ver os seus dados</h5>
                 <ul>
-                    <li>Baixar uma cópia de todos os seus dados (acesso/portabilidade).</li>
-                    <li>Revogar o consentimento de uso do FitBot.</li>
-                    <li>Excluir sua conta (anonimização).</li>
+                <li><strong>Seu professor, enquanto durar o vínculo:</strong> nome, e-mail, telefone, fichas, treinos, estatísticas e evolução do peso. Com a sua permissão, também a Avaliação Física. Ele recebe o seu nome e e-mail quando você pede o vínculo.</li>
+                <li><strong>Outros alunos:</strong> o seu nome e a sua constância de treino no ranking, se você não tiver saído dele.</li>
+                <li><strong>Qualquer pessoa na internet:</strong> a página pública do professor.</li>
+                <li><strong>Alunos que buscam professor:</strong> quem escolheu aparecer no mapa.</li>
                 </ul>
-                <p>Para correção de dados cadastrais ou qualquer outro pedido relacionado a esses direitos, use a tela de Contato.</p>
+                <p>Não vendemos dados e não usamos anúncios nem rastreamento de terceiros. Contamos acessos às telas no nosso próprio sistema, sem identificar quem acessou.</p>
 
-                <h5 class="mt-4" style="color: #F28C33;">9. Segurança</h5>
-                <p>Usamos, entre outras medidas: senhas armazenadas com hash (nunca em texto puro); cookies de sessão protegidos (HttpOnly, Secure, SameSite); proteção contra CSRF em formulários; limite de tentativas (rate limiting) em rotas sensíveis como login e recuperação de senha; controle de acesso que impede um aluno ou professor de ver dados de quem não está vinculado a ele; e registros de eventos de segurança para investigar tentativas de acesso indevido.</p>
+                <h5 class="mt-4" style="color: #F28C33;">7. Empresas que nos ajudam a operar o FitLog</h5>
+                <div class="table-responsive">
+                <table class="table table-sm">
+                <thead><tr><th>Empresa</th><th>Para quê</th><th>O que recebe</th></tr></thead>
+                <tbody>
+                <tr><td>Railway</td><td>Hospedagem, banco de dados, fotos e cópias de segurança</td><td>Todos os dados do app</td></tr>
+                <tr><td>Asaas</td><td>Pagamentos e nota fiscal</td><td>Nome, e-mail, CPF ou CNPJ, telefone, CEP e número. Os dados do cartão vão direto para o Asaas</td></tr>
+                <tr><td>Resend</td><td>Envio de e-mails</td><td>E-mail e o texto da mensagem</td></tr>
+                <tr><td>Sentry</td><td>Aviso de erros técnicos</td><td>Detalhes do erro, sem envio automático de IP ou cookies</td></tr>
+                <tr><td>Groq, Google e OpenAI</td><td>FitBot e áudio do Contato</td><td>O que está na seção 5</td></tr>
+                <tr><td>BrasilAPI e OpenStreetMap</td><td>Localizar o professor no mapa e mostrar o mapa</td><td>CEP e endereço aproximado do professor; o IP de quem abre o mapa</td></tr>
+                </tbody>
+                </table>
+                </div>
 
-                <h5 class="mt-4" style="color: #F28C33;">10. Alterações nesta Política</h5>
-                <p>Quando fizermos uma mudança relevante nesta Política, pediremos que você confirme ciência na próxima vez que usar o app — sem exigir um novo cadastro e sem pedir isso a cada login.</p>
+                <h5 class="mt-4" style="color: #F28C33;">8. Dados fora do Brasil</h5>
+                <p>O FitLog fica hospedado nos Estados Unidos (Virgínia), pela Railway. Resend, Sentry, Groq, Google, OpenAI e OpenStreetMap também podem tratar dados fora do Brasil. Essas transferências seguem as hipóteses previstas na LGPD (art. 33).</p>
 
-                <h5 class="mt-4" style="color: #F28C33;">11. Contato</h5>
-                <p>Dúvidas sobre seus dados ou esta política? Fale com a gente pela tela de <a href="{{ url_for('contato.index') if current_user.is_authenticated else url_for('auth.login') }}">Contato</a>.</p>
+                <h5 class="mt-4" style="color: #F28C33;">9. Por quanto tempo guardamos</h5>
+                <ul>
+                <li><strong>Conta, treinos, peso e página do professor:</strong> enquanto a conta existir.</li>
+                <li><strong>Avaliações físicas:</strong> enquanto durar a sua autorização.</li>
+                <li><strong>Notificações lidas:</strong> 90 dias. <strong>Registros de erro:</strong> 30 dias.</li>
+                <li><strong>Pagamentos e notas fiscais:</strong> pelo prazo que a lei exige.</li>
+                <li><strong>Cópias de segurança:</strong> até cerca de 6 meses. Um dado apagado some do app na hora e sai das cópias conforme elas vencem.</li>
+                </ul>
+                <p>Ao excluir a conta, apagamos dados pessoais, fichas, treinos, pesagens, avaliações, notificações e a página do professor. Ficam só os registros de pagamento, o comprovante dos seus aceites e do pedido de exclusão, e a nota dada ao professor, sem o seu nome.</p>
+
+                <h5 class="mt-4" style="color: #F28C33;">10. Menores de idade</h5>
+                <p>O FitLog não define idade mínima. Quem tem menos de 18 anos deve usar o app com o conhecimento e o acompanhamento de um responsável. Para menores de 12 anos, a conta depende da autorização de um dos pais ou do responsável legal, que pode pedir a exclusão dos dados pelo Contato.</p>
+
+                <h5 class="mt-4" style="color: #F28C33;">11. Seus direitos</h5>
+                <p>Em <strong>Meu Perfil &gt; Privacidade</strong>, você pode:</p>
+                <ul>
+                <li>baixar uma cópia dos seus dados;</li>
+                <li>retirar a autorização do FitBot ou da Avaliação Física;</li>
+                <li>escolher se o seu professor vê a sua Avaliação Física;</li>
+                <li>excluir a conta.</li>
+                </ul>
+                <p>Em Meu Perfil, você corrige seus dados e sai do ranking. Pelo Contato, pode confirmar se tratamos seus dados, saber com quem compartilhamos, se opor a um uso ou pedir outra correção. Se não ficar satisfeito com a resposta, você pode reclamar à Agência Nacional de Proteção de Dados (ANPD).</p>
+
+                <h5 class="mt-4" style="color: #F28C33;">12. Cookies e dados no aparelho</h5>
+                <p>Usamos só o necessário: um cookie para manter você conectado e proteger os formulários, e preferências guardadas no aparelho, como o tema claro ou escuro. Não há cookies de publicidade.</p>
+
+                <h5 class="mt-4" style="color: #F28C33;">13. Segurança</h5>
+                <p>Usamos conexão criptografada, senhas embaralhadas, limite de tentativas de login e controle de acesso entre contas. Nenhum sistema é totalmente seguro. Se um incidente puder causar risco relevante a você, avisaremos você e a ANPD.</p>
+
+                <h5 class="mt-4" style="color: #F28C33;">14. Mudanças nesta Política</h5>
+                <p>Quando houver mudança importante, mostraremos a versão nova e pediremos a sua confirmação no próximo acesso.</p>
             </div>
         </div>
     </div>

@@ -136,7 +136,7 @@
                 popover: {
                     title: 'Seu perfil',
                     description: 'Seu perfil' + assinatura
-                        + (doProfessor ? ', a sua página pública'
+                        + (doProfessor ? ', a sua página pública' + (celular ? ', a sua avaliação física' : '')
                             : (celular ? ', seu professor, a tabela de progresso e a avaliação física' : ''))
                         + ', o tema claro ou escuro e a opção de sair.',
                     side: 'bottom', align: 'end'

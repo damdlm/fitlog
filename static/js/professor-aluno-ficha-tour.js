@@ -78,6 +78,14 @@
                 }
             },
             {
+                element: '.dash-quick-tile[href*="avaliacao-fisica"]',
+                popover: {
+                    title: 'Avaliação Física',
+                    description: 'As medidas e o corpo 3D do aluno, quando ele permite. Se faltar a permissão, peça por aqui.',
+                    side: 'top', align: 'center'
+                }
+            },
+            {
                 element: '.dash-quick-tile[href*="calendario"]',
                 popover: {
                     title: 'Calendário',

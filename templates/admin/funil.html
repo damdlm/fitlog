@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{# Admin > Funil -- regras em services/funil_service.py. #}
+
+{% block page_icon %}<i class="bi bi-funnel" style="color: #F28C33;"></i>{% endblock %}
+{% block page_title %}Funil{% endblock %}
+
+{% block extra_css %}
+<style>
+    .fn-passo { padding: .7rem 0; border-top: 1px solid var(--fl-c-borda, #e9ecef); }
+    .fn-passo:first-child { border-top: 0; }
+    .fn-linha { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+    .fn-num { font-size: 1.25rem; font-weight: 700; white-space: nowrap; }
+    .fn-num small { font-size: .85rem; font-weight: 400; color: var(--fl-c-txt2, #6c757d); }
+    .fn-barra { height: 10px; border-radius: 6px; background: var(--fl-c-sup2, #eee); overflow: hidden; margin: .35rem 0; }
+    .fn-barra i { display: block; height: 100%; background: linear-gradient(90deg, #F28C33, #FFB366); /* tema: fixo */ }
+    .fn-dica { font-size: .82rem; color: var(--fl-c-txt2, #6c757d); }
+    .fn-queda { font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Contas criadas">
+    {% for d in periodos %}
+    <a href="{{ url_for('admin.funil', dias=d) }}" class="btn btn-sm {{ 'btn-primary' if d == dias else 'btn-outline-secondary' }}"{% if d == dias %} aria-current="page"{% endif %}>
+        {{ 'Últimos %d dias'|format(d) if d else 'Desde o começo' }}</a>
+    {% endfor %}
+</div>
+<div class="row g-3">
+    {% for titulo, icone, passos in grupos %}
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi {{ icone }}" style="color: #F28C33;"></i> {{ titulo }}</h2></div>
+            <div class="card-body py-2">
+                {% if not passos[0].n %}
+                <p class="my-3">Nenhuma conta criada neste período.</p>
+                {% else %}
+                {% for p in passos %}
+                <div class="fn-passo">
+                    <div class="fn-linha"><span>{{ p.nome }}</span><span class="fn-num">{{ p.n }} <small>{{ p.pct }}%</small></span></div>
+                    <div class="fn-barra" aria-hidden="true"><i style="width: {{ p.pct }}%"></i></div>
+                    <div class="fn-dica">{{ p.dica }}{% if p.pararam %} · <span class="{{ 'fn-queda' if p.maior_queda }}">{{ p.pararam }} {{ 'parou' if p.pararam == 1 else 'pararam' }} antes daqui{% if p.maior_queda %} (maior queda){% endif %}</span>{% endif %}</div>
+                </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+<p class="fn-dica mt-3">As porcentagens são sobre as contas criadas no período. Quem entrou há poucos dias ainda pode avançar. Admin e contas excluídas ficam de fora; cortesia não conta como pagamento.</p>
+{% endblock %}

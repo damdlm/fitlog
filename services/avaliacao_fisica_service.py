@@ -12,6 +12,10 @@ Regras:
   depois, no Início ou nas Estatísticas).
 - É dado de saúde: só grava com o consentimento 'avaliacao_fisica' ativo.
   Revogar apaga as avaliações.
+- O professor do aluno só vê (não lança nem apaga) com a permissão
+  'avaliacao_fisica_professor', enquanto durar o vínculo. Quem autorizou
+  antes de 31/12/2026 leu "Só eu vejo" e por isso precisa permitir à parte.
+  Menor de 18 anos: o professor não vê.
 
 As chaves curtas ('ci', 'dTr'...) são as que a tela e o corpo 3D usam;
 COLUNAS liga cada uma à coluna do banco.
@@ -102,6 +106,44 @@ class AvaliacaoFisicaService:
         return bool(user.genero in ('M', 'F') and user.data_nascimento
                     and AvaliacaoFisicaService.consentiu(user.id))
 
+    # ------------------------------------------------------------------
+    # O professor do aluno
+    # ------------------------------------------------------------------
+    @staticmethod
+    def idade(user):
+        nasc, hoje = user.data_nascimento, hoje_brasil()
+        if not nasc:
+            return None
+        return hoje.year - nasc.year - ((hoje.month, hoje.day) < (nasc.month, nasc.day))
+
+    @staticmethod
+    def professor_permitido(usuario_id):
+        """True/False conforme a última escolha; None se nunca escolheu."""
+        from services.privacidade_service import TIPO_AVALIACAO_PROFESSOR
+        ultimo = (ConsentimentoLGPD.query.filter_by(usuario_id=usuario_id, tipo=TIPO_AVALIACAO_PROFESSOR)
+                  .order_by(ConsentimentoLGPD.criado_em.desc(), ConsentimentoLGPD.id.desc()).first())
+        return None if ultimo is None else bool(ultimo.concedido)
+
+    @staticmethod
+    def permitir_professor(usuario_id, permitir, contexto, commit=True):
+        from services.privacidade_service import PrivacidadeService, TIPO_AVALIACAO_PROFESSOR
+        if AvaliacaoFisicaService.professor_permitido(usuario_id) is not bool(permitir):
+            PrivacidadeService.registrar_consentimento(
+                usuario_id, TIPO_AVALIACAO_PROFESSOR, concedido=bool(permitir), contexto=contexto, commit=commit)
+
+    @staticmethod
+    def situacao_para_professor(aluno):
+        """O que o professor pode ver (o vínculo é conferido na rota):
+        'liberada'  -- vê;
+        'menor'     -- menor de 18 anos;
+        'sem_uso'   -- o aluno ainda não começou a usar a tela;
+        'fechada'   -- usa, mas não permitiu."""
+        if not AvaliacaoFisicaService.pronto(aluno):
+            return 'sem_uso'
+        if AvaliacaoFisicaService.idade(aluno) < 18:
+            return 'menor'
+        return 'liberada' if AvaliacaoFisicaService.professor_permitido(aluno.id) else 'fechada'
+
     @staticmethod
     def ler_nascimento(texto):
         """'1994-03-02' -> date. AvaliacaoInvalida se não for data ou se a
@@ -131,6 +173,10 @@ class AvaliacaoFisicaService:
             PrivacidadeService.registrar_consentimento(
                 user.id, TIPO_AVALIACAO_FISICA, concedido=True,
                 contexto='tela Avaliação Física', commit=False)
+            if user.is_aluno():
+                # O texto da autorização do aluno inclui o professor.
+                AvaliacaoFisicaService.permitir_professor(
+                    user.id, True, 'tela Avaliação Física', commit=False)
         db.session.commit()
 
     @staticmethod
@@ -153,6 +199,9 @@ class AvaliacaoFisicaService:
         PrivacidadeService.registrar_consentimento(
             usuario_id, TIPO_AVALIACAO_FISICA, concedido=False,
             contexto='revogado na Central de Privacidade', commit=False)
+        if AvaliacaoFisicaService.professor_permitido(usuario_id):
+            AvaliacaoFisicaService.permitir_professor(
+                usuario_id, False, 'revogado na Central de Privacidade', commit=False)
         db.session.commit()
 
     # ------------------------------------------------------------------

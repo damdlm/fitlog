@@ -151,7 +151,7 @@ def telas_do_professor():
         pg.goto(s.url('/professor/alunos'))
         exigir(titulos(pg), 'Seus alunos', 'Ficha para vários', 'Solicitações')
         pg.goto(s.url(f'/professor/aluno/{ana}'))
-        exigir(titulos(pg), 'Fichas de treino', 'Estatísticas', 'Peso', 'Calendário')
+        exigir(titulos(pg), 'Fichas de treino', 'Estatísticas', 'Peso', 'Avaliação Física', 'Calendário')
         pg.goto(s.url(f'/professor/aluno/{ana}/estatisticas'))
         lista = titulos(pg)
         exigir(lista, 'Mapa muscular', 'Desempenho por treino', 'Peso corporal')
@@ -228,8 +228,38 @@ def avaliacao_fisica():
         pg.fill('#f_peso', '62')
         pg.fill('#f_alt', '164')
         pg.wait_for_timeout(500)
+        # quem autorizou antes responde primeiro se o professor pode ver
         pg.eval_on_selector('#btSalvar', 'e => e.click()')
-        pg.wait_for_selector('.driver-popover', timeout=30000)   # a primeira foi salva: mostra a tela
+        pg.wait_for_selector('#carrega', state='detached', timeout=60000)
+        pg.wait_for_timeout(2500)
+        assert pg.locator('#avfPergunta').count() and not pg.locator('.driver-popover').count(), 'abriu por cima da pergunta'
+        pg.eval_on_selector('#avfPergunta [name=permitir][value="1"]', 'e => e.click()')
+        pg.wait_for_selector('.driver-popover', timeout=30000)   # respondeu: mostra a tela
+        assert not pg.locator('#avfPergunta').count()
+
+
+def professor_ve_a_avaliacao():
+    """professor: a avaliação do aluno é só leitura e tem o seu tutorial"""
+    def pronto(db, m):
+        _avaliacoes(3)(db, m)
+        from services.avaliacao_fisica_service import AvaliacaoFisicaService
+        AvaliacaoFisicaService.permitir_professor(m.User.query.filter_by(username='ana').one().id, True, 'teste')
+    for cen in ('cel', 'desk'):
+        with Sessao(cen, preparar=pronto) as s:
+            ana, _ = _ids(s)
+            pg = s.entrar('prof')
+            pg.goto(s.url(f'/professor/aluno/{ana}/avaliacao-fisica'))
+            pg.wait_for_selector('#carrega', state='detached', timeout=60000)
+            for sel in ('[data-nova]', '[data-editar]', '[data-excluir]', '#btAp', '#btShare', '.rolo'):
+                assert not pg.locator(sel).locator('visible=true').count(), sel
+            pg.eval_on_selector('#btComp', 'e => e.click()')
+            pg.wait_for_selector('#compSel select')
+            pg.eval_on_selector('#btComp', 'e => e.click()')
+            for aba in ('comp', 'evo', 'medidas'):
+                pg.eval_on_selector(f'[data-aba={aba}]', 'e => e.click()')
+            lista = titulos(pg)
+            exigir(lista, 'O corpo do aluno em 3D', 'Onde passa cada medida', 'Comparar', 'Números')
+            assert not {'Aparência', 'Poses', 'Compartilhar', 'Nova avaliação'} & set(lista), lista
 
 
 def abre_sozinho():
@@ -261,7 +291,8 @@ def abre_sozinho():
 
 
 SITUACOES = [menu_aluno, menu_professor, telas_do_aluno, celular_pequeno, telas_do_professor,
-             troca_de_ficha, avaliacao_fisica, abre_sozinho]
+             troca_de_ficha, avaliacao_fisica,
+             professor_ve_a_avaliacao, abre_sozinho]
 
 
 def main():

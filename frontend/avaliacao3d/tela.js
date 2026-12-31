@@ -2,6 +2,8 @@
 // Gera static/js/avaliacao-fisica.min.js (ver README.md desta pasta).
 import {Malha,MEDIDAS,SEIOS} from './corpo.js';import {Avatar,Palco,ORDEM,BOTOES,nomePose,ESTILOS} from './cena.js';import * as C from './calc.js';import {ler,conferir,conferirConjunto} from './valida.js';import {gorduraVisual} from './relevo.js';import {Vector3} from 'three';
 const raiz=document.getElementById('avf'),D=JSON.parse(document.getElementById('avfDados').textContent),U=D.usuario;
+// Só leitura: o professor vendo o aluno. Sem lançar, editar, compartilhar, trocar aparência nem fazer poses.
+const L=!!D.leitura;
 const $=(s,e=raiz)=>e.querySelector(s),$$=(s,e=raiz)=>[...e.querySelectorAll(s)],esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const nf=(v,d=1)=>v==null||isNaN(v)?'–':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:d});
 const dt=(d,o={day:'2-digit',month:'short',year:'numeric'})=>new Date(d+'T12:00').toLocaleDateString('pt-BR',o).replace(/\./g,'').replace(/ de /g,' ');
@@ -11,9 +13,9 @@ const ROT_DOB={dPe:'Peitoral',dAb:'Abdominal',dCx:'Coxa',dTr:'Tríceps',dSi:'Sup
 // Avaliações e aparência vêm do servidor (valem em qualquer aparelho); o gráfico escolhido fica só neste.
 // A aparência também fica aqui, de reserva para quando o envio falhar.
 const LS='fitlog:avaliacao3d:'+U.id,RASC=LS+':rascunho';let pref={};try{pref=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
-if(U.aparencia&&!pref.pendente)pref.ap=U.aparencia;
+if(L)pref={metrica:pref.metrica,ap:U.aparencia};else if(U.aparencia&&!pref.pendente)pref.ap=U.aparencia;
 const S={avs:D.avaliacoes,av:null,aba:'medidas',medida:'ci',comp:false,form:null,metrica:pref.metrica||'peso'};
-const salvarPref=()=>{try{localStorage.setItem(LS,JSON.stringify({ap:pref.ap,pendente:pref.pendente,metrica:S.metrica}))}catch(e){}};
+const salvarPref=()=>{if(L)return;try{localStorage.setItem(LS,JSON.stringify({ap:pref.ap,pendente:pref.pendente,metrica:S.metrica}))}catch(e){}};
 // Espera a pessoa parar de experimentar e manda a escolha; o que falhar vai na próxima visita.
 let tAp;function enviarAparencia(){clearTimeout(tAp);tAp=setTimeout(async()=>{const ap_=pref.ap,{ok}=await enviar('PUT',raiz.dataset.aparencia,ap_);if(ok&&pref.ap===ap_){pref.pendente=false;salvarPref()}},700)}
 const lista=()=>S.avs.slice().sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
@@ -36,16 +38,16 @@ let palco,malhas={},A,B,cache=new Map();
 const PELES=[['#f0cfb4','Clara'],['#e3b796','Média clara'],['#cf9d74','Média'],['#a9744d','Morena'],['#7b4e33','Escura'],['#523324','Muito escura']],CABELOS=[['#231a16','Preto'],['#4c2f1e','Castanho'],['#8a5a32','Castanho claro'],['#c49a5b','Loiro'],['#8d8a86','Grisalho']],TECIDOS=[[null,'Cores originais do modelo'],['#1f7a8c','Azul-petróleo'],['#26304f','Azul-marinho'],['#2c2e33','Preto'],['#5a3a2c','Bege e marrom','#d9bd98'],['#b3243a','Vermelho'],['#8c2f55','Vinho'],['#4d6b3c','Verde']],ROUPAS={f:['Biquíni','Conjunto 1','Conjunto 2'],m:['Sunga','Bermuda']};
 const menor=()=>C.idade(U.nasc,hoje())<18;
 // Preferência guardada pode ser de outro corpo (gênero trocado no perfil) ou estar corrompida: só vale índice que existe.
-const ap=u=>{const x={pele:u.sexo==='f'?1:2,cab:0,tec:0,modo:u.sexo==='f'?2:1,estilo:u.sexo==='f'?2:0,seios:1},n={pele:PELES,cab:CABELOS,tec:TECIDOS,modo:ROUPAS[u.sexo],estilo:ESTILOS[u.sexo],seios:SEIOS};for(const k in x){const v=pref.ap&&pref.ap[k];if(Number.isInteger(v)&&v>=0&&v<n[k].length)x[k]=v}return x};
+const ap=u=>{const x={pele:u.sexo==='f'?1:2,cab:0,tec:0,modo:u.sexo==='f'?2:1,estilo:u.sexo==='f'?2:0,seios:1},n={pele:PELES,cab:CABELOS,tec:TECIDOS,modo:ROUPAS[u.sexo],estilo:ESTILOS[u.sexo],seios:SEIOS};for(const k in x){const v=pref.ap&&pref.ap[k];if(Number.isInteger(v)&&v>=0&&v<n[k].length)x[k]=v}if(L&&!x.modo)x.modo=1;return x};
 const ORIG={f:[['#c4122f'],['#27304f'],['#5b4136','#d8bd9b']],m:[['#1c222c'],['#26345a']]};
 const tecido=(u,x)=>{const t=TECIDOS[x.tec],o=ORIG[u.sexo][menor()?1:x.modo]||ORIG[u.sexo][0];return t[0]?{roupa:t[0],top:t[2]}:{roupa:o[0],top:o[1]}};
 const cor=()=>{const u=U,x=ap(u),e=escuro();return{pele:PELES[x.pele][0],cabelo:CABELOS[x.cab][0],...tecido(u,x),estilo:x.estilo,modo:menor()?1:x.modo,fita:'#f28c33',fina:e?'#ffe0c2':'#fff3e6'}};
 // ---------- poses
-let auto=!calmo,poseAtual='natural',espera=0,ultTroca=0;
+let auto=!calmo&&!L,poseAtual='natural',espera=0,ultTroca=0;
 function ir(p){poseAtual=p;if(palco)palco.posar(p);$$('[data-pose]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pose===(auto?'auto':p)))}
 function segurar(ms=7000){if(menor())return;if(auto){espera=performance.now()+ms;if(poseAtual!=='natural')ir('natural')}}
 function vez(){if(!auto||!palco||!palco.mover||menor()||S.form||anim)return;const t=performance.now();if(t<espera)return;if(t-ultTroca>4300){ultTroca=t;ir(ORDEM[(ORDEM.indexOf(poseAtual)+1)%ORDEM.length])}}
-function telaPoses(){const el=$('#poses'),rl=($('.rolo')||{}).scrollLeft||0;el.hidden=!!S.form||!atual();el.innerHTML=`<button class="ic" id="btPausa" aria-label="${palco&&!palco.mover?'Retomar movimento':'Pausar movimento'}">${palco&&!palco.mover?'▶':'❚❚'}</button>`+(menor()?'<small>Poses ficam desligadas para menores de 18 anos.</small>':`<div class="rolo"><button data-pose="auto" aria-pressed="${auto}">${U.sexo==='f'?'Automática':'Automático'}</button>${BOTOES.map(k=>`<button data-pose="${k}" aria-pressed="${!auto&&poseAtual===k}">${nomePose(k,U.sexo)}</button>`).join('')}</div>`);if($('.rolo'))$('.rolo').scrollLeft=rl}
+function telaPoses(){const el=$('#poses'),rl=($('.rolo')||{}).scrollLeft||0;el.hidden=!!S.form||!atual()||L;if(L)return;el.innerHTML=`<button class="ic" id="btPausa" aria-label="${palco&&!palco.mover?'Retomar movimento':'Pausar movimento'}">${palco&&!palco.mover?'▶':'❚❚'}</button>`+(menor()?'<small>Poses ficam desligadas para menores de 18 anos.</small>':`<div class="rolo"><button data-pose="auto" aria-pressed="${auto}">${U.sexo==='f'?'Automática':'Automático'}</button>${BOTOES.map(k=>`<button data-pose="${k}" aria-pressed="${!auto&&poseAtual===k}">${nomePose(k,U.sexo)}</button>`).join('')}</div>`);if($('.rolo'))$('.rolo').scrollLeft=rl}
 // P, M ou G: quanto do tórax é seio. Aparece na Aparência e, no formulário, embaixo do Tórax. Menor de 18 não escolhe.
 const temSeios=()=>U.sexo==='f'&&!menor(),segSeios=()=>`<div class="seg">${['P','M','G'].map((t,i)=>`<button type="button" data-ap="seios" data-i="${i}" aria-pressed="${ap(U).seios===i}" aria-label="Seios: ${['pequenos','médios','grandes'][i]}">${t}</button>`).join('')}</div>`;
 const volume=()=>temSeios()?SEIOS[ap(U).seios]:0;
@@ -83,19 +85,19 @@ const seta=(d,un)=>d==null?'':Math.abs(d)<.05?'<span class="dif">igual</span>':`
 function topo(){const u=U;const l=lista(),ev=atual();
   $('#linha').innerHTML=S.form||S.comp?'':l.map(a=>`<button class="pt ${ev&&a.id===ev.id?'on':''}" data-av="${a.id}"><i></i>${curta(a.data)}</button>`).join('');
   const on=$('#linha .on');if(on)$('#linha').scrollLeft=on.offsetLeft-$('#linha').clientWidth/2+on.offsetWidth/2;
-  $('#tocar').hidden=S.form||S.comp||l.length<2;$('#btComp').hidden=!!S.form||l.length<2;$('#btShare').hidden=!!S.form||!ev||menor();$('#btComp').setAttribute('aria-pressed',S.comp);$('#btComp').textContent=S.comp?'Fechar':'Comparar';
+  $('#tocar').hidden=S.form||S.comp||l.length<2;$('#btComp').hidden=!!S.form||l.length<2;$('#btShare').hidden=!!S.form||!ev||menor()||L;$('#btAp').hidden=L;$('#btComp').setAttribute('aria-pressed',S.comp);$('#btComp').textContent=S.comp?'Fechar':'Comparar';
   nomes();telaPoses();telaAp();$('#compSel').hidden=!S.comp;$('#linha').hidden=S.comp;if(S.comp){const op=s=>l.map(a=>`<option value="${a.id}" ${a.id===s?'selected':''}>${dt(a.data,{day:'2-digit',month:'2-digit',year:'2-digit'})}</option>`).join('');$('#compSel').innerHTML=`<select id="ca" aria-label="Avaliação da esquerda">${op(S.ca)}</select><span>com</span><select id="cb" aria-label="Avaliação da direita">${op(S.cb)}</select>`}}
 function painel(){const p=$('#painel');if(S.form)return telaForm(p);const ev=atual(),u=U;
-  if(!ev)return p.innerHTML=`<section class="quadro vaz"><h2>Nenhuma avaliação ainda</h2><p>Com peso e altura o corpo já aparece. Cada circunferência deixa o desenho mais fiel.</p><button class="bt" data-nova>+ Nova avaliação</button></section>`;
+  if(!ev)return p.innerHTML=`<section class="quadro vaz"><h2>Nenhuma avaliação ainda</h2>${L?'<p>Quando o aluno fizer a primeira, ela aparece aqui.</p></section>':`<p>Com peso e altura o corpo já aparece. Cada circunferência deixa o desenho mais fiel.</p><button class="bt" data-nova>+ Nova avaliação</button></section>`}`;
   p.innerHTML=`<nav class="abas" aria-label="Seções">${[['medidas','Medidas'],['comp','Composição'],['evo','Evolução']].map(([k,t])=>`<button data-aba="${k}" class="${S.aba===k?'on':''}" ${S.aba===k?'aria-current="page"':''}>${t}</button>`).join('')}</nav>`+({medidas:telaMedidas,comp:telaComp,evo:telaEvo})[S.aba](ev,u)}
 function telaMedidas(ev,u){const l=lista();let base,x=ev;if(S.comp){base=l.find(a=>a.id===S.ca)||l[0];x=l.find(a=>a.id===S.cb)||l[l.length-1]}else base=l[l.findIndex(a=>a.id===ev.id)-1];
   const li=k=>{const v=x[k],b=base&&base[k];return`<button class="med ${S.medida===k?'on':''}" data-m="${k}"><span>${INFO[k][0]}</span>${S.comp&&b?`<small>${nf(b)} →</small>`:''}<b>${v>0?nf(v)+' <small>cm</small>':'<small>não medida</small>'}</b>${v>0&&b>0?seta(v-b,''):'<span class="dif"></span>'}</button>`};
   const r=!S.comp&&S.ultimoAjuste,{de}=preencher(x);
-  return`<section class="quadro"><header><h2>${S.comp?`${dt(base.data)} e ${dt(x.data)}`:dt(x.data)}</h2>${S.comp?'':`<span class="acoes"><button class="lk" data-editar="${x.id}">Editar</button><button class="lk" data-excluir="${x.id}">Excluir</button></span>`}</header>
+  return`<section class="quadro"><header><h2>${S.comp?`${dt(base.data)} e ${dt(x.data)}`:dt(x.data)}</h2>${S.comp||L?'':`<span class="acoes"><button class="lk" data-editar="${x.id}">Editar</button><button class="lk" data-excluir="${x.id}">Excluir</button></span>`}</header>
   <div class="dois"><div><small>Peso</small><b>${nf(x.peso,3)} <small>kg</small></b>${base?seta(x.peso-base.peso,' kg'):''}</div><div><small>Altura</small><b>${nf(x.alt)} <small>cm</small></b></div></div>
   <p class="dica">Toque numa medida para ver onde ela passa no corpo.${base?` A diferença é em relação a ${dt(base.data)}.`:''}</p>
   <div class="meds">${['tx','ci','ba','qd','cx','pt','br','an'].map(li).join('')}</div></section>
-  ${dobras(x,u)}<button class="bt larg" data-nova>+ Nova avaliação</button>
+  ${dobras(x,u)}${L?'':'<button class="bt larg" data-nova>+ Nova avaliação</button>'}
   ${r?`<details class="quadro det"><summary>Conferir o corpo desenhado</summary><p>Voltas medidas no próprio corpo 3D, comparadas com as digitadas. Ajuste feito em ${Math.round(r.ms)} ms neste aparelho.</p><table><tr><th>Medida</th><th>Digitada</th><th>No corpo</th></tr>${MEDIDAS.map((k,i)=>`<tr><td>${INFO[k][0]}</td><td>${x[k]>0?nf(x[k]):de[k]?`${nf(r.alvo[i])} (de ${dt(de[k],{day:'2-digit',month:'short'})})`:'estimada'}</td><td>${nf(r.medido[i])}</td></tr>`).join('')}</table></details>`:''}`}
 function dobras(x,u){const d=C.DOBRAS[u.sexo].filter(([k])=>x[k]>0);return d.length?`<section class="quadro"><h2>Dobras cutâneas</h2><div class="dois tres">${d.map(([k,n])=>`<div><small>${n}</small><b>${nf(x[k])} <small>mm</small></b></div>`).join('')}</div></section>`:''}
 function escala(v,min,max,cortes,cores){const p=x=>Math.max(0,Math.min(100,(x-min)/(max-min)*100)),b=[min,...cortes,max];return`<div class="esc" aria-hidden="true">${cores.map((c,i)=>`<i class="${c}" style="width:${p(b[i+1])-p(b[i])}%"></i>`).join('')}<em style="left:${p(v)}%"></em></div>`}
@@ -194,5 +196,5 @@ async function abrir3d(){try{await mostrar(true);const c=$('#carrega');if(c)c.re
 function iniciar(){raiz.classList.toggle('sem-avaliacao',!atual());topo();painel();try{palco=new Palco($('.palco'))}catch(e){$('#carrega').innerHTML='Este navegador não abriu o 3D. Ative a aceleração de hardware ou tente outro navegador.';return}
   palco.aoPasso=passo;palco.mover=!calmo;ultTroca=performance.now();palco.aoDesenhar=rotulos;palco.aoTocar=(x,y)=>{let m=null,md=34;for(const a of palco.av)for(const k in a.centros){const c=a.centros[k],[cx,cy]=palco.projetar(a,a.centro(k)),rr=c.raio*palco.h/(2*Math.tan(.192)*palco.c.position.z),d=Math.hypot(Math.max(0,Math.abs(x-cx)-rr),(y-cy)*1.6);if(d<md){md=d;m=k}}if(m)escolher(m)};
   abrir3d()}
-const ra=lerRasc();iniciar();if(pref.pendente&&pref.ap)enviarAparencia();
+const ra=L?null:lerRasc();iniciar();if(!L&&pref.pendente&&pref.ap)enviarAparencia();
 if(ra){abrirForm(ra.id,ra.v);avisar('Recuperamos o que você tinha digitado')}

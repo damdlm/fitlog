@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{# Avaliação Física do aluno: medidas e corpo 3D. A tela é montada por
-   static/js/avaliacao-fisica.min.js (fonte em frontend/avaliacao3d/). #}
+{# Avaliação Física: medidas e corpo 3D. A tela é montada por
+   static/js/avaliacao-fisica.min.js (fonte em frontend/avaliacao3d/).
+   Com `aluno_alvo`, é o professor vendo o aluno: só leitura. #}
 
 {% block title %}Avaliação Física — FitLog{% endblock %}
 {% block page_icon %}<i class="bi bi-person-standing" style="color: #F28C33;"></i>{% endblock %}
@@ -14,9 +15,26 @@
 
 {% block content %}
 <button type="button" class="rt-tour-ajuda" id="btnTourAvaliacao" data-tour-pagina>Tutorial</button>
+{% if aluno_alvo %}
+<div class="avf-de">
+    <span>Avaliação de <strong>{{ aluno_alvo.nome_completo or aluno_alvo.username }}</strong></span>
+    <a href="{{ url_for('professor.visualizar_aluno', aluno_id=aluno_alvo.id) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Voltar ao aluno</a>
+</div>
+{% endif %}
+{% if perguntar_professor %}
+<form class="avf-pergunta" id="avfPergunta" method="post" action="{{ url_for('aluno.avaliacao_fisica_professor') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p><strong>{{ perguntar_professor.nome_completo or perguntar_professor.username }} pode ver a sua avaliação física?</strong>
+       São as medidas e o corpo 3D, sem poder mudar nada. Você pode voltar atrás em <a href="{{ url_for('privacidade.central') }}">Privacidade</a>.</p>
+    <div>
+        <button type="submit" name="permitir" value="1" class="btn btn-primary btn-sm">Permitir</button>
+        <button type="submit" name="permitir" value="0" class="btn btn-outline-secondary btn-sm">Agora não</button>
+    </div>
+</form>
+{% endif %}
 <div class="avf{% if not dados.avaliacoes %} sem-avaliacao{% endif %}" id="avf"
-     data-aparencia="{{ url_for('aluno.api_avaliacao_fisica_aparencia') }}"
-     data-api="{{ url_for('aluno.api_avaliacao_fisica_salvar') }}"
+     {% if not aluno_alvo %}data-aparencia="{{ url_for('aluno.api_avaliacao_fisica_aparencia') }}"
+     data-api="{{ url_for('aluno.api_avaliacao_fisica_salvar') }}"{% endif %}
      data-malha="{{ static_v('data/avaliacao3d/corpo-' ~ dados.usuario.sexo ~ '.json') }}">
     <div class="corpo-e-painel">
         <section class="corpo" aria-label="Corpo em 3D">
@@ -61,5 +79,6 @@
 <script src="{{ static_v('vendor/driverjs/driver.js.iife.js') }}"></script>
 <script src="{{ static_v('js/fl-tour-core.js') }}"></script>
 <script src="{{ static_v('js/avaliacao-fisica-tour.js') }}"
+        data-contexto="{{ 'leitura' if aluno_alvo else ('aluno' if current_user.is_aluno() else 'professor') }}"
         data-user-id="{{ current_user.id if current_user.is_authenticated else 'anon' }}"></script>
 {% endblock %}

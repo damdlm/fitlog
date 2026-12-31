@@ -1,8 +1,8 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, session
+from flask import Blueprint, make_response, render_template, request, redirect, url_for, flash, jsonify, abort, session
 from utils.resposta_etag import responder_com_etag, versao_dos_templates
 from utils.validators import erro_tamanho_campos, erro_telefone, erros_senha, validar_email, validar_username
 from flask_login import login_required, current_user
-from models import db, User, AlunoProfessor, RegistroTreino, SolicitacaoVinculo, VersaoGlobal, HistoricoTreino, TreinoVersao
+from models import db, User, AlunoProfessor, RegistroTreino, SolicitacaoVinculo, VersaoGlobal, HistoricoTreino, Notificacao, TreinoVersao
 from services.base_service import BaseService
 from services.treino_service import TreinoService
 from services.exercicio_service import ExercicioService, erro_nome_exercicio
@@ -376,8 +376,13 @@ def visualizar_aluno(aluno_id):
     from services.peso_service import PesoService
     peso_tendencia = PesoService.tendencia(aluno.id, minimo_dias=21)
 
+    from services.avaliacao_fisica_service import AvaliacaoFisicaService
+    avaliacao_situacao = AvaliacaoFisicaService.situacao_para_professor(aluno)
     return render_template('professor/visualizar_aluno.html',
                          aluno=aluno,
+                         avaliacao_situacao=avaliacao_situacao,
+                         avaliacao_data=(AvaliacaoFisicaService.data_da_ultima(aluno.id)
+                                         if avaliacao_situacao == 'liberada' else None),
                          peso_tendencia=peso_tendencia,
                          registros=registros,
                          ultimos_registros=ultimos_registros,
@@ -994,6 +999,66 @@ def progresso_aluno(aluno_id):
         return erro
     return _api_progresso_agregado(request.args.get('treino'), modo, periodo,
                                    user_id=aluno.id)
+
+
+@professor_bp.route('/aluno/<int:aluno_id>/avaliacao-fisica')
+@login_required
+@professor_acesso_alunos_required
+def avaliacao_fisica_aluno(aluno_id):
+    """Avaliação Física de um aluno, só leitura: a mesma tela dele, sem
+    lançar, editar, compartilhar nem mudar a aparência. Só com a permissão
+    do aluno (AvaliacaoFisicaService.situacao_para_professor)."""
+    from services.avaliacao_fisica_service import AvaliacaoFisicaService
+    aluno, negado = _aluno_ou_negar(aluno_id)
+    if negado:
+        return negado
+    situacao = AvaliacaoFisicaService.situacao_para_professor(aluno)
+    if situacao != 'liberada':
+        return render_template('professor/avaliacao_fisica_fechada.html', aluno=aluno, situacao=situacao)
+    resposta = make_response(render_template('aluno/avaliacao_fisica.html', aluno_alvo=aluno, dados={
+        'usuario': {
+            'id': aluno.id,
+            'nome': aluno.nome_completo or aluno.username,
+            'sexo': aluno.genero.lower(),
+            'nasc': aluno.data_nascimento.isoformat(),
+            'aparencia': aluno.avatar_aparencia,
+        },
+        'avaliacoes': AvaliacaoFisicaService.listar(aluno.id),
+        'leitura': True,
+    }))
+    resposta.headers['Cache-Control'] = 'no-store'
+    return resposta
+
+
+@professor_bp.route('/aluno/<int:aluno_id>/avaliacao-fisica/pedir', methods=['POST'])
+@login_required
+@professor_acesso_alunos_required
+@limiter.limit("20 per hour", key_func=lambda: _chave_por_professor())
+def pedir_avaliacao_fisica(aluno_id):
+    """Avisa o aluno que o professor gostaria de ver a avaliação física.
+    Um aviso por semana por aluno."""
+    from services.avaliacao_fisica_service import AvaliacaoFisicaService
+    aluno, negado = _aluno_ou_negar(aluno_id)
+    if negado:
+        return negado
+    situacao = AvaliacaoFisicaService.situacao_para_professor(aluno)
+    if situacao in ('sem_uso', 'fechada'):
+        recente = Notificacao.query.filter(
+            Notificacao.destinatario_id == aluno.id, Notificacao.remetente_id == current_user.id,
+            Notificacao.tipo == 'avaliacao_pedida',
+            Notificacao.created_at >= datetime.now(timezone.utc) - timedelta(days=7)).first()
+        if recente:
+            flash('Você já pediu nesta semana. O aluno vê o aviso nas notificações.', 'info')
+        else:
+            nome = current_user.nome_completo or current_user.username
+            NotificacaoService.notificar_aluno(
+                aluno.id, current_user, tipo='avaliacao_pedida', titulo='Avaliação física',
+                mensagem=(f'{nome} quer acompanhar a sua avaliação física. Toque para permitir.'
+                          if situacao == 'fechada' else
+                          f'{nome} quer acompanhar a sua avaliação física. Toque para fazer a primeira.'),
+                url=url_for('aluno.avaliacao_fisica') + ('?permitir=1' if situacao == 'fechada' else ''))
+            flash('Pedido enviado. O aluno recebe um aviso no app.', 'success')
+    return redirect(url_for('professor.avaliacao_fisica_aluno', aluno_id=aluno.id))
 
 
 @professor_bp.route('/aluno/<int:aluno_id>/calendario')

@@ -220,3 +220,10 @@
 .avf .conf ul { margin: 6px 0 0; padding-left: 18px; }
 .avf .conf li + li { margin-top: 4px; }
 .avf .sug { display: inline-block; background: var(--tint); color: var(--larT); font-weight: 700; border-radius: 999px; padding: 6px 12px; min-height: 32px; margin-top: 4px; }
+
+/* Professor vendo o aluno, e a pergunta ao aluno (fora do .avf). */
+.avf-de, .avf-pergunta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 .75rem; }
+.avf-pergunta { padding: .85rem 1rem; border: 1px solid #F28C33; /* tema: fixo */ border-radius: 14px; background: var(--fl-c-sup, #fff); }
+.avf-pergunta p { margin: 0; flex: 1 1 260px; font-size: .92rem; }
+.avf-pergunta div { display: flex; gap: .5rem; }
+.avf-pergunta .btn { min-height: 40px; }

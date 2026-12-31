@@ -112,7 +112,8 @@ def chat():
             "consentimento_necessario": True,
             "resposta": (
                 "O FitBot usa IA externa (Groq/Google Gemini/OpenAI) para responder -- "
-                "suas mensagens e dados de treino são enviados para esse "
+                "suas mensagens, seu nome, os dados de treino e, se você "
+                "registra, a evolução do seu peso são enviados para esse "
                 "processamento. Você concorda em continuar?"
             ),
         }), 200

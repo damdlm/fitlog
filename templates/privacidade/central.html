@@ -59,6 +59,15 @@
                 </h5>
             </div>
             <div class="card-body">
+                {% if avaliacao_professor is not none %}
+                <form action="{{ url_for('aluno.avaliacao_fisica_professor') }}" method="post" class="mb-3 pb-3 border-bottom">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <input type="hidden" name="voltar" value="privacidade">
+                    <input type="hidden" name="permitir" value="{{ '0' if avaliacao_professor else '1' }}">
+                    <p class="mb-2">Seu professor {% if avaliacao_professor %}<strong>pode ver</strong>{% else %}<strong>não vê</strong>{% endif %} as suas avaliações{{ ' enquanto durar o vínculo' if avaliacao_professor }}.</p>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">{{ 'Não mostrar ao professor' if avaliacao_professor else 'Mostrar ao professor' }}</button>
+                </form>
+                {% endif %}
                 <p class="mb-2">Você autorizou o FitLog a guardar as medidas do seu corpo. Ao retirar a autorização, todas as suas avaliações são apagadas e não dá para recuperar. As pesagens continuam.</p>
                 <form action="{{ url_for('privacidade.apagar_avaliacoes_fisicas') }}" method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
