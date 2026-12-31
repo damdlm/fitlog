@@ -3,7 +3,7 @@
 Uso:
     python -m tests.ux.avaliacao_fisica            # todas
     python -m tests.ux.avaliacao_fisica rede sem3d # só estas
-    python -m tests.ux.avaliacao_fisica --parte 0/2 # metade delas (CI)
+    python -m tests.ux.avaliacao_fisica --parte 0/2 # metade delas, sem os cliques aleatórios (CI)
 
 Cada situação usa uma base nova (tests/ux/harness.py). Sai com código 1 se
 alguma falhar. Roda no job "varredura" do CI. O que não depende de navegador
@@ -358,8 +358,7 @@ def larguras():
         t.sem_erros()
 
 
-def macaco(cliques=500, semente=5):
-    """Cliques e digitação aleatórios: nenhum erro de JavaScript."""
+def _macaco(cliques, semente):
     r = random.Random(semente)
     with Sessao('cel', preparar=preparar(4)) as s:
         t = Tela(s, movimento=True)
@@ -376,6 +375,16 @@ def macaco(cliques=500, semente=5):
         t.pg.wait_for_timeout(800)
         t.sem_erros(['409', '404'])
         assert t.pg.locator('#painel > *').count()
+
+
+def macaco_a():
+    """Cliques e digitação aleatórios, primeira metade: nenhum erro de JavaScript."""
+    _macaco(250, semente=5)
+
+
+def macaco_b():
+    """Cliques e digitação aleatórios, segunda metade: nenhum erro de JavaScript."""
+    _macaco(250, semente=6)
 
 
 def compartilhar():
@@ -489,15 +498,18 @@ def macarena():
 
 
 SITUACOES = [digitacao, mesma_data, dois_aparelhos, rede, sessao_expirada, recarregar, sem3d, perde_contexto, muitas,
-             metodos_de_gordura, menor_de_idade, preferencia_estranha, aparencia, larguras, macaco,
-             compartilhar, seios, nomes, macarena]
+             metodos_de_gordura, menor_de_idade, preferencia_estranha, aparencia, larguras,
+             compartilhar, seios, nomes, macarena, macaco_a, macaco_b]
+# As mais demoradas (3 a 12 min os 500 cliques, conforme a máquina): cada uma
+# tem o seu job no CI ("toques"), fora do --parte.
+EM_JOB_PROPRIO = [macaco_a, macaco_b]
 
 
 def main():
     pedidas, lista = sys.argv[1:], SITUACOES
     if pedidas[:1] == ['--parte']:
         i, n = map(int, pedidas[1].split('/'))
-        pedidas, lista = [], SITUACOES[i::n]
+        pedidas, lista = [], [f for f in SITUACOES if f not in EM_JOB_PROPRIO][i::n]
     falhas = 0
     for f in lista:
         if pedidas and f.__name__ not in pedidas:
