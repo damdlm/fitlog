@@ -21,6 +21,8 @@ sozinha quando models.py ou data/exercises.json mudam; cada Sessao trabalha
 numa cópia, então nada vaza de uma simulação para outra. Para forçar:
     python -m tests.ux.harness --refazer
 
+No motor do Safari: playwright install webkit e FITLOG_UX_NAVEGADOR=webkit.
+
 O que a Sessao já resolve: servidor local numa porta livre, aceite de
 Termos/Política, tutoriais (driver.js) desligados, tema escuro, bloqueio de
 qualquer requisição externa e coleta de erros de JS (pageerror + console).
@@ -43,6 +45,8 @@ time.tzset()
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PASTA = os.environ.get('FITLOG_UX_DIR', '/tmp/fitlog_ux')
+# 'webkit' é o motor do Safari (job "safari" do CI).
+NAVEGADOR = os.environ.get('FITLOG_UX_NAVEGADOR', 'chromium')
 VIEWPORTS = {
     'cel': {'viewport': {'width': 390, 'height': 844}, 'is_mobile': True, 'has_touch': True},
     'escuro': {'viewport': {'width': 390, 'height': 844}, 'is_mobile': True, 'has_touch': True},
@@ -138,7 +142,7 @@ class Sessao:
 
         from playwright.sync_api import sync_playwright
         self._pw = sync_playwright().start()
-        self.navegador = self._pw.chromium.launch()
+        self.navegador = getattr(self._pw, NAVEGADOR).launch()
         return self
 
     def __exit__(self, *exc):

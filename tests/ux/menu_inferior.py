@@ -161,7 +161,56 @@ def abas_do_perfil():
         assert not s.erros(pg), s.erros(pg)
 
 
-SITUACOES = [demora, rapida, voltar_restaura, mais_e_outros_links, professor_e_admin, abas_do_perfil]
+def toque_sem_clique():
+    """App todo: toque que para no "passou por cima" vira um clique só; rolar e segurar, nenhum
+    (static/js/modules/toque-sem-clique.js)"""
+    with Sessao('cel') as s:
+        pg = s.entrar('ana')
+        pg.goto(s.url('/aluno/dashboard'))
+        pg.evaluate("""() => {
+            const b = document.createElement('button');
+            b.id = 'prova'; b.textContent = 'prova';
+            b.style.cssText = 'position:fixed;left:50px;top:300px;width:200px;height:80px;z-index:9999';
+            window.cliques = 0;
+            b.addEventListener('click', () => window.cliques++);
+            document.body.append(b);
+        }""")
+
+        def tocar(segurar=0, mexer=0, passou=True):
+            pg.mouse.move(5, 5)
+            pg.evaluate("""([segurar, mexer]) => new Promise(r => {
+                const evento = (tipo, dy) => document.getElementById('prova').dispatchEvent(new PointerEvent(tipo,
+                    {pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 100, clientY: 340 + dy}));
+                window.cliques = 0;
+                evento('pointerdown', 0);
+                setTimeout(() => { evento('pointerup', mexer); r(); }, segurar);
+            })""", [segurar, mexer])
+            if passou:
+                pg.mouse.move(100, 340)
+
+        def cliques():
+            pg.wait_for_timeout(500)
+            return pg.evaluate('window.cliques')
+
+        tocar()
+        assert cliques() == 1, 'o toque se perdeu'
+        pg.mouse.click(100, 340)  # o clique do Safari, atrasado
+        assert cliques() == 1, 'valeu por dois'
+        tocar(passou=False)
+        assert cliques() == 0, 'parar a rolagem com o dedo clicou'
+        tocar(mexer=40)
+        assert cliques() == 0, 'arrastar clicou'
+        tocar(segurar=700)
+        assert cliques() == 0, 'segurar clicou'
+        pg.wait_for_timeout(300)
+        pg.evaluate('window.cliques = 0')
+        pg.tap('#prova')
+        assert cliques() == 1, 'o toque comum tem de valer um'
+        assert not s.erros(pg), s.erros(pg)
+
+
+SITUACOES = [demora, rapida, voltar_restaura, mais_e_outros_links, professor_e_admin, abas_do_perfil,
+             toque_sem_clique]
 
 
 if __name__ == '__main__':
