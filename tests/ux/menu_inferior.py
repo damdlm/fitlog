@@ -1,6 +1,6 @@
-"""Toque no menu inferior do celular, num navegador de verdade: o ícone fica
+"""Toque no celular, num navegador de verdade. Menu inferior: o ícone fica
 marcado na hora e a tela só escurece se a página demorar
-(static/js/page-transition.js).
+(static/js/page-transition.js). Meu Perfil: a aba abre mesmo sem o clique.
 
 Uso:
     python -m tests.ux.menu_inferior          # todas
@@ -132,7 +132,36 @@ def professor_e_admin():
             assert visto == [{'ativo': [nome], 'cheios': cheios, 'escura': False}], visto
 
 
-SITUACOES = [demora, rapida, voltar_restaura, mais_e_outros_links, professor_e_admin]
+def abas_do_perfil():
+    """Meu Perfil: a aba abre mesmo quando o iPhone não entrega o clique; arrastar não abre"""
+    aberta = "[...document.querySelectorAll('#profileTabContent .active')].map(x => x.id).join()"
+    # o toque como o iPhone entregou: pointerdown e pointerup, sem click
+    toque = """([id, desvio]) => {
+        const aba = document.querySelector(id);
+        const r = aba.getBoundingClientRect();
+        const evento = (tipo, dy) => aba.dispatchEvent(new PointerEvent(tipo,
+            {pointerType: 'touch', bubbles: true, clientX: r.x + 20, clientY: r.y + 20 + dy}));
+        evento('pointerdown', 0);
+        evento('pointerup', desvio);
+    }"""
+    with Sessao('cel') as s:
+        pg = s.entrar('ana')
+        pg.goto(s.url('/auth/profile'))
+        pg.evaluate(toque, ['#senha-tab', 40])
+        pg.wait_for_timeout(500)
+        assert pg.evaluate(aberta) == 'dados', 'arrastar abriu a aba'
+        pg.evaluate(toque, ['#senha-tab', 2])
+        pg.wait_for_timeout(600)
+        assert pg.evaluate(aberta) == 'senha'
+        pg.tap('#dados-tab')  # toque comum, com o clique
+        pg.wait_for_timeout(600)
+        assert pg.evaluate(aberta) == 'dados'
+        pg.evaluate(toque, ['#profileTabs a', 2])
+        pg.wait_for_url('**/privacidade/**')
+        assert not s.erros(pg), s.erros(pg)
+
+
+SITUACOES = [demora, rapida, voltar_restaura, mais_e_outros_links, professor_e_admin, abas_do_perfil]
 
 
 if __name__ == '__main__':

@@ -31,6 +31,14 @@
             font-size: 1rem;
         }
     }
+    /* No celular o "passar por cima" fica preso depois do toque e a aba
+       parecia escolhida sem estar. */
+    @media (hover: none) {
+        #profileTabs .nav-link:not(.active):hover {
+            color: var(--fl-c-txt, var(--secondary-color)) !important;
+            border-color: transparent;
+        }
+    }
 </style>
 {% endblock %}
 
@@ -200,6 +208,27 @@ document.addEventListener('DOMContentLoaded', function () {
     const aba = document.getElementById('senha-tab');
     if (location.hash === '#senha' && aba) bootstrap.Tab.getOrCreateInstance(aba).show();
 });
+(function () {
+    // Logo depois de rolar a página, o iPhone às vezes entrega o toque na aba
+    // só como "passar por cima", sem o clique. Se o clique não vier em
+    // seguida, ele é feito aqui. Se vier atrasado, a aba já está aberta.
+    let inicio = null;
+    let espera = null;
+    document.querySelectorAll('#profileTabs .nav-link').forEach(function (aba) {
+        aba.addEventListener('pointerdown', function (e) {
+            inicio = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null;
+        });
+        aba.addEventListener('pointercancel', function () { inicio = null; });
+        aba.addEventListener('pointerup', function (e) {
+            const parado = inicio && Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) < 10;
+            inicio = null;
+            if (!parado) return;
+            clearTimeout(espera);
+            espera = setTimeout(function () { aba.click(); }, 120);
+        });
+        aba.addEventListener('click', function () { clearTimeout(espera); });
+    });
+})();
 (function () {
     // A senha atual só é pedida (e exigida) quando o e-mail é editado.
     const campoEmail = document.getElementById('perfil-email');
