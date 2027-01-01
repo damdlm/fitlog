@@ -316,6 +316,10 @@ jobs:
         if: matrix.parte == '1/2'
         run: python -m tests.ux.digitacao
 
+      - name: Toque no menu inferior (ícone na hora, tela escura só na demora)
+        if: matrix.parte == '1/2'
+        run: python -m tests.ux.menu_inferior
+
       - name: Robô do chat (reações, sem internet, abrir e fechar)
         run: python -m tests.ux.fitbot --parte ${{ matrix.parte }}
 

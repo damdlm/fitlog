@@ -7,6 +7,8 @@
      submit de formulário), uma película escura com um loader em
      forma de átomo aparece enquanto a página seguinte carrega. A
      espera antes de pedir a página é mínima (NAV_DELAY_MS).
+   - No menu inferior do celular, o item tocado fica marcado na hora e
+     a película só aparece se a página demorar (MENU_PELICULA_MS).
    ============================================================ */
 (function () {
     'use strict';
@@ -15,6 +17,13 @@
     // Só o bastante para o toque ser percebido: era 400 (700 no menu do
     // celular) e fazia o app parecer lento com o servidor respondendo em ~50.
     var NAV_DELAY_MS = 150;
+    // Menu inferior do celular: o ícone tocado já fica laranja, então a página
+    // é pedida quase na hora e a película só aparece se ela demorar.
+    var MENU_PEDIDO_MS = 30; // o bastante para o ícone ser pintado antes
+    var MENU_PELICULA_MS = 300;
+    var menuAtivoOriginal = null; // {menu, item} de quando a tela abriu
+    var timerPedido = null;
+    var timerPelicula = null;
 
     function createOverlay() {
         var existing = document.getElementById(OVERLAY_ID);
@@ -96,11 +105,35 @@
         }
     }
 
-    function navegarComTransicao(href) {
-        showOverlay();
-        window.setTimeout(function () {
+    function navegarComTransicao(href, link) {
+        // Outro toque enquanto a página anterior ainda não chegou: vale o último.
+        window.clearTimeout(timerPedido);
+        window.clearTimeout(timerPelicula);
+        var menu = link && link.closest('.bottom-nav');
+        if (menu) {
+            menuAtivoOriginal = menuAtivoOriginal || { menu: menu, item: menu.querySelector('.bottom-nav-item.active') };
+            marcarNoMenu(menu, link);
+            timerPelicula = window.setTimeout(showOverlay, MENU_PELICULA_MS);
+        } else {
+            showOverlay();
+        }
+        timerPedido = window.setTimeout(function () {
             window.location.href = href;
-        }, NAV_DELAY_MS);
+        }, menu ? MENU_PEDIDO_MS : NAV_DELAY_MS);
+    }
+
+    // Deixa só `item` como o atual (o "+" não fica marcado: nenhum fica).
+    // data-fl-icone: ícone que é cheio no item atual e vazado nos outros.
+    function marcarNoMenu(menu, item) {
+        menu.querySelectorAll('.bottom-nav-item').forEach(function (outro) {
+            var atual = outro === item;
+            outro.classList.toggle('active', atual);
+            var icone = outro.querySelector('[data-fl-icone]');
+            if (icone) {
+                icone.classList.toggle('bi-' + icone.dataset.flIcone + '-fill', atual);
+                icone.classList.toggle('bi-' + icone.dataset.flIcone, !atual);
+            }
+        });
     }
 
     document.addEventListener('click', function (evt) {
@@ -123,12 +156,12 @@
             // confirmar -- a navegação normal não acontece agora.
             if (typeof window.FitLogBeforeNavigate === 'function') {
                 var podeSeguir = window.FitLogBeforeNavigate(href, function () {
-                    navegarComTransicao(href);
+                    navegarComTransicao(href, link);
                 });
                 if (podeSeguir === false) return;
             }
 
-            navegarComTransicao(href);
+            navegarComTransicao(href, link);
             return;
         }
 
@@ -188,7 +221,12 @@
     // Garante que a película não fique visível se o usuário voltar
     // pelo histórico do navegador (bfcache).
     window.addEventListener('pageshow', function () {
+        window.clearTimeout(timerPelicula);
         hideOverlay();
+        if (menuAtivoOriginal) {
+            marcarNoMenu(menuAtivoOriginal.menu, menuAtivoOriginal.item);
+            menuAtivoOriginal = null;
+        }
     });
 
     // Expõe show/hide para outras telas chamarem a mesma película em

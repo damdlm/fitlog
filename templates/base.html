@@ -692,7 +692,7 @@
         </a>
         <a href="{{ url_for('professor.listar_alunos') }}" class="bottom-nav-item {{ 'active' if em_alunos else '' }}" data-fl-click-feedback
            {% if current_user.solicitacoes_pendentes_count > 0 %}aria-label="Alunos ({{ current_user.solicitacoes_pendentes_count }} solicitações pendentes)"{% endif %}>
-            <i class="bi bi-people{{ '-fill' if em_alunos else '' }}"></i>
+            <i data-fl-icone="people" class="bi bi-people{{ '-fill' if em_alunos else '' }}"></i>
             <span>Alunos</span>
             {% if current_user.solicitacoes_pendentes_count > 0 %}
             <span class="badge rounded-pill bg-danger bottom-nav-badge" aria-hidden="true">{{ current_user.solicitacoes_pendentes_count }}</span>
@@ -713,11 +713,11 @@
     {% else %}
     <nav class="bottom-nav d-lg-none" aria-label="Navegação principal">
         <a href="{{ url_for('aluno.dashboard') }}" class="bottom-nav-item {{ 'active' if request.endpoint == 'aluno.dashboard' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-house{{ '-fill' if request.endpoint == 'aluno.dashboard' else '' }}"></i>
+            <i data-fl-icone="house" class="bi bi-house{{ '-fill' if request.endpoint == 'aluno.dashboard' else '' }}"></i>
             <span>Início</span>
         </a>
         <a href="{{ url_for('calendar.calendario') }}" class="bottom-nav-item {{ 'active' if request.blueprint == 'calendar' else '' }}" data-fl-click-feedback>
-            <i class="bi bi-calendar{{ '-fill' if request.blueprint == 'calendar' else '' }}"></i>
+            <i data-fl-icone="calendar" class="bi bi-calendar{{ '-fill' if request.blueprint == 'calendar' else '' }}"></i>
             <span>Calendário</span>
         </a>
         {% if current_user.pode_gerenciar_treino_proprio() %}
