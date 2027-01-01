@@ -201,7 +201,7 @@ class AlunoService(BaseService):
                 ativo=True,
                 email_verificado_em=datetime.now(timezone.utc),  # criado por admin
             )
-            aluno.set_password(dados['password'])
+            aluno.set_password(dados['password'], por_terceiro=True)
             
             db.session.add(aluno)
             db.session.flush()

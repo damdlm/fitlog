@@ -136,6 +136,11 @@ class User(UserMixin, db.Model):
     # app.py:load_user).
     session_version = db.Column(db.Integer, nullable=False, default=0)
 
+    # A senha atual foi escolhida por outra pessoa (professor no cadastro do
+    # aluno, ou admin): o Início do aluno convida a trocar. Some quando ele
+    # troca ou toca em "Agora não".
+    senha_de_terceiro = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+
     # Opt-out da tela "Melhores Alunos" (ranking geral entre alunos) --
     # ver migration e5f6a7b8c9d0. Default True (aparece), reversível a
     # qualquer momento em Meu Perfil.
@@ -250,8 +255,9 @@ class User(UserMixin, db.Model):
             consulta = consulta.filter(cls.id != exceto_id)
         return db.session.query(consulta.exists()).scalar()
 
-    def set_password(self, password):
+    def set_password(self, password, por_terceiro=False):
         self.password_hash = generate_password_hash(password)
+        self.senha_de_terceiro = por_terceiro
         # CORREÇÃO 10 (hardening de segurança): incrementa a versão da
         # sessão sempre que a senha muda, para invalidar sessões antigas
         # (ver session_version comparado em app.py:load_user). Sem custo

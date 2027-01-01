@@ -195,6 +195,11 @@
 {% block scripts %}
 <script src="{{ static_v('js/modules/email-sugestao.js') }}"></script>
 <script>
+// O convite do Início ("Crie a sua senha") abre direto na aba Senha.
+document.addEventListener('DOMContentLoaded', function () {
+    const aba = document.getElementById('senha-tab');
+    if (location.hash === '#senha' && aba) bootstrap.Tab.getOrCreateInstance(aba).show();
+});
 (function () {
     // A senha atual só é pedida (e exigida) quando o e-mail é editado.
     const campoEmail = document.getElementById('perfil-email');

@@ -5,13 +5,20 @@ import logging
 
 from sqlalchemy import func
 
-from models import db, AvaliacaoProfessor, User
+from models import db, AvaliacaoProfessor, RegistroTreino, User
 from .base_service import BaseService
 
 logger = logging.getLogger(__name__)
 
 
 class AvaliacaoProfessorService(BaseService):
+
+    @staticmethod
+    def pode_avaliar(aluno_id: int, professor_id: int) -> bool:
+        """Precisa de um treino registrado: sem isso, contas criadas só para
+        dar nota contavam na média. Quem já deu nota pode mudar a sua."""
+        return (db.session.query(RegistroTreino.id).filter_by(user_id=aluno_id).first() is not None
+                or AvaliacaoProfessorService.nota_do_aluno(aluno_id, professor_id) is not None)
 
     @staticmethod
     def avaliar(aluno: User, professor_id: int, nota) -> tuple[bool, str]:
@@ -32,6 +39,9 @@ class AvaliacaoProfessorService(BaseService):
             return False, 'Nota inválida.'
         if nota_int < 1 or nota_int > 5:
             return False, 'A nota deve ser de 1 a 5.'
+
+        if not AvaliacaoProfessorService.pode_avaliar(aluno.id, professor_vinculado.id):
+            return False, 'Registre o seu primeiro treino para avaliar o professor.'
 
         try:
             avaliacao = AvaliacaoProfessor.query.filter_by(

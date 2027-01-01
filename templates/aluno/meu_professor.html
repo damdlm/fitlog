@@ -150,6 +150,7 @@
 
                 <div class="mp-rate-card mb-4">
                     <h6 class="mb-3"><i class="bi bi-star me-2"></i>Sua avaliação</h6>
+                    {% if pode_avaliar %}
                     <form action="{{ url_for('aluno.avaliar_professor') }}" method="post" class="d-flex align-items-center gap-3 flex-wrap">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="pp-star-input">
@@ -167,6 +168,9 @@
                         <span class="mp-rate-hint">Toque em uma estrela para avaliar</span>
                         {% endif %}
                     </form>
+                    {% else %}
+                    <p class="mp-rate-hint mb-0">Registre o seu primeiro treino para avaliar o professor.</p>
+                    {% endif %}
                 </div>
 
                 <div class="d-flex">

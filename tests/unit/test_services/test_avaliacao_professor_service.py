@@ -5,9 +5,12 @@ Regra de segurança central: o professor avaliado é SEMPRE o vinculado ao
 aluno -- um professor_id arbitrário vindo do request nunca pode receber nota.
 """
 
+from datetime import date, datetime
+
 import pytest
 
-from models import db, User, AlunoProfessor, AvaliacaoProfessor
+from models import (db, User, AlunoProfessor, AvaliacaoProfessor, ExercicioSistema, RegistroTreino, TreinoVersao,
+                    VersaoGlobal)
 from services.avaliacao_professor_service import AvaliacaoProfessorService as Svc
 
 
@@ -24,10 +27,27 @@ def _vincular(aluno, professor, ativo=True):
     db.session.commit()
 
 
+def registrar_treino(aluno_id):
+    """Um treino registrado: é o que libera a nota do professor."""
+    ex = ExercicioSistema(id_original=f'nota{aluno_id}', nome='Supino', alvo='pectorals')
+    versao = VersaoGlobal(numero_versao=1, descricao='F', divisao='LIVRE', user_id=aluno_id,
+                          data_inicio=date(2026, 1, 1))
+    db.session.add_all([ex, versao])
+    db.session.flush()
+    treino = TreinoVersao(versao_id=versao.id, codigo='A', nome_treino='A', ordem=1)
+    db.session.add(treino)
+    db.session.flush()
+    db.session.add(RegistroTreino(treino_versao_id=treino.id, versao_id=versao.id, exercicio_base_id=ex.id,
+                                  user_id=aluno_id, periodo='Janeiro/2026', semana=2,
+                                  data_registro=datetime(2026, 1, 5)))
+    db.session.commit()
+
+
 @pytest.fixture
 def par(app):
     aluno, prof = _user('aluno_av'), _user('prof_av', 'professor')
     _vincular(aluno, prof)
+    registrar_treino(aluno.id)
     return aluno, prof
 
 
@@ -161,6 +181,7 @@ class TestResumo:
         for i, nota in enumerate([4, 5, 5]):
             aluno = _user(f'a{i}')
             _vincular(aluno, prof)
+            registrar_treino(aluno.id)
             Svc.avaliar(aluno, prof.id, nota)
 
         assert Svc.resumo(prof.id) == {'media': 4.7, 'total': 3}
@@ -170,6 +191,7 @@ class TestResumo:
         Svc.avaliar(aluno, prof.id, 2)
         outro_prof, outro_aluno = _user('prof_b', 'professor'), _user('aluno_b')
         _vincular(outro_aluno, outro_prof)
+        registrar_treino(outro_aluno.id)
         Svc.avaliar(outro_aluno, outro_prof.id, 5)
 
         assert Svc.resumo(prof.id) == {'media': 2.0, 'total': 1}

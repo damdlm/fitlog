@@ -320,7 +320,7 @@ def novo_aluno():
             # é quem informa o e-mail e a senha inicial).
             email_verificado_em=datetime.now(timezone.utc),
         )
-        aluno.set_password(password)
+        aluno.set_password(password, por_terceiro=True)
         
         db.session.add(aluno)
         try:
@@ -504,7 +504,7 @@ def editar_aluno(aluno_id):
             if erros_da_senha:
                 flash('Os dados foram salvos, mas a senha NÃO foi alterada: ' + '; '.join(erros_da_senha) + '.', 'warning')
             else:
-                aluno.set_password(nova_senha)
+                aluno.set_password(nova_senha, por_terceiro=True)
                 flash('Senha alterada com sucesso!', 'success')
         
         db.session.commit()

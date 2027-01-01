@@ -232,11 +232,13 @@ def meu_professor():
     professor = current_user.get_professor()
     resumo_avaliacoes = None
     minha_nota = None
+    pode_avaliar = False
     solicitacoes_enviadas = []
     vinculo = None
     if professor:
         resumo_avaliacoes = AvaliacaoProfessorService.resumo(professor.id)
         minha_nota = AvaliacaoProfessorService.nota_do_aluno(current_user.id, professor.id)
+        pode_avaliar = AvaliacaoProfessorService.pode_avaliar(current_user.id, professor.id)
         # current_user.professor_associado é uma lista (backref sem
         # uselist=False em models.py), não o registro único -- por isso
         # a data de vínculo não aparecia no template. Buscando direto:
@@ -261,9 +263,19 @@ def meu_professor():
         professor=professor,
         resumo_avaliacoes=resumo_avaliacoes,
         minha_nota=minha_nota,
+        pode_avaliar=pode_avaliar,
         vinculo=vinculo,
         solicitacoes_enviadas=solicitacoes_enviadas,
     )
+
+@aluno_bp.route('/senha-inicial/agora-nao', methods=['POST'])
+@login_required
+def dispensar_aviso_senha():
+    """"Agora não" no convite para trocar a senha criada por outra pessoa."""
+    current_user.senha_de_terceiro = False
+    db.session.commit()
+    return redirect(url_for('aluno.dashboard'))
+
 
 @aluno_bp.route('/avaliar-professor', methods=['POST'])
 @login_required

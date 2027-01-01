@@ -7,6 +7,7 @@ do formulário: avalia sempre o professor vinculado ao usuário logado.
 import pytest
 
 from models import db, User, AlunoProfessor, AvaliacaoProfessor
+from tests.unit.test_services.test_avaliacao_professor_service import registrar_treino
 
 URL = '/aluno/avaliar-professor'
 
@@ -28,6 +29,7 @@ def aluno_com_professor(app, client):
     aluno, prof = _user('aluno_r'), _user('prof_r', 'professor')
     db.session.add(AlunoProfessor(aluno_id=aluno, professor_id=prof, ativo=True))
     db.session.commit()
+    registrar_treino(aluno)
     _login(client, 'aluno_r')
     return aluno, prof
 
