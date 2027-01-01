@@ -136,6 +136,8 @@ class Sessao:
             if self.preparar:
                 self.preparar(db, models)
                 db.session.commit()
+        if NAVEGADOR == 'webkit':
+            self._sem_https_forcado()
         self.porta = _porta_livre()
         self._srv = make_server('127.0.0.1', self.porta, self.app, threaded=True)
         threading.Thread(target=self._srv.serve_forever, daemon=True).start()
@@ -144,6 +146,20 @@ class Sessao:
         self._pw = sync_playwright().start()
         self.navegador = getattr(self._pw, NAVEGADOR).launch()
         return self
+
+    def _sem_https_forcado(self):
+        """O site manda trocar http por https (upgrade-insecure-requests). O
+        Chrome abre exceção para 127.0.0.1; o Safari não, e pediria os
+        arquivos ao servidor de teste em https, que ele não tem."""
+        original = self.app.wsgi_app
+
+        def app(environ, start_response):
+            def responder(status, cabecalhos, *resto):
+                return start_response(status, [
+                    (k, v.replace('upgrade-insecure-requests', '') if k.lower() == 'content-security-policy' else v)
+                    for k, v in cabecalhos if k.lower() != 'strict-transport-security'], *resto)
+            return original(environ, responder)
+        self.app.wsgi_app = app
 
     def __exit__(self, *exc):
         try:
