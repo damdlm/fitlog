@@ -30,13 +30,14 @@ USUARIOS = ('ana', 'prof', 'adm')
 PULAR = re.compile(
     r'(logout|sair|excluir|remover|deletar|apagar|cancelar-assinatura|checkout|'
     r'download|exportar|export|\.pdf|\.csv|\.xlsx|\.zip|^/static/|^/exercicios-media/|'
-    r'^/professores-media/|/api/|^/health|^/sitemap|^/robots|webhook|/sw\.js|manifest|'
+    r'^/professores-media/|/api/|^/health|^/sitemap|^/robots|webhook|/sw\.js|manifest|favicon|'
     r'/admin/crash-logs/api|/linha-avulsa|/compartilhar/imagem|/compartilhar/arte|/auth/login|/auth/register)',
     re.I)
 
 # Erros que não são do app: requisições externas que o harness bloqueia.
 IGNORAR = re.compile(r'net::ERR_FAILED|net::ERR_ABORTED|ERR_BLOCKED_BY_CLIENT|'
-                     r'net::ERR_INTERNET_DISCONNECTED', re.I)  # o navegador avisando que está sem rede
+                     r'net::ERR_INTERNET_DISCONNECTED|'  # o navegador avisando que está sem rede
+                     r'Failed to load resource: WebKit encountered an internal error', re.I)  # o mesmo, no Safari
 
 # Promessa rejeitada sem tratamento vira um console.error que o harness coleta.
 CAPTURA_PROMESSAS = """

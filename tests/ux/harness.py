@@ -188,6 +188,10 @@ class Sessao:
         pg._erros = []
         pg.on('pageerror', lambda e: pg._erros.append(str(e)[:200]))
         pg.on('console', lambda m: m.type == 'error' and pg._erros.append('console: ' + m.text[:200]))
+        # Se a página cair (já houve no WebKit do CI), deixa no log onde foi.
+        pedidos = []
+        pg.on('request', lambda r: pedidos.append(r.url))
+        pg.on('crash', lambda p: print(f'PÁGINA CAIU em {p.url}; últimos pedidos: {pedidos[-8:]}', flush=True))
         pg.goto(self.url('/auth/login'))
         pg.fill('#loginUsername', usuario)
         pg.fill('#loginPassword', senha)

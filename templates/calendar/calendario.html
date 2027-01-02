@@ -469,10 +469,15 @@
                 // Falhou -- desmarca pra permitir tentar de novo numa
                 // próxima navegação até esse mês.
                 mesesCarregados.delete(chave);
-                console.error(`Erro ao carregar eventos de ${chave}:`, error);
-                if (typeof FitLogUtils !== 'undefined') {
-                    FitLogUtils.showToast('Erro ao carregar calendário', 'danger');
-                }
+                // No Safari, sair da tela no meio do carregamento também cai
+                // aqui. Espera um instante: se a página foi embora, não avisa.
+                const avisar = setTimeout(() => {
+                    console.error(`Erro ao carregar eventos de ${chave}:`, error);
+                    if (typeof FitLogUtils !== 'undefined') {
+                        FitLogUtils.showToast('Erro ao carregar calendário', 'danger');
+                    }
+                }, 400);
+                window.addEventListener('pagehide', () => clearTimeout(avisar), { once: true });
             });
         mesesCarregados.set(chave, carregando);
         return carregando;
