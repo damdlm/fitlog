@@ -134,9 +134,23 @@ class TestPainelCrashAnterior:
         _login(client, admin_ref)
         html = client.get('/admin/crash-logs').get_data(as_text=True)
         assert 'class="crash-msg-completa">A sessão anterior encerrou sem finalização limpa (12s atrás), em ' in html
-        assert 'Relatado de:' in html and relatou in html
+        # no detalhe, o endereço muda de linha depois de cada barra (<wbr>)
+        assert 'Relatado de:' in html and relatou in html.replace('<wbr>', '')
         # coluna Onde (desktop) aponta a página que travou
         assert f'title="{travou.replace("&", "&amp;")}">{travou.replace("&", "&amp;")}</span>' in html
         # o js_error continua com a própria url e sem "Relatado de"
         assert 'title="https://www.fitlog.vip/aluno/calendario">https://www.fitlog.vip/aluno/calendario</span>' in html
         assert html.count('Relatado de:') == 1
+
+    def test_endereco_relatado_nao_vira_html(self, client, app):
+        # o relato chega por um POST público: o endereço não é confiável
+        with app.app_context():
+            admin = _criar_usuario('crashlogs_admin_html', is_admin=True)
+            db.session.add(CrashLog(origem='frontend', tipo='js_error', mensagem='m',
+                                    url='https://x/<img src=y onerror=z>/<b>fim'))
+            db.session.commit()
+            admin_ref = User.query.get(admin.id)
+        _login(client, admin_ref)
+        html = client.get('/admin/crash-logs').get_data(as_text=True)
+        assert '<img src=y' not in html and '<b>fim' not in html
+        assert '&lt;img src=y onerror=z&gt;' in html

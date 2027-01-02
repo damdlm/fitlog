@@ -46,7 +46,7 @@ def queda():
 
 
 def detalhe():
-    """No celular, o detalhe de um travamento cabe na tela, sem texto cortado"""
+    """No celular, a lista e o detalhe de um travamento cabem na tela, sem cortar palavra no meio"""
     def preparar(db, m):
         db.session.add(m.CrashLog(
             origem='frontend', tipo='crash_anterior',
@@ -67,6 +67,22 @@ def detalhe():
                 return {texto: Math.max(...[...r.getClientRects()].map(x => x.right)), caixa: caixa.right};
             }""")
             assert medida['texto'] <= medida['caixa'], medida
+            partidas = pg.evaluate("""() => {
+                const corpo = [...document.querySelectorAll('.crash-detalhes-corpo')].find(x => x.offsetParent);
+                const andar = document.createTreeWalker(corpo, NodeFilter.SHOW_TEXT), ruins = [];
+                for (let no; (no = andar.nextNode());) {
+                    for (const p of no.data.matchAll(/[\\p{L}\\d.]+/gu)) {
+                        const r = document.createRange();
+                        r.setStart(no, p.index); r.setEnd(no, p.index + p[0].length);
+                        if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) ruins.push(p[0]);
+                    }
+                }
+                return ruins;
+            }""")
+            assert not partidas, f'palavras cortadas no meio: {partidas}'
+            sobra = pg.evaluate("(() => { const t = document.querySelector('.table-responsive');"
+                                " return t.scrollWidth - t.clientWidth; })()")
+            assert sobra <= 0, f'a lista sai {sobra} pontos da tela'
             assert not s.erros(pg), s.erros(pg)
 
 
