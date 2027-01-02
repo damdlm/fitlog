@@ -320,6 +320,10 @@ jobs:
         if: matrix.parte == '1/2'
         run: python -m tests.ux.menu_inferior
 
+      - name: Detector de quedas e tela Travamentos
+        if: matrix.parte == '1/2'
+        run: python -m tests.ux.travamentos
+
       - name: Robô do chat (reações, sem internet, abrir e fechar)
         run: python -m tests.ux.fitbot --parte ${{ matrix.parte }}
 

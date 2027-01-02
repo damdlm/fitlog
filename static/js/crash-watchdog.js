@@ -105,6 +105,22 @@
     window.addEventListener('pagehide', marcarSaidaLimpa);
     window.addEventListener('beforeunload', marcarSaidaLimpa);
 
+    // Em segundo plano, o iPhone fecha o app para liberar memória sem avisar
+    // a página. É normal, não é queda: enquanto oculta, a saída conta como
+    // limpa. De volta à tela, morrer sem aviso volta a ser queda.
+    function marcarEmUso() {
+        var s = ssHeartbeat();
+        if (!s || document.hidden) return;
+        try {
+            s.setItem(HB_KEY, String(Date.now()));
+            s.setItem(CLEAN_KEY, '0');
+        } catch (e) { /* ignora */ }
+    }
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) marcarSaidaLimpa(); else marcarEmUso();
+    });
+    window.addEventListener('pageshow', marcarEmUso);
+
     // =============================================
     // Envio do relato (sendBeacon sobrevive ao reload/fechamento;
     // fetch com keepalive como reserva pra navegadores muito antigos)
@@ -398,6 +414,7 @@
             // é o tempo fora do app, não travamento -- descarta.
             ficouOculta = false;
             gap = 0;
+            marcarEmUso();
         }
 
         if (!document.hidden && gap > FREEZE_REPORT_MS) {
